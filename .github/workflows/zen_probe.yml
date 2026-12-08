@@ -1,0 +1,15 @@
+name: zen_probe
+on:
+  push:
+    branches: [devin/bench]
+    paths: [".github/workflows/zen_probe.yml", "scripts/zen_probe.py"]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        model: [muse-ember-1.1-free, deepseek-v4.1-flash-free]
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/zen_probe.py "${{ matrix.model }}"
