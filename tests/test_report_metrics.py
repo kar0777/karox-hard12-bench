@@ -349,3 +349,17 @@ def test_ci_run_records_harbor_failures():
     text = (SCRIPTS / "ci_run.sh").read_text(encoding="utf-8")
     assert "harbor_failures.txt" in text
     assert 'harbor run --config "$WORK/job.json" --job-name "$LABEL" -o "$WORK/jobs" -q || HARBOR_RC=$?' in text
+
+
+def test_trial_status_lane_dead_failure_is_infra():
+    sys.path.insert(0, str(SCRIPTS))
+    from run_report import LANE_DEAD, trial_status
+
+    exc = {"exception_type": "NonZeroAgentExitCodeError"}
+    assert trial_status(0.0, exc, lane_dead=True) == "INFRA"
+    assert trial_status(1.0, exc, lane_dead=True) == "PASS"
+    assert trial_status(0.0, exc, lane_dead=False) == "FAIL"
+    assert trial_status(0.0, None, lane_dead=True) == "FAIL"
+    assert LANE_DEAD.search("this API key has 49215 tokens and this request needs at least 63759")
+    assert LANE_DEAD.search("available tokens exhausted")
+    assert not LANE_DEAD.search("This model is at concurrency capacity")

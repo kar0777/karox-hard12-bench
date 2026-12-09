@@ -25,13 +25,19 @@ TEMPLATE = os.path.join(HERE, "..", "gateway", "litellm.hard12.dahl2.yaml")
 NAMES = ["DAHL_API_KEY"] + [f"DAHL_API_KEY_{i}" for i in range(2, 41)]
 
 
-def spent(name: str) -> bool:
-    """True when the key answers 402 insufficient_quota (its token allowance is used up).
+MIN_TOKENS = 500_000  # one hard12 trial uses roughly 0.2-3 M tokens
 
-    Such a key fails every call ("available tokens exhausted") and the watchdog then kills
-    the job, so it is dropped before the keys are split. Any other answer keeps the key."""
+
+def spent(name: str) -> bool:
+    """True when the key's token allowance is used up or nearly so.
+
+    Such a key fails calls with 402 ("available tokens exhausted", or "this API key has N
+    tokens and this request needs at least M"); the agent then crashes and the watchdog
+    kills the job (ab3dahl, ab3dahlb 2026-12-08). The probe asks for an impossible
+    max_tokens, which Dahl refuses before generating and answers with the key's balance;
+    keys under MIN_TOKENS are dropped. Any other answer keeps the key."""
     body = json.dumps(
-        {"model": "zai-org/GLM-5.3-Flash", "messages": [{"role": "user", "content": "ok"}], "max_tokens": 1}
+        {"model": "zai-org/GLM-5.3-Flash", "messages": [{"role": "user", "content": "ok"}], "max_tokens": 10**9}
     ).encode()
     req = urllib.request.Request(
         "https://inference.dahl.global/v1/chat/completions",
@@ -41,7 +47,10 @@ def spent(name: str) -> bool:
     try:
         urllib.request.urlopen(req, timeout=30).read()
     except urllib.error.HTTPError as e:
-        return e.code == 402
+        if e.code != 402:
+            return False
+        m = re.search(r"has (\d+) tokens", e.read().decode("utf-8", "replace"))
+        return not m or int(m.group(1)) < MIN_TOKENS
     except Exception:
         return False
     return False

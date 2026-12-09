@@ -45,12 +45,22 @@ def _cost_usd(counters, price):
             + counters["out"] * price[2]) / 1e6
 
 
-def trial_status(reward, exception_info, job_aborted=False):
+# Provider errors that no retry fixes: the key or account is out of tokens/credit. An agent
+# that crashed while its arm got these lost to the lane, not to the task.
+LANE_DEAD = re.compile(r"tokens exhausted|insufficient[_ ](quota|credit|balance)|tokens and this request needs"
+                       r"|credit balance|quota exceeded|дневной лимит|daily limit", re.I)
+
+
+def trial_status(reward, exception_info, job_aborted=False, lane_dead=False):
     """Classify a trial outcome into PASS, FAIL, INFRA, or MISSING."""
     # A verifier reward is the result, whatever else happened (an agent timeout that the
     # verifier still graded is the agent's FAIL); only a trial without one can be INFRA.
+    # Exception: an unsolved trial whose agent crashed while the lane refused its calls
+    # for lack of tokens/credit (ab3dahlb 2026-12-08: graded FAIL after 6 model calls).
     if _is_number(reward):
-        return "PASS" if reward == 1 else "FAIL"
+        if reward == 1:
+            return "PASS"
+        return "INFRA" if (exception_info and lane_dead) else "FAIL"
     if exception_info or job_aborted:
         return "INFRA"
     return "MISSING"
@@ -120,6 +130,7 @@ def load_audit(audit: Path):
         else:
             err = r.get("error") or "?"
             c["r429"] += "RateLimit" in err or "429" in err
+            c["dead"] += bool(LANE_DEAD.search(err))
             kind = re.sub(r"\d+", "N", err.split(" - ")[-1])[:90]
             errors[harness or "?"][kind] += 1
     return calls, run_id_arm, errors
@@ -153,8 +164,9 @@ def build_report(jobs: Path, audit: Path, upstream: str = ""):
             )
         else:
             exc = str(exc_info) if exc_info else None
-        status = trial_status(reward, exc_info, job_aborted=(job_name in aborted_jobs))
         run_id = f"{job_name}-{arm}"
+        status = trial_status(reward, exc_info, job_aborted=(job_name in aborted_jobs),
+                              lane_dead=calls[run_id]["dead"] > 0)
         trials.append({
             "n": int(m["n"]),
             "task": m["task"],
