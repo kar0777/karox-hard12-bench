@@ -13,13 +13,38 @@ are printed, never values.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
+import urllib.error
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(HERE, "..", "gateway", "litellm.hard12.dahl2.yaml")
 NAMES = ["DAHL_API_KEY"] + [f"DAHL_API_KEY_{i}" for i in range(2, 41)]
+
+
+def spent(name: str) -> bool:
+    """True when the key answers 402 insufficient_quota (its token allowance is used up).
+
+    Such a key fails every call ("available tokens exhausted") and the watchdog then kills
+    the job, so it is dropped before the keys are split. Any other answer keeps the key."""
+    body = json.dumps(
+        {"model": "zai-org/GLM-5.3-Flash", "messages": [{"role": "user", "content": "ok"}], "max_tokens": 1}
+    ).encode()
+    req = urllib.request.Request(
+        "https://inference.dahl.global/v1/chat/completions",
+        body,
+        {"Authorization": "Bearer " + os.environ[name], "Content-Type": "application/json"},
+    )
+    try:
+        urllib.request.urlopen(req, timeout=30).read()
+    except urllib.error.HTTPError as e:
+        return e.code == 402
+    except Exception:
+        return False
+    return False
 
 
 def main() -> None:
@@ -27,6 +52,10 @@ def main() -> None:
     names = [n for n in NAMES if os.environ.get(n)]
     if not names:
         sys.exit("no Dahl key set")
+    live = [n for n in names if not spent(n)]
+    if len(live) < len(names):
+        print("dahl keys out of quota: " + " ".join(n for n in names if n not in live), file=sys.stderr)
+    names = live or names
     # One job of several running at once (plan_matrix.py): take only this job's own keys,
     # so jobs never collide on a key's 3-request limit. More slots than keys: share.
     slots = int(os.environ.get("DAHL_SLOTS") or 0)
