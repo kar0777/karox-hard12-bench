@@ -17,6 +17,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -33,26 +34,31 @@ def spent(name: str) -> bool:
 
     Such a key fails calls with 402 ("available tokens exhausted", or "this API key has N
     tokens and this request needs at least M"); the agent then crashes and the watchdog
-    kills the job (ab3dahl, ab3dahlb 2026-12-08). The probe asks for an impossible
-    max_tokens, which Dahl refuses before generating and answers with the key's balance;
-    keys under MIN_TOKENS are dropped. Any other answer keeps the key."""
+    kills the job (ab3dahl, ab3dahlb 2026-12-08). The probe asks for max_tokens=MIN_TOKENS:
+    Dahl checks prompt + max_tokens against the balance before generating, so a key under
+    MIN_TOKENS answers 402 and is dropped, and a richer key answers "ok" in a few tokens.
+    A much larger max_tokens is answered 429 model_concurrency instead (probed 2026-12-09),
+    and so is a busy model: 429 is retried, then the key is kept."""
     body = json.dumps(
-        {"model": "zai-org/GLM-5.3-Flash", "messages": [{"role": "user", "content": "ok"}], "max_tokens": 10**9}
+        {"model": "zai-org/GLM-5.3-Flash", "messages": [{"role": "user", "content": "ok"}], "max_tokens": MIN_TOKENS}
     ).encode()
     req = urllib.request.Request(
         "https://inference.dahl.global/v1/chat/completions",
         body,
         {"Authorization": "Bearer " + os.environ[name], "Content-Type": "application/json"},
     )
-    try:
-        urllib.request.urlopen(req, timeout=30).read()
-    except urllib.error.HTTPError as e:
-        if e.code != 402:
+    for _ in range(4):
+        try:
+            urllib.request.urlopen(req, timeout=60).read()
             return False
-        m = re.search(r"has (\d+) tokens", e.read().decode("utf-8", "replace"))
-        return not m or int(m.group(1)) < MIN_TOKENS
-    except Exception:
-        return False
+        except urllib.error.HTTPError as e:
+            if e.code == 402:
+                return True
+            if e.code != 429:
+                return False
+        except Exception:
+            return False
+        time.sleep(3)
     return False
 
 
