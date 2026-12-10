@@ -363,3 +363,29 @@ def test_trial_status_lane_dead_failure_is_infra():
     assert LANE_DEAD.search("this API key has 49215 tokens and this request needs at least 63759")
     assert LANE_DEAD.search("available tokens exhausted")
     assert not LANE_DEAD.search("This model is at concurrency capacity")
+
+
+def test_inband_lane_error_and_all_refused_calls_are_infra(tmp_path: Path):
+    jobs = tmp_path / "jobs"
+    job1, job2 = "hard12-t2-01-alpha", "hard12-t2-02-beta"
+    _write_trial(jobs, job1, "t_inband", agent_name="karox6-hard12", task_name="alpha", reward=0.0)
+    (jobs / job1 / "t_inband" / "agent").mkdir(parents=True)
+    (jobs / job1 / "t_inband" / "agent" / "karox6.jsonl").write_text(json.dumps(
+        {"type": "run_finished", "final_text": "[upstream error: upstream temporarily unavailable, retry]"}) + "\n",
+        encoding="utf-8")
+    _write_trial(jobs, job1, "t_fail", agent_name="karox6-hard12", task_name="alpha", reward=0.0)
+    _write_trial(jobs, job2, "t_refused", agent_name="karox6-hard12", task_name="beta", reward=0.0,
+                 exception_info={"exception_type": "NonZeroAgentExitCodeError"})
+    audit = tmp_path / "audit.jsonl"
+    _write_audit(audit, [
+        {"run_id": f"{job1}-karox6", "task_id": "alpha", "harness": "karox6", "status": "success",
+         "input_tokens": 100, "cached_input_tokens": 0, "output_tokens": 10},
+        {"run_id": f"{job2}-karox6", "task_id": "beta", "harness": "karox6", "status": "failure",
+         "error": "BadRequestError: invalid request"},
+    ])
+    out_prefix = tmp_path / "RUN_REPORT"
+    _run_py("run_report.py", str(jobs), str(audit), str(out_prefix))
+    by_trial = {t["trial"]: t for t in json.loads(out_prefix.with_suffix(".json").read_text(encoding="utf-8"))["trials"]}
+    assert by_trial["t_inband"]["status"] == "INFRA"
+    assert by_trial["t_fail"]["status"] == "FAIL"
+    assert by_trial["t_refused"]["status"] == "INFRA"

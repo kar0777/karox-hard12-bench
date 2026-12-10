@@ -51,6 +51,27 @@ LANE_DEAD = re.compile(r"tokens exhausted|insufficient[_ ](quota|credit|balance)
                        r"|credit balance|quota exceeded|дневной лимит|daily limit", re.I)
 
 
+# A lane that answers 200 with its own error as the model's text (ReformBoss 2026-12-10:
+# "[upstream error: upstream temporarily unavailable, retry]") ends the agent's run as if
+# the model had finished: that trial never had a model to fail with.
+INBAND_ERROR = re.compile(r"\[upstream error:", re.I)
+
+
+def inband_upstream_error(trial_dir: Path) -> bool:
+    """True when the agent's log ends on an error text the lane sent as the answer."""
+    for f in (trial_dir / "agent").glob("*.jsonl"):
+        try:
+            with f.open("rb") as fh:
+                fh.seek(0, 2)
+                fh.seek(max(fh.tell() - 4000, 0))
+                tail = fh.read().decode("utf-8", "replace")
+        except OSError:
+            continue
+        if INBAND_ERROR.search(tail):
+            return True
+    return False
+
+
 def trial_status(reward, exception_info, job_aborted=False, lane_dead=False):
     """Classify a trial outcome into PASS, FAIL, INFRA, or MISSING."""
     # A verifier reward is the result, whatever else happened (an agent timeout that the
@@ -166,7 +187,11 @@ def build_report(jobs: Path, audit: Path, upstream: str = ""):
             exc = str(exc_info) if exc_info else None
         run_id = f"{job_name}-{arm}"
         status = trial_status(reward, exc_info, job_aborted=(job_name in aborted_jobs),
-                              lane_dead=calls[run_id]["dead"] > 0)
+                              # or not one call of this job+arm got an answer (all refused)
+                              lane_dead=calls[run_id]["dead"] > 0
+                              or (calls[run_id]["calls"] > 0 and calls[run_id]["ok"] == 0))
+        if status == "FAIL" and inband_upstream_error(res.parent):
+            status, exc = "INFRA", exc or "in-band upstream error"
         trials.append({
             "n": int(m["n"]),
             "task": m["task"],
