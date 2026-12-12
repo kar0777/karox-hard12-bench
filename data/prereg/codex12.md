@@ -21,3 +21,11 @@ Written 2026-12-12 before the run.
 **Secondary** (reported, not decisive): agent wall time (geometric-mean ratio per task), model calls, tokens, CPU and peak memory.
 
 **Publication:** the README gets the result whatever it is, with the setup above, the number of valid tasks and the CI.
+
+## Addendum 2026-12-12 19:20 UTC, before the real run: lane changed to FreeInference
+
+The codex smoke on `dahl2` (run 49012623187) showed the arm works (Responses path, commands run), but the free Dahl tier was full: 59 of 63 calls got 429 "model at concurrency capacity", and Codex gives up after its retry limit. A run there now would be mostly void.
+
+The real run therefore uses upstream `freeinference` (the same model, GLM-5.3-Flash, profile of that lane). Its key allows 1 concurrent request (probed today), so the arms do NOT share a job: `arms=karox6,codex` (one arm per job), `chunk=9` (4 jobs per arm, 9 tasks each, under the 355-minute job limit), `parallel=1` (one job at a time, so one agent at a time and no 429 contention). Same 36 tasks, attempts 1, same wheels and versions as above.
+
+Consequence: wall times come from different runners at different hours and are reported only as a secondary, unpaired figure. Solves stay the primary, paired per task, with the validity rule and the bootstrap CI as written above.
