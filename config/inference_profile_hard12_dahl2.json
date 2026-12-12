@@ -24,7 +24,8 @@
     "hard12-opencode_v2": "opencode_v2",
     "hard12-deepseek_harness": "deepseek_harness",
     "hard12-karox6b": "karox6b",
-    "claude-haiku-5-5": "claude_code"
+    "claude-haiku-5-5": "claude_code",
+    "hard12-codex": "codex"
   },
   "evidence": "Dev lane, NOT the bench model: GLM-5.3-Flash served by Dahl, 3 concurrent requests per key. Probed 2026-11-20: tool calls work, reasoning returned in message.reasoning. Two keys (3 parallel each), least-busy routing."
 }
