@@ -182,31 +182,6 @@ model_list:
       supports_parallel_function_calling: true
       supports_reasoning: true
       supports_vision: false
-
-litellm_settings:
-  callbacks: race_audit.proxy_handler_instance
-  drop_params: false
-  num_retries: 12
-  request_timeout: 900
-  turn_off_message_logging: true
-
-router_settings:
-  num_retries: 12
-  retry_after: 1
-  fallbacks: []
-  context_window_fallbacks: []
-  content_policy_fallbacks: []
-  enable_pre_call_checks: false
-  # Many jobs share the keys and each job's router sees only its own requests: pick a key
-  # at random, and when one answers 429 (3 parallel per key, other jobs' requests count
-  # too) rest it for a few seconds and retry on another.
-  routing_strategy: simple-shuffle
-  allowed_fails: 0
-  cooldown_time: 3
-
-general_settings:
-  master_key: os.environ/HARNESS_RACE_GATEWAY_KEY
-  disable_spend_logs: true
   - model_name: hard12-codex
     litellm_params:
       model: openai/zai-org/GLM-5.3-Flash
@@ -239,3 +214,27 @@ general_settings:
       supports_parallel_function_calling: true
       supports_reasoning: true
       supports_vision: false
+litellm_settings:
+  callbacks: race_audit.proxy_handler_instance
+  drop_params: false
+  num_retries: 12
+  request_timeout: 900
+  turn_off_message_logging: true
+
+router_settings:
+  num_retries: 12
+  retry_after: 1
+  fallbacks: []
+  context_window_fallbacks: []
+  content_policy_fallbacks: []
+  enable_pre_call_checks: false
+  # Many jobs share the keys and each job's router sees only its own requests: pick a key
+  # at random, and when one answers 429 (3 parallel per key, other jobs' requests count
+  # too) rest it for a few seconds and retry on another.
+  routing_strategy: simple-shuffle
+  allowed_fails: 0
+  cooldown_time: 3
+
+general_settings:
+  master_key: os.environ/HARNESS_RACE_GATEWAY_KEY
+  disable_spend_logs: true
