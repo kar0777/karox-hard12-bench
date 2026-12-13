@@ -11,6 +11,7 @@ Run attribution: the controller writes $HARNESS_RACE_AUDIT_DIR/context/<harness>
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import threading
@@ -84,6 +85,10 @@ def sanitize_sent(kwargs: dict) -> dict:
     if isinstance(msgs, list):
         out["messages_count"] = len(msgs)
         out["tool_result_messages"] = sum(1 for m in msgs if isinstance(m, dict) and m.get("role") == "tool")
+        # How many of the replies that called tools carry their reasoning back (every arm).
+        calls = [m for m in msgs if isinstance(m, dict) and m.get("role") == "assistant" and m.get("tool_calls")]
+        out["call_messages"] = len(calls)
+        out["reasoning_messages"] = sum(1 for m in calls if m.get("reasoning_content") or m.get("reasoning"))
     stripped_present = [k for k in STRIPPED if k in kwargs]
     if stripped_present:
         out["stripped_fields_still_present"] = stripped_present
@@ -235,6 +240,83 @@ def chat_request_for_plain_upstream(kwargs: dict) -> list[str]:
     return changed
 
 
+# Reasoning replay. The chat upstreams here (GLM, DeepSeek) expect the model's own
+# reasoning back as `reasoning_content` on the assistant message of every tool call; without
+# it they soon stop thinking (codex12: 80% of first calls reasoned, 3% after 30 tool
+# results). KaroX and OpenCode speak chat completions and send it themselves. LiteLLM's
+# bridges lose it: the Responses one drops reasoning items (codex); the Messages one turns
+# thinking into plain reply text and puts it, as a second assistant message, between the tool
+# call and its result (claude_code). The gateway joins the pieces of a reply again, keeps
+# the reasoning of each reply by tool-call id and puts it back unchanged: what a provider
+# with a native Responses or Messages endpoint does for these CLIs.
+REPLAY_ARMS = ("codex", "claude_code")
+REPLAY_WAIT_S = 3.0
+_REASONING: dict[str, str] = {}  # tool call id -> reasoning of the reply that made it ("" = none)
+
+
+def _get(obj: Any, key: str) -> Any:
+    return obj.get(key) if isinstance(obj, dict) else getattr(obj, key, None)
+
+
+def _replays(arm: str | None) -> bool:
+    return arm in REPLAY_ARMS and "claude" not in UPSTREAM_MODEL.lower()
+
+
+def remember_reasoning(response: Any) -> int:
+    """Store the reasoning of a finished chat or Responses reply under its call ids."""
+    ids: list[str] = []
+    text = ""
+    for choice in _get(response, "choices") or []:
+        message = _get(choice, "message")
+        text += _get(message, "reasoning_content") or ""
+        ids += [_get(call, "id") for call in _get(message, "tool_calls") or []]
+    for item in _get(response, "output") or []:
+        if _get(item, "type") == "reasoning":
+            text += "".join(_get(part, "text") or "" for part in _get(item, "content") or [])
+        elif _get(item, "type") == "function_call":
+            ids.append(_get(item, "call_id"))
+    with _LOCK:
+        for call_id in ids:
+            if call_id and (text or call_id not in _REASONING):
+                _REASONING[call_id] = text
+    return len(ids)
+
+
+def _call_ids(message: Any) -> list[str]:
+    if not isinstance(message, dict) or message.get("role") != "assistant":
+        return []
+    return [str(_get(c, "id")) for c in message.get("tool_calls") or [] if _get(c, "id")]
+
+
+def replay_reasoning(messages: Any) -> dict[str, int]:
+    """Put the stored reasoning back on the assistant messages that lack it. Returns counts:
+    replayed, none (the reply had no reasoning), unknown (a reply the gateway never saw)."""
+    counts = {"replayed": 0, "none": 0, "unknown": 0}
+    for message in messages if isinstance(messages, list) else []:
+        ids = _call_ids(message)
+        if not ids or message.get("reasoning_content"):
+            continue
+        known = [_REASONING[i] for i in ids if i in _REASONING]
+        text = next((t for t in known if t), "")
+        if text:
+            message["reasoning_content"] = text
+            content = message.get("content")  # claude_code: the thinking came back as reply text
+            if isinstance(content, str) and content.startswith(text):
+                message["content"] = content[len(text):].lstrip("\n") or None
+        counts["replayed" if text else "none" if known else "unknown"] += 1
+    return counts
+
+
+async def wait_for_last_reply(messages: Any) -> None:
+    """The success callback that stores a reply runs beside the stream's end; a fast tool can
+    bring the next request first. Wait briefly for the newest reply's call ids."""
+    last = next((ids for m in reversed(messages if isinstance(messages, list) else [])
+                 if (ids := _call_ids(m))), [])
+    deadline = time.monotonic() + REPLAY_WAIT_S
+    while last and not any(i in _REASONING for i in last) and time.monotonic() < deadline:
+        await asyncio.sleep(0.02)
+
+
 def _deployment_alias(kwargs: dict) -> Optional[str]:
     """The public alias of the request a deployment hook sees (bridged calls carry it in
     litellm_metadata, with metadata None)."""
@@ -330,10 +412,17 @@ class RaceAudit(CustomLogger):
 
     async def async_pre_call_deployment_hook(self, kwargs: dict, call_type):  # noqa: ANN001
         kwargs = enforce_profile(kwargs)
-        try:  # the codex arm only; every other arm's request leaves as it came
-            if _responses_arm(ALIASES.get(_deployment_alias(kwargs) or ""), call_type):
+        try:  # bridged arms only; every other arm's request leaves as it came
+            arm = ALIASES.get(_deployment_alias(kwargs) or "")
+            if _responses_arm(arm, call_type) or _replays(arm):
                 chat_request_for_plain_upstream(kwargs)
         except Exception:  # noqa: BLE001 - a fault of this adapter must not refuse a request
+            pass
+        try:
+            if _replays(ALIASES.get(_deployment_alias(kwargs) or "")):
+                await wait_for_last_reply(kwargs.get("messages"))
+                replay_reasoning(kwargs.get("messages"))
+        except Exception:  # noqa: BLE001 - same
             pass
         return kwargs
 
@@ -413,6 +502,11 @@ class RaceAudit(CustomLogger):
         })
 
     async def async_log_success_event(self, kwargs, response_obj, start_time, end_time):  # noqa: ANN001
+        try:
+            if _replays(ALIASES.get(_alias_of(kwargs) or "")):
+                remember_reasoning(response_obj)
+        except Exception:  # noqa: BLE001 - never lose the audit line
+            pass
         self._record(kwargs, response_obj, start_time, end_time, "success")
 
     async def async_log_failure_event(self, kwargs, response_obj, start_time, end_time):  # noqa: ANN001

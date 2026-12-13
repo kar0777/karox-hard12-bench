@@ -25,7 +25,7 @@ GLM = (0.15, 0.03, 0.50)
 PRICE = {"freeinference": GLM, "dahl": GLM, "dahl2": GLM, "orglm": GLM,
          "anthropic": (1.0, 0.10, 5.0), "tokenharbor": (1.0, 0.10, 5.0),
          "stealth": (0.0, 0.0, 0.0), "meta": (0.0, 0.0, 0.0)}
-JOB_RE = re.compile(r"^hard12-(?P<tag>[a-z0-9]+)-(?P<n>\d\d)b?-(?P<task>.+)$")
+JOB_RE = re.compile(r"^hard12-(?P<tag>[a-z0-9]+)-(?P<n>\d{2,4})b?-(?P<task>.+)$")
 STATUS_MARK = {"PASS": "✓", "FAIL": "✗", "INFRA": "!", "MISSING": "?"}
 
 
