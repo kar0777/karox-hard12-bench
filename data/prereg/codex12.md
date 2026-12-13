@@ -32,7 +32,7 @@ Consequence: wall times come from different runners at different hours and are r
 
 ## Addendum 2026-12-13, after run 49013585062: the Codex arm was handicapped by this harness; Codex is re-run
 
-Run 49013585062 finished KaroX on all 36 tasks (27 solved) and Codex on 26, after which the lane's daily quota ($40) ran out. On those 26 tasks: KaroX 19, Codex 13. **This Codex result is not valid and is not published as a comparison.**
+Run 49013585062 finished KaroX on all 36 tasks (29 solved) and Codex on 26, after which the lane's daily quota ($40) ran out. On those 26 tasks: KaroX 19, Codex 13. **This Codex result is not valid and is not published as a comparison.**
 
 Why: with the same enforced settings, Codex's model calls contained reasoning in 11% of cases (KaroX 68%), falling from 80% on the first call to 3% after 30 tool results. LiteLLM's Responses-to-chat bridge drops the model's reasoning from the history, and GLM stops thinking when its history shows none. KaroX and OpenCode speak chat completions and send reasoning back themselves; a native Responses provider would keep it for Codex too. So the loss belongs to our gateway, not to Codex.
 
