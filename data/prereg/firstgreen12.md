@@ -27,3 +27,7 @@ Read-out: net solves gained by work after first green, in points of trials with 
 - Upper 95% bound <= 5 points: build the early-stop mechanism.
 - Point estimate >= 5 points: drop it.
 - Otherwise: undecided; look at which signals separate the trials that gained.
+
+## Result of the pool11 check, 2026-12-14 (runs 49242597117, 49242622549, 49242648570, 49242675684)
+
+106 trials; 6 unfaithful, 2 without a source change, 30 without a first green; 68 used (40 tasks). Solved at first green 43, at the end 43: 0 gained, 0 lost. Time after first green: 34%. The registered bootstrap gives [0, 0], which meets the rule but is degenerate with zero events and says nothing about the true bound. The exact binomial bound is the honest one: 0 of 74 tasks over both sets, upper 95% limit 4.0% one-sided, 4.9% two-sided. Both meet the 5-point rule: build the early-stop mechanism and test it live. Limits: hidden tests do not see completeness or code quality, and a live agent told to stop may behave differently from a truncated trace.
