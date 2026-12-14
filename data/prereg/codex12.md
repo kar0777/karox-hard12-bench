@@ -39,3 +39,7 @@ Why: with the same enforced settings, Codex's model calls contained reasoning in
 Fix, made before any new Codex trial: `gateway/race_audit.py` keeps each reply's reasoning by tool-call id and puts it back (test: `gateway/tests/test_reasoning_replay.py`, real LiteLLM 1.91.0 bridges). The audit now records `call_messages` and `reasoning_messages` per request for every arm. The same defect hit the claude_code arm on chat-completions lanes; it is fixed by the same code.
 
 Plan: Codex runs again on ALL 36 tasks (not only the missing 10), same lane, model, version, attempts and settings. KaroX's 36 results stand: its request path did not change. Primary metric, validity rule and bootstrap as above. Gate: at least 90% of `call_messages` whose reply had reasoning must carry it; this is checked on a smoke run first. The first Codex result and this reason are disclosed next to the final one, whichever way it goes.
+
+## Result 2026-12-14 (run 49184066437)
+
+Gate: 35,773 of 35,773 replays carried; ~90% of calls reasoned at every history length. All 36 tasks valid. **KaroX 29, Codex 26; difference +3, 95% CI [-1, +7]: a tie.** Secondary (KaroX / Codex, geometric mean per task): agent time 4.0x, cost 2.8x, calls 1.9x, output tokens 3.8x; peak memory 0.32x. Scripts: `data/codex12_gate.py`, `data/codex12_pair.py`.

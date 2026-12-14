@@ -1,0 +1,473 @@
+{
+ "rows": [
+  {
+   "task": "h12-a2aproject-a2a-python-500",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 24,
+   "karox6_calls": 58,
+   "codex_agent_s": 67,
+   "karox6_agent_s": 177,
+   "void": []
+  },
+  {
+   "task": "h12-aallan-vera-88",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 54,
+   "karox6_calls": 108,
+   "codex_agent_s": 148,
+   "karox6_agent_s": 514,
+   "void": []
+  },
+  {
+   "task": "h12-ag2ai-faststream-2701",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 9,
+   "karox6_calls": 87,
+   "codex_agent_s": 17,
+   "karox6_agent_s": 361,
+   "void": []
+  },
+  {
+   "task": "h12-beeware-briefcase-2651",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 25,
+   "karox6_calls": 59,
+   "codex_agent_s": 67,
+   "karox6_agent_s": 211,
+   "void": []
+  },
+  {
+   "task": "h12-brianpugh-cyclopts-693",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 40,
+   "karox6_calls": 54,
+   "codex_agent_s": 94,
+   "karox6_agent_s": 140,
+   "void": []
+  },
+  {
+   "task": "h12-brianpugh-cyclopts-728",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 33,
+   "karox6_calls": 61,
+   "codex_agent_s": 82,
+   "karox6_agent_s": 367,
+   "void": []
+  },
+  {
+   "task": "h12-cal-itp-benefits-3333",
+   "codex": 0,
+   "karox6": 1,
+   "codex_calls": 34,
+   "karox6_calls": 54,
+   "codex_agent_s": 95,
+   "karox6_agent_s": 319,
+   "void": []
+  },
+  {
+   "task": "h12-conan-io-conan-19324",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 28,
+   "karox6_calls": 73,
+   "codex_agent_s": 90,
+   "karox6_agent_s": 385,
+   "void": []
+  },
+  {
+   "task": "h12-deepset-ai-haystack-10189",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 13,
+   "karox6_calls": 32,
+   "codex_agent_s": 39,
+   "karox6_agent_s": 332,
+   "void": []
+  },
+  {
+   "task": "h12-deepset-ai-haystack-10362",
+   "codex": 0,
+   "karox6": 0,
+   "codex_calls": 61,
+   "karox6_calls": 94,
+   "codex_agent_s": 350,
+   "karox6_agent_s": 789,
+   "void": []
+  },
+  {
+   "task": "h12-deepset-ai-haystack-9897",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 32,
+   "karox6_calls": 44,
+   "codex_agent_s": 123,
+   "karox6_agent_s": 304,
+   "void": []
+  },
+  {
+   "task": "h12-getmoto-moto-9549",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 10,
+   "karox6_calls": 20,
+   "codex_agent_s": 27,
+   "karox6_agent_s": 108,
+   "void": []
+  },
+  {
+   "task": "h12-getmoto-moto-9642",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 16,
+   "karox6_calls": 38,
+   "codex_agent_s": 59,
+   "karox6_agent_s": 153,
+   "void": []
+  },
+  {
+   "task": "h12-getmoto-moto-9727",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 37,
+   "karox6_calls": 55,
+   "codex_agent_s": 101,
+   "karox6_agent_s": 349,
+   "void": []
+  },
+  {
+   "task": "h12-kubeflow-pipelines-12414",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 99,
+   "karox6_calls": 236,
+   "codex_agent_s": 310,
+   "karox6_agent_s": 2503,
+   "void": []
+  },
+  {
+   "task": "h12-microsoft-fabric-cicd-844",
+   "codex": 0,
+   "karox6": 1,
+   "codex_calls": 22,
+   "karox6_calls": 51,
+   "codex_agent_s": 68,
+   "karox6_agent_s": 185,
+   "void": []
+  },
+  {
+   "task": "h12-nilearn-nilearn-5905",
+   "codex": 0,
+   "karox6": 0,
+   "codex_calls": 33,
+   "karox6_calls": 92,
+   "codex_agent_s": 90,
+   "karox6_agent_s": 1358,
+   "void": []
+  },
+  {
+   "task": "h12-open-telemetry-opentelemetry-python-4819",
+   "codex": 0,
+   "karox6": 0,
+   "codex_calls": 65,
+   "karox6_calls": 81,
+   "codex_agent_s": 206,
+   "karox6_agent_s": 350,
+   "void": []
+  },
+  {
+   "task": "h12-open-telemetry-opentelemetry-python-4862",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 19,
+   "karox6_calls": 76,
+   "codex_agent_s": 51,
+   "karox6_agent_s": 425,
+   "void": []
+  },
+  {
+   "task": "h12-pipecat-ai-pipecat-3499",
+   "codex": 0,
+   "karox6": 1,
+   "codex_calls": 68,
+   "karox6_calls": 133,
+   "codex_agent_s": 220,
+   "karox6_agent_s": 786,
+   "void": []
+  },
+  {
+   "task": "h12-pipecat-ai-pipecat-3604",
+   "codex": 0,
+   "karox6": 0,
+   "codex_calls": 66,
+   "karox6_calls": 92,
+   "codex_agent_s": 215,
+   "karox6_agent_s": 851,
+   "void": []
+  },
+  {
+   "task": "h12-pipecat-ai-pipecat-3763",
+   "codex": 1,
+   "karox6": 0,
+   "codex_calls": 122,
+   "karox6_calls": 78,
+   "codex_agent_s": 504,
+   "karox6_agent_s": 2062,
+   "void": []
+  },
+  {
+   "task": "h12-pybamm-team-pybamm-5245",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 26,
+   "karox6_calls": 45,
+   "codex_agent_s": 101,
+   "karox6_agent_s": 248,
+   "void": []
+  },
+  {
+   "task": "h12-pybamm-team-pybamm-5274",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 35,
+   "karox6_calls": 96,
+   "codex_agent_s": 209,
+   "karox6_agent_s": 794,
+   "void": []
+  },
+  {
+   "task": "h12-pytest-dev-pyfakefs-1269",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 39,
+   "karox6_calls": 63,
+   "codex_agent_s": 141,
+   "karox6_agent_s": 342,
+   "void": []
+  },
+  {
+   "task": "h12-python-markdown-markdown-1587",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 62,
+   "karox6_calls": 76,
+   "codex_agent_s": 172,
+   "karox6_agent_s": 846,
+   "void": []
+  },
+  {
+   "task": "h12-python-wheel-build-fromager-875",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 13,
+   "karox6_calls": 38,
+   "codex_agent_s": 65,
+   "karox6_agent_s": 127,
+   "void": []
+  },
+  {
+   "task": "h12-reata-sqllineage-748",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 52,
+   "karox6_calls": 85,
+   "codex_agent_s": 159,
+   "karox6_agent_s": 433,
+   "void": []
+  },
+  {
+   "task": "h12-scrapy-scrapy-7255",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 41,
+   "karox6_calls": 46,
+   "codex_agent_s": 193,
+   "karox6_agent_s": 397,
+   "void": []
+  },
+  {
+   "task": "h12-sqlfluff-sqlfluff-7305",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 29,
+   "karox6_calls": 73,
+   "codex_agent_s": 138,
+   "karox6_agent_s": 1100,
+   "void": []
+  },
+  {
+   "task": "h12-stfc-psyclone-3319",
+   "codex": 0,
+   "karox6": 1,
+   "codex_calls": 37,
+   "karox6_calls": 108,
+   "codex_agent_s": 213,
+   "karox6_agent_s": 3553,
+   "void": []
+  },
+  {
+   "task": "h12-sympy-sympy-28662",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 43,
+   "karox6_calls": 51,
+   "codex_agent_s": 158,
+   "karox6_agent_s": 580,
+   "void": []
+  },
+  {
+   "task": "h12-tobymao-sqlglot-6409",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 37,
+   "karox6_calls": 75,
+   "codex_agent_s": 54,
+   "karox6_agent_s": 301,
+   "void": []
+  },
+  {
+   "task": "h12-tobymao-sqlglot-6573",
+   "codex": 0,
+   "karox6": 0,
+   "codex_calls": 33,
+   "karox6_calls": 57,
+   "codex_agent_s": 210,
+   "karox6_agent_s": 623,
+   "void": []
+  },
+  {
+   "task": "h12-zauberzeug-nicegui-5541",
+   "codex": 1,
+   "karox6": 1,
+   "codex_calls": 80,
+   "karox6_calls": 76,
+   "codex_agent_s": 357,
+   "karox6_agent_s": 875,
+   "void": []
+  },
+  {
+   "task": "h12-zauberzeug-nicegui-5602",
+   "codex": 0,
+   "karox6": 0,
+   "codex_calls": 49,
+   "karox6_calls": 133,
+   "codex_agent_s": 333,
+   "karox6_agent_s": 3553,
+   "void": []
+  }
+ ],
+ "valid_tasks": 36,
+ "tasks": 36,
+ "solved_valid": {
+  "codex": 26,
+  "karox6": 29
+ },
+ "solved_all": {
+  "codex": 26,
+  "karox6": 29
+ },
+ "usage": {
+  "valid tasks": {
+   "codex": {
+    "solved": 26,
+    "ok_calls": 1486,
+    "refused": 0.003,
+    "input_M": 58.79,
+    "cached": 0.892,
+    "output_k": 443,
+    "reasoning_k": 221,
+    "model_h": 1.07,
+    "agent_min": 92.1,
+    "cost_usd": 2.749,
+    "ttft_median_s": 0.54,
+    "per_task": {
+     "calls": 41.3,
+     "input_M": 1.63,
+     "output_k": 12.3,
+     "agent_min": 2.6,
+     "cost_usd": 0.0764
+    }
+   },
+   "karox6": {
+    "solved": 29,
+    "ok_calls": 2698,
+    "refused": 0.001,
+    "input_M": 187.76,
+    "cached": 0.966,
+    "output_k": 1815,
+    "reasoning_k": 1401,
+    "model_h": 3.77,
+    "agent_min": 446.7,
+    "cost_usd": 7.313,
+    "ttft_median_s": 0.58,
+    "per_task": {
+     "calls": 74.9,
+     "input_M": 5.22,
+     "output_k": 50.4,
+     "agent_min": 12.4,
+     "cost_usd": 0.2031
+    }
+   }
+  },
+  "all tasks": {
+   "codex": {
+    "solved": 26,
+    "ok_calls": 1486,
+    "refused": 0.003,
+    "input_M": 58.79,
+    "cached": 0.892,
+    "output_k": 443,
+    "reasoning_k": 221,
+    "model_h": 1.07,
+    "agent_min": 92.1,
+    "cost_usd": 2.749,
+    "ttft_median_s": 0.54,
+    "per_task": {
+     "calls": 41.3,
+     "input_M": 1.63,
+     "output_k": 12.3,
+     "agent_min": 2.6,
+     "cost_usd": 0.0764
+    }
+   },
+   "karox6": {
+    "solved": 29,
+    "ok_calls": 2698,
+    "refused": 0.001,
+    "input_M": 187.76,
+    "cached": 0.966,
+    "output_k": 1815,
+    "reasoning_k": 1401,
+    "model_h": 3.77,
+    "agent_min": 446.7,
+    "cost_usd": 7.313,
+    "ttft_median_s": 0.58,
+    "per_task": {
+     "calls": 74.9,
+     "input_M": 5.22,
+     "output_k": 50.4,
+     "agent_min": 12.4,
+     "cost_usd": 0.2031
+    }
+   }
+  }
+ },
+ "price": {
+  "input": 0.15,
+  "cached": 0.03,
+  "output": 0.5
+ },
+ "versions": {
+  "karox6": [
+   "karox 6.0.0b7"
+  ],
+  "codex": [
+   "codex-cli 0.174.0"
+  ]
+ }
+}
