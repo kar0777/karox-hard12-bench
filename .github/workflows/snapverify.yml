@@ -10,6 +10,9 @@ on:
       arm:
         description: "arm suffix of the trial artifacts (karox5 | karox6)"
         default: "karox5"
+      script:
+        description: "snap_verify (submitted finishes) | prefix_grade (every source state of a KaroX 6 trial)"
+        default: "snap_verify"
 permissions:
   contents: read
   actions: read
@@ -31,7 +34,7 @@ jobs:
   grade:
     needs: plan
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
@@ -48,7 +51,11 @@ jobs:
           path: art
           run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
-      - run: python3 scripts/snap_verify.py art "out/${{ matrix.art }}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - env:
+          SCRIPT: ${{ inputs.script }}
+        run: |
+          case "$SCRIPT" in snap_verify|prefix_grade) ;; *) echo "unknown script"; exit 1 ;; esac
+          python3 "scripts/$SCRIPT.py" art "out/${{ matrix.art }}" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
