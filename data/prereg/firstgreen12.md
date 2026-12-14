@@ -14,3 +14,16 @@ Written 2026-12-14 before the grading run. Input: the 36 KaroX 6.0.0b7 trials of
 - 2: undecided; look at what the later work found.
 
 These tasks have been analysed already. Nothing is adopted from this run alone.
+
+## Result 2026-12-14 (run 49236154688)
+
+All 36 replays faithful, all 36 final rewards reproduced. 34 trials have a first green: 28 solved at it, 28 at the end; later work gained 0 and lost 0, and took 65% of the time. By the rule above, early stop is worth building and testing.
+
+## Addendum 2026-12-14, before the second grading run: a check on other tasks and another model
+
+Zero of 34 still allows a true loss of about 8 to 9 points, and the V1 prompt ("verify less") lost 8.9 points on Haiku. So the same replay runs on pool11 (runs 46206179409, 46202965939, 46200839773, 46196339832 where they hold the p11b1-b4 trials): KaroX dev70, Claude Haiku 5.5, 2 attempts per task, tasks not in pool12. Same scripts, same definition of first green.
+
+Read-out: net solves gained by work after first green, in points of trials with a first green, with a bootstrap over tasks (10,000, seed 12).
+- Upper 95% bound <= 5 points: build the early-stop mechanism.
+- Point estimate >= 5 points: drop it.
+- Otherwise: undecided; look at which signals separate the trials that gained.

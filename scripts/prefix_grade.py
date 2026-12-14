@@ -135,10 +135,12 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     with open(out / "prefix.jsonl", "w", encoding="utf-8") as fh:
         for trial in sorted(p for p in art.glob("jobs/*/*") if p.is_dir()):
+            if not (trial / "agent" / "karox6.jsonl").is_file() or not (trial / "verifier" / "agent.diff").is_file():
+                continue  # another CLI's trial, or one that was never graded
             info = json.loads((trial / "result.json").read_text(encoding="utf-8"))
             task = str(info["task_name"]).split("/")[-1]
             task_dir, log = pathlib.Path("hard12_tasks") / task, trial / "agent" / "karox6.jsonl"
-            row = {"task": task, "final_reward": ((info.get("verifier_result") or {}).get("rewards") or {}).get("reward")}
+            row = {"task": task, "trial": trial.name, "final_reward": ((info.get("verifier_result") or {}).get("rewards") or {}).get("reward")}
             image = "pf-" + task.lower()
             if sh(["docker", "build", "-q", "-t", image, str(task_dir / "environment")], 2400)[0]:
                 row["note"] = "build failed"
