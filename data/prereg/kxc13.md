@@ -8,7 +8,7 @@ Written 2026-12-15 before any run on these tasks.
 
 **Builds.** KaroX wheel 6.0.0b8.dev2 with shipped defaults (arm karox6). If fag9r passes, also karox6b = same wheel + `--finish-after-green` (exploratory arm; confirmation of the flag). Codex CLI 0.177.4 (latest on npm at writing), `model_reasoning_effort = "high"` as in codex12. The gateway enforces the same sampling profile for every arm.
 
-**Run.** All arms side by side in one job (`karox6+codex`, or `karox6+karox6b+codex`), FreeInference GLM-5.3-Flash, attempts 1, chunk sized to fit the job limit, parallel 1. A one-task Codex smoke on 0.177.4 first (not scored): Responses path works, replay gate below holds.
+**Run.** One arm per job, jobs interleaved chunk by chunk with alternating arm order (AB, BA, ...; scripts/plan_matrix.py), FreeInference GLM-5.3-Flash, attempts 1, chunk 9, parallel 1. Not side by side: the smoke 49549372523 (karox6+codex in one job, task 704) showed the 1-concurrent key starves Codex (27 gateway 429s, no successful call: Codex gives up, KaroX keeps retrying), which would be unfair to Codex. A one-task Codex-only smoke on 0.177.4 first (not scored): Responses path works, replay gate below holds.
 
 **Validity (one function, both arms).** A trial is void if it never reached the model, was cancelled by the watchdog, has no verifier result, or ended on a provider/gateway error (5xx/429 exhaustion) without a solve. Same rule for every arm. A task counts only if all arms are valid; a void task is re-run once (all arms).
 

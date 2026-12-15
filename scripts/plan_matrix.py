@@ -55,8 +55,11 @@ if os.environ.get("UPSTREAM") == "dahl2":
 picked = [(n, slug if SET else "hard12_tasks/h12-" + slug[:40])
           for n, (_key, slug) in enumerate(lines, 1) if not want or n in want]
 include = []
-for arm in arms:
-    for i in range(0, len(picked), chunk):
+# Chunk-major, arm order alternating (AB, BA, ...): with parallel 1 the jobs run in this
+# order, so no arm gets all the early or all the late hours of a shared provider (fag9 ran
+# every A job before every B job; audit 2026-12-15).
+for i in range(0, len(picked), chunk):
+    for arm in (arms if (i // chunk) % 2 == 0 else arms[::-1]):
         part = picked[i:i + chunk]
         include.append({
             "n": part[0][0] if chunk == 1 else f"c{i // chunk + 1:02d}",
