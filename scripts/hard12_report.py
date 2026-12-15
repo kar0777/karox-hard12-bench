@@ -119,7 +119,10 @@ for r in rows:
 out = Path(os.environ["H12_OUT"])
 (out / "HARD12_RESULTS.json").write_text(json.dumps(rows, indent=1) + "\n")
 variants = sorted({r["variant"] for r in rows}, key=lambda s: (not s.startswith("KaroX"), s))
-md = ["# HARD12 results (12 fresh post-2026-10-18 tasks, DeepSeek-V4.1-Flash-1017, same gateway)", "",
+md = ["# HARD12 secondary report (test-log reading, same gateway for every arm)", "",
+      "Not the primary result: the Harbor verifier reward is (trio_report.py, RUN_REPORT). This table re-reads "
+      "the test logs and does not count a pass-to-pass test that failed in every trial of a task, so its solve "
+      "counts can be higher than the reward's.", "",
       "Cell = solved trials / trials (F2P passed summed over trials).", "",
       "| # | task | " + " | ".join(variants) + " |", "|---|---|" + "---|" * len(variants)]
 for n, (key, _) in enumerate(tasks, 1):

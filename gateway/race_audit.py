@@ -12,6 +12,7 @@ Run attribution: the controller writes $HARNESS_RACE_AUDIT_DIR/context/<harness>
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import threading
@@ -262,7 +263,46 @@ def _replays(arm: str | None) -> bool:
     return arm in REPLAY_ARMS and "claude" not in UPSTREAM_MODEL.lower()
 
 
-def remember_reasoning(response: Any) -> int:
+_CHECKS: dict[str, dict[str, int]] = {}  # litellm call id -> reasoning_check of its request
+COLLISIONS = {"count": 0}  # a call id stored twice in one scope with different reasoning
+
+
+def reasoning_scope(arm: str | None) -> str:
+    """Stored reasoning is kept per arm and trial, so no reply can take another's."""
+    return f"{arm}|{_context(arm or '').get('task_id')}|"
+
+
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:16] if text else ""
+
+
+def reasoning_check(messages: Any, scope: str = "") -> dict[str, int]:
+    """Does every reply that called tools go upstream with exactly the reasoning the model
+    gave it? match, mismatch (other text), missing (the model reasoned, none sent), none (the
+    model gave no reasoning), unseen (a reply the gateway never saw). Every arm, not only
+    the replayed ones; counted per request, no content kept."""
+    counts = {"match": 0, "mismatch": 0, "missing": 0, "none": 0, "unseen": 0}
+    for message in messages if isinstance(messages, list) else []:
+        ids = _call_ids(message)
+        if not ids:
+            continue
+        known = [_REASONING[scope + i] for i in ids if scope + i in _REASONING]
+        want = next((t for t in known if t), "")
+        sent = message.get("reasoning_content") or message.get("reasoning") or ""
+        if not isinstance(sent, str):
+            sent = json.dumps(sent, sort_keys=True)
+        if not known:
+            counts["unseen"] += 1
+        elif not want:
+            counts["none"] += 1
+        elif not sent:
+            counts["missing"] += 1
+        else:
+            counts["match" if _digest(sent.strip()) == _digest(want.strip()) else "mismatch"] += 1
+    return counts
+
+
+def remember_reasoning(response: Any, scope: str = "") -> int:
     """Store the reasoning of a finished chat or Responses reply under its call ids."""
     ids: list[str] = []
     text = ""
@@ -277,8 +317,14 @@ def remember_reasoning(response: Any) -> int:
             ids.append(_get(item, "call_id"))
     with _LOCK:
         for call_id in ids:
-            if call_id and (text or call_id not in _REASONING):
-                _REASONING[call_id] = text
+            if not call_id:
+                continue
+            key = scope + str(call_id)
+            old = _REASONING.get(key)
+            if old and text and old != text:
+                COLLISIONS["count"] += 1
+            if text or key not in _REASONING:
+                _REASONING[key] = text
     return len(ids)
 
 
@@ -288,7 +334,7 @@ def _call_ids(message: Any) -> list[str]:
     return [str(_get(c, "id")) for c in message.get("tool_calls") or [] if _get(c, "id")]
 
 
-def replay_reasoning(messages: Any) -> dict[str, int]:
+def replay_reasoning(messages: Any, scope: str = "") -> dict[str, int]:
     """Put the stored reasoning back on the assistant messages that lack it. Returns counts:
     replayed, none (the reply had no reasoning), unknown (a reply the gateway never saw)."""
     counts = {"replayed": 0, "none": 0, "unknown": 0}
@@ -296,7 +342,7 @@ def replay_reasoning(messages: Any) -> dict[str, int]:
         ids = _call_ids(message)
         if not ids or message.get("reasoning_content"):
             continue
-        known = [_REASONING[i] for i in ids if i in _REASONING]
+        known = [_REASONING[scope + i] for i in ids if scope + i in _REASONING]
         text = next((t for t in known if t), "")
         if text:
             message["reasoning_content"] = text
@@ -307,13 +353,13 @@ def replay_reasoning(messages: Any) -> dict[str, int]:
     return counts
 
 
-async def wait_for_last_reply(messages: Any) -> None:
+async def wait_for_last_reply(messages: Any, scope: str = "") -> None:
     """The success callback that stores a reply runs beside the stream's end; a fast tool can
     bring the next request first. Wait briefly for the newest reply's call ids."""
     last = next((ids for m in reversed(messages if isinstance(messages, list) else [])
                  if (ids := _call_ids(m))), [])
     deadline = time.monotonic() + REPLAY_WAIT_S
-    while last and not any(i in _REASONING for i in last) and time.monotonic() < deadline:
+    while last and not any(scope + i in _REASONING for i in last) and time.monotonic() < deadline:
         await asyncio.sleep(0.02)
 
 
@@ -419,9 +465,16 @@ class RaceAudit(CustomLogger):
         except Exception:  # noqa: BLE001 - a fault of this adapter must not refuse a request
             pass
         try:
-            if _replays(ALIASES.get(_deployment_alias(kwargs) or "")):
-                await wait_for_last_reply(kwargs.get("messages"))
-                replay_reasoning(kwargs.get("messages"))
+            arm = ALIASES.get(_deployment_alias(kwargs) or "")
+            scope = reasoning_scope(arm)
+            if _replays(arm):
+                await wait_for_last_reply(kwargs.get("messages"), scope)
+                replay_reasoning(kwargs.get("messages"), scope)
+            if kwargs.get("litellm_call_id"):
+                check = reasoning_check(kwargs.get("messages"), scope)
+                check["collisions"] = COLLISIONS["count"]
+                with _LOCK:
+                    _CHECKS[str(kwargs["litellm_call_id"])] = check
         except Exception:  # noqa: BLE001 - same
             pass
         return kwargs
@@ -480,6 +533,10 @@ class RaceAudit(CustomLogger):
                 record["sent_shape"] = request_shape(sent)
         if meta.get("race_request_shape"):
             record["request_shape"] = meta["race_request_shape"]
+        with _LOCK:
+            check = _CHECKS.pop(str(kwargs.get("litellm_call_id")), None)
+        if check is not None:
+            record["reasoning_check"] = check
         write_record(record)
 
     async def async_post_call_failure_hook(self, request_data, original_exception, user_api_key_dict,
@@ -502,9 +559,9 @@ class RaceAudit(CustomLogger):
         })
 
     async def async_log_success_event(self, kwargs, response_obj, start_time, end_time):  # noqa: ANN001
-        try:
-            if _replays(ALIASES.get(_alias_of(kwargs) or "")):
-                remember_reasoning(response_obj)
+        try:  # every arm: the reasoning check compares what each one sends back
+            arm = ALIASES.get(_alias_of(kwargs) or "")
+            remember_reasoning(response_obj, reasoning_scope(arm))
         except Exception:  # noqa: BLE001 - never lose the audit line
             pass
         self._record(kwargs, response_obj, start_time, end_time, "success")
