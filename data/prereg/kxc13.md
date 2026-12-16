@@ -19,3 +19,7 @@ Written 2026-12-15 before any run on these tasks.
 **Secondary.** Per-task geometric-mean ratios of agent time, cost, calls, output tokens (same job, so time is comparable), CPU and peak memory (eval_cstats.py).
 
 **Publication.** README gets the result whichever way it goes, with codex12 kept as the earlier result and these builds named.
+
+## Addendum 2026-12-16 12:40 UTC, during the run, before any kxc13 result was looked at
+
+Secondary, added because an exploratory blind review on codex12 (`data/codex12_blind.md`) found KaroX's patches strongly preferred (24:1 and 22:3): on every task kxc13's KaroX (karox6) and Codex both solve, the same blind review (random X/Y, two independent reviewers: Codex gpt-6.3-astra and Gemini 4 Neon, same prompt) reports wins and mean mergeable difference with a bootstrap CI. A "better patches" claim needs both reviewers' CI above 0. The primary (solves) is unchanged.

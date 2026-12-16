@@ -1,0 +1,127 @@
+{
+ "T01": {
+  "task": "h12-a2aproject-a2a-python-500",
+  "X": "codex",
+  "Y": "karox6"
+ },
+ "T02": {
+  "task": "h12-aallan-vera-88",
+  "X": "codex",
+  "Y": "karox6"
+ },
+ "T03": {
+  "task": "h12-ag2ai-faststream-2701",
+  "X": "karox6",
+  "Y": "codex"
+ },
+ "T04": {
+  "task": "h12-beeware-briefcase-2651",
+  "X": "codex",
+  "Y": "karox6"
+ },
+ "T05": {
+  "task": "h12-brianpugh-cyclopts-693",
+  "X": "codex",
+  "Y": "karox6"
+ },
+ "T06": {
+  "task": "h12-brianpugh-cyclopts-728",
+  "X": "codex",
+  "Y": "karox6"
+ },
+ "T07": {
+  "task": "h12-conan-io-conan-19324",
+  "X": "codex",
+  "Y": "karox6"
+ },
+ "T08": {
+  "task": "h12-deepset-ai-haystack-10189",
+  "X": "karox6",
+  "Y": "codex"
+ },
+ "T09": {
+  "task": "h12-deepset-ai-haystack-9897",
+  "X": "karox6",
+  "Y": "codex"
+ },
+ "T10": {
+  "task": "h12-getmoto-moto-9549",
+  "X": "codex",
+  "Y": "karox6"
+ },
+ "T11": {
+  "task": "h12-getmoto-moto-9642",
+  "X": "codex",
+  "Y": "karox6"
+ },
+ "T12": {
+  "task": "h12-getmoto-moto-9727",
+  "X": "karox6",
+  "Y": "codex"
+ },
+ "T13": {
+  "task": "h12-kubeflow-pipelines-12414",
+  "X": "codex",
+  "Y": "karox6"
+ },
+ "T14": {
+  "task": "h12-open-telemetry-opentelemetry-python-4862",
+  "X": "karox6",
+  "Y": "codex"
+ },
+ "T15": {
+  "task": "h12-pybamm-team-pybamm-5245",
+  "X": "karox6",
+  "Y": "codex"
+ },
+ "T16": {
+  "task": "h12-pybamm-team-pybamm-5274",
+  "X": "codex",
+  "Y": "karox6"
+ },
+ "T17": {
+  "task": "h12-pytest-dev-pyfakefs-1269",
+  "X": "karox6",
+  "Y": "codex"
+ },
+ "T18": {
+  "task": "h12-python-markdown-markdown-1587",
+  "X": "codex",
+  "Y": "karox6"
+ },
+ "T19": {
+  "task": "h12-python-wheel-build-fromager-875",
+  "X": "codex",
+  "Y": "karox6"
+ },
+ "T20": {
+  "task": "h12-reata-sqllineage-748",
+  "X": "codex",
+  "Y": "karox6"
+ },
+ "T21": {
+  "task": "h12-scrapy-scrapy-7255",
+  "X": "codex",
+  "Y": "karox6"
+ },
+ "T22": {
+  "task": "h12-sqlfluff-sqlfluff-7305",
+  "X": "karox6",
+  "Y": "codex"
+ },
+ "T23": {
+  "task": "h12-sympy-sympy-28662",
+  "X": "karox6",
+  "Y": "codex"
+ },
+ "T24": {
+  "task": "h12-tobymao-sqlglot-6409",
+  "X": "codex",
+  "Y": "karox6"
+ },
+ "T25": {
+  "task": "h12-zauberzeug-nicegui-5541",
+  "X": "codex",
+  "Y": "karox6"
+ }
+}
