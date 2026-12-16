@@ -13,3 +13,4 @@ jobs:
         run: |
           H="Authorization: Bearer $TH_KEY"
           echo "== allowance"; curl -sS -H "$H" https://tokenharbor.ai/api/cli/free-tier | head -c 1500; echo
+# probe 2026-12-16T18:20:14Z
