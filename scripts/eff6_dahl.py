@@ -8,6 +8,7 @@ jobs=queue.Queue()
 for s in range(N):
     for st in D['states']:
         for c in 'ABC': jobs.put((st['id'],s,c))
+DEADLINE=time.time()+float(os.environ.get('HOURS','4'))*3600
 byid={st['id']:st for st in D['states']};lock=threading.Lock();stats={'ok':0,'429':0,'err':0}
 def one(key,sid,c):
     body=json.dumps({'model':MODEL,'temperature':1.0,'top_p':0.95,'max_tokens':32768,'reasoning_effort':'max','stream':True,'stream_options':{'include_usage':True},
@@ -29,7 +30,9 @@ def worker(key):
     while True:
         try: sid,s,c=jobs.get_nowait()
         except queue.Empty: return
-        for a in range(8):
+        a=0
+        while time.time()<DEADLINE:
+            a+=1
             try:
                 r=one(key,sid,c);r['k'][1]=s
                 with lock:
@@ -37,14 +40,18 @@ def worker(key):
                 break
             except urllib.error.HTTPError as e:
                 b=e.read()[:160]
-                with lock: stats['429' if e.code==429 else 'err']+=1
+                with lock:
+                    stats['429' if e.code==429 else 'err']+=1
+                    if e.code!=429 and stats['err']<=15: print('HTTP',e.code,b,flush=True)
                 if e.code==401: print('401 on a key');return
-                time.sleep(min(60,10*(a+1)))
+                time.sleep(min(180,20*a))
             except Exception as e:
-                with lock: stats['err']+=1;print(type(e).__name__,str(e)[:100],flush=True)
-                time.sleep(10*(a+1))
+                with lock:
+                    stats['err']+=1
+                    if stats['err']<=15: print(type(e).__name__,str(e)[:160],flush=True)
+                time.sleep(min(180,20*a))
         else: print('lost',sid,s,c,flush=True)
-ts=[threading.Thread(target=worker,args=(k,)) for k in KEYS for _ in range(3)]
+ts=[threading.Thread(target=worker,args=(k,)) for k in KEYS for _ in range(int(os.environ.get('PER_KEY','1')))]
 print('keys',len(KEYS),'workers',len(ts),'jobs',jobs.qsize(),flush=True)
 for t in ts: t.start()
 for t in ts: t.join()
