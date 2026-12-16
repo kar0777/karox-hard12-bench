@@ -54,6 +54,13 @@ elif [ "${UPSTREAM:-wandb}" = anthropic ]; then
   # Anthropic lane: claude-haiku-5-5 on the user's API credit (a different model: own baselines).
   [ -n "${ANTHROPIC_API_KEY:-}" ] || { echo "no ANTHROPIC_API_KEY secret"; exit 1; }
   CFG=litellm.hard12.anthropic.yaml; PROF=inference_profile_hard12_anthropic.json; KEYVAR=ANTHROPIC_API_KEY; KEYVAL=$ANTHROPIC_API_KEY
+elif [ "${UPSTREAM:-wandb}" = thfree ] || [ "${UPSTREAM:-wandb}" = th1214 ]; then
+  # Token Harbor DeepSeek lanes: thfree = deepseek-v4.1-flash:free (free allowance), th1214 =
+  # deepseek-v4.1-flash-1214 (Agent Pass). Paid account: no rpm limit, no concurrency limit.
+  [ -n "${TOKENHARBOR_API_KEY:-}" ] || { echo "no TOKENHARBOR_API_KEY secret"; exit 1; }
+  CFG=litellm.hard12.$UPSTREAM.yaml; PROF=inference_profile_hard12_$UPSTREAM.json; KEYVAR=TOKENHARBOR_API_KEY; KEYVAL=$TOKENHARBOR_API_KEY
+  curl -s -m 20 -H "Authorization: Bearer $TOKENHARBOR_API_KEY" https://tokenharbor.ai/api/cli/free-tier \
+    | python3 -c 'import json,sys; d=json.load(sys.stdin); print("tokenharbor allowance: pass used %s%% exhausted %s, free used %s%% exhausted %s, reset %s" % (d.get("plan_used_pct"), d.get("plan_exhausted"), d.get("used_pct"), d.get("exhausted"), d.get("reset_at")))' || true
 elif [ "${UPSTREAM:-wandb}" = tokenharbor ]; then
   # Token Harbor lane: claude-haiku-5.5 under the user's Agent Pass (same model as the anthropic lane).
   [ -n "${TOKENHARBOR_API_KEY:-}" ] || { echo "no TOKENHARBOR_API_KEY secret"; exit 1; }

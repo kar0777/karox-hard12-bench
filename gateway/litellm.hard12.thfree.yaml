@@ -1,0 +1,144 @@
+# HARD12 gateway (Token Harbor thfree): free route deepseek-v4.1-flash:free (Token Harbor free allowance, rolling 7 days; prompts may be retained by TH, user enabled free models 2026-11-23).
+# Generated from the freeinference lane: same aliases. Key only from TOKENHARBOR_API_KEY.
+model_list:
+  - model_name: hard12-karox5
+    litellm_params:
+      model: openai/deepseek-v4.1-flash:free
+      api_base: https://tokenharbor.ai/v1
+      api_key: os.environ/TOKENHARBOR_API_KEY
+      use_chat_completions_api: true
+      timeout: 900
+      stream_timeout: 900
+    model_info:
+      max_input_tokens: 1000000
+      max_output_tokens: 32768
+      supports_function_calling: true
+      supports_parallel_function_calling: true
+      supports_reasoning: true
+      supports_vision: false
+  - model_name: hard12-karox6
+    litellm_params:
+      model: openai/deepseek-v4.1-flash:free
+      api_base: https://tokenharbor.ai/v1
+      api_key: os.environ/TOKENHARBOR_API_KEY
+      use_chat_completions_api: true
+      timeout: 900
+      stream_timeout: 900
+    model_info:
+      max_input_tokens: 1000000
+      max_output_tokens: 32768
+      supports_function_calling: true
+      supports_parallel_function_calling: true
+      supports_reasoning: true
+      supports_vision: false
+  - model_name: hard12-karox6b
+    litellm_params:
+      model: openai/deepseek-v4.1-flash:free
+      api_base: https://tokenharbor.ai/v1
+      api_key: os.environ/TOKENHARBOR_API_KEY
+      use_chat_completions_api: true
+      timeout: 900
+      stream_timeout: 900
+    model_info:
+      max_input_tokens: 1000000
+      max_output_tokens: 32768
+      supports_function_calling: true
+      supports_parallel_function_calling: true
+      supports_reasoning: true
+      supports_vision: false
+  - model_name: hard12-codex
+    litellm_params:
+      model: openai/deepseek-v4.1-flash:free
+      api_base: https://tokenharbor.ai/v1
+      api_key: os.environ/TOKENHARBOR_API_KEY
+      use_chat_completions_api: true
+      timeout: 900
+      stream_timeout: 900
+    model_info:
+      max_input_tokens: 1000000
+      max_output_tokens: 32768
+      supports_function_calling: true
+      supports_parallel_function_calling: true
+      supports_reasoning: true
+      supports_vision: false
+  - model_name: hard12-muse_code
+    litellm_params:
+      model: openai/deepseek-v4.1-flash:free
+      api_base: https://tokenharbor.ai/v1
+      api_key: os.environ/TOKENHARBOR_API_KEY
+      use_chat_completions_api: true
+      timeout: 900
+      stream_timeout: 900
+    model_info:
+      max_input_tokens: 1000000
+      max_output_tokens: 32768
+      supports_function_calling: true
+      supports_parallel_function_calling: true
+      supports_reasoning: true
+      supports_vision: false
+  - model_name: hard12-opencode_v2
+    litellm_params:
+      model: openai/deepseek-v4.1-flash:free
+      api_base: https://tokenharbor.ai/v1
+      api_key: os.environ/TOKENHARBOR_API_KEY
+      use_chat_completions_api: true
+      timeout: 900
+      stream_timeout: 900
+    model_info:
+      max_input_tokens: 1000000
+      max_output_tokens: 32768
+      supports_function_calling: true
+      supports_parallel_function_calling: true
+      supports_reasoning: true
+      supports_vision: false
+  # Claude Code arm (claude_code): it asks for a Claude model by name, so this alias carries
+  # that name but is served by the same GLM-5.3-Flash as every other arm on this lane.
+  - model_name: claude-haiku-5-5
+    litellm_params:
+      model: openai/deepseek-v4.1-flash:free
+      api_base: https://tokenharbor.ai/v1
+      api_key: os.environ/TOKENHARBOR_API_KEY
+      use_chat_completions_api: true
+      timeout: 900
+      stream_timeout: 900
+    model_info:
+      max_input_tokens: 1000000
+      max_output_tokens: 32768
+      supports_function_calling: true
+      supports_parallel_function_calling: true
+      supports_reasoning: true
+      supports_vision: false
+  - model_name: hard12-deepseek_harness
+    litellm_params:
+      model: openai/deepseek-v4.1-flash:free
+      api_base: https://tokenharbor.ai/v1
+      api_key: os.environ/TOKENHARBOR_API_KEY
+      use_chat_completions_api: true
+      timeout: 900
+      stream_timeout: 900
+    model_info:
+      max_input_tokens: 1000000
+      max_output_tokens: 32768
+      supports_function_calling: true
+      supports_parallel_function_calling: true
+      supports_reasoning: true
+      supports_vision: false
+
+litellm_settings:
+  callbacks: race_audit.proxy_handler_instance
+  drop_params: false
+  num_retries: 12
+  request_timeout: 900
+  turn_off_message_logging: true
+
+router_settings:
+  num_retries: 12
+  retry_after: 1
+  fallbacks: []
+  context_window_fallbacks: []
+  content_policy_fallbacks: []
+  enable_pre_call_checks: false
+
+general_settings:
+  master_key: os.environ/HARNESS_RACE_GATEWAY_KEY
+  disable_spend_logs: true
