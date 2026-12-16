@@ -1,0 +1,127 @@
+{
+ "T01": {
+  "task": "h12-a2aproject-a2a-python-1122",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T02": {
+  "task": "h12-aallan-vera-1007",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T03": {
+  "task": "h12-apache-iceberg-python-3709",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T04": {
+  "task": "h12-brianpugh-cyclopts-877",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T05": {
+  "task": "h12-brianpugh-cyclopts-905",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T06": {
+  "task": "h12-brianpugh-cyclopts-909",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T07": {
+  "task": "h12-conan-io-conan-20217",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T08": {
+  "task": "h12-copier-org-copier-2804",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T09": {
+  "task": "h12-deepset-ai-haystack-12059",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T10": {
+  "task": "h12-getmoto-moto-10127",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T11": {
+  "task": "h12-kubeflow-pipelines-13619",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T12": {
+  "task": "h12-mitmproxy-mitmproxy-8326",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T13": {
+  "task": "h12-open-telemetry-opentelemetry-python-5296",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T14": {
+  "task": "h12-pipecat-ai-pipecat-5205",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T15": {
+  "task": "h12-pyinfra-dev-pyinfra-1853",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T16": {
+  "task": "h12-pypsa-linopy-824",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T17": {
+  "task": "h12-pypsa-linopy-850",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T18": {
+  "task": "h12-pytest-dev-pyfakefs-1329",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T19": {
+  "task": "h12-raullenchai-rapid-mlx-2127",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T20": {
+  "task": "h12-scipp-plopp-591",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T21": {
+  "task": "h12-tobymao-sqlglot-7950",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T22": {
+  "task": "h12-tobymao-sqlglot-7955",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T23": {
+  "task": "h12-vitalik-django-ninja-1761",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T24": {
+  "task": "h12-vprusso-toqito-1966",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T25": {
+  "task": "h12-zauberzeug-nicegui-6229",
+  "X": "karox6b",
+  "Y": "karox6"
+ }
+}

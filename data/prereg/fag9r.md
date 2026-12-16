@@ -33,3 +33,5 @@ Void in fag9r: arm A of pyjanitor-1661 and kubeflow-13780 (ApiRateLimitError, ag
 - Pooled fag9 + fag9r (descriptive): solves B - A = -3 and -1, i.e. -4 over 71 pairs, tokens about x0.69 both times.
 
 Per the rule above, karox6b (flag on) enters kxc13 as its own arm; the default does not change before kxc13 confirms it on pool13.
+
+**Blind diff review (secondary, 2026-12-16).** 25 tasks solved by both arms, patches labelled X/Y at random (key `data/fag9r_blind_key.json`, script `data/blind_unblind.py`), two independent reviewers. Codex gpt-6.3-astra: A better 16, B 9; mergeable A 8.36, B 7.72, B-A -0.64 [-1.28, 0.00]. Gemini 4 Neon: A 16, B 9; A 8.44, B 7.80, B-A -0.64 [-1.32, +0.08]. They agree on 17 of 25 tasks, 12 for A and 5 for B. Reasons given: A's patches more often add tests for the consequences of the failure and cover more cases. Reading: the flag saves tokens but the patches are slightly worse; it must not become a default on the token result alone.
