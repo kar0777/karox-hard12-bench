@@ -12,24 +12,4 @@ jobs:
           TH_KEY: ${{ secrets.TOKENHARBOR_API_KEY }}
         run: |
           H="Authorization: Bearer $TH_KEY"
-          curl -sS -H "$H" https://tokenharbor.ai/v1/models -o models.json
-          python3 - <<'PY'
-          import json
-          d=json.load(open('models.json'));ms=d.get('data',d) if isinstance(d,dict) else d
-          print('models:',len(ms))
-          for m in ms:
-              i=m.get('id') if isinstance(m,dict) else m
-              extra={k:m[k] for k in ('pricing','context_length','owned_by','free') if isinstance(m,dict) and k in m}
-              if any(s in str(i).lower() for s in ('deepseek','free','glm','qwen','kimi','1214')): print(i,json.dumps(extra)[:300])
-          print('all ids:',' '.join(str(m.get('id') if isinstance(m,dict) else m) for m in ms)[:6000])
-          PY
-          for p in /api/me /api/me/usage /api/me/limits /api/me/subscription /api/me/plan; do echo "== $p"; curl -sS -H "$H" "https://tokenharbor.ai$p" | head -c 1500; echo; done
-          for m in $(python3 -c "
-          import json;d=json.load(open('models.json'));ms=d.get('data',d) if isinstance(d,dict) else d
-          print(' '.join(str(x.get('id')) for x in ms if any(s in str(x.get('id')).lower() for s in ('deepseek','free'))))"); do
-            echo "== call $m"
-            curl -sS -D hdr.txt -H "$H" -H "Content-Type: application/json" \
-              -d "{\"model\":\"$m\",\"messages\":[{\"role\":\"user\",\"content\":\"Say OK\"}],\"max_tokens\":20}" \
-              https://tokenharbor.ai/v1/chat/completions | head -c 500; echo
-            grep -i "ratelimit\|x-rate\|retry-after\|x-limit\|quota\|x-cost\|x-credits" hdr.txt || true
-          done
+          echo "== allowance"; curl -sS -H "$H" https://tokenharbor.ai/api/cli/free-tier | head -c 1500; echo
