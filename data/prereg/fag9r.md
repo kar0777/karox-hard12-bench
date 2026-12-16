@@ -20,3 +20,16 @@ The only primary result is the Harbor verifier reward (trio_report / fag9_eval.p
 **Secondary.** fag9 + fag9r pooled (72 pairs; descriptive only, the mechanism differs slightly), calls, agent time, firings, prefix_grade of BOTH arms (does A ever leave a passing state behind; does B stop on a failing one).
 
 **If pass:** the flag enters the final KaroX-vs-Codex run (kxc13) as its own arm next to the default, which is also its pool13 confirmation. If not: kxc13 runs KaroX defaults only.
+
+## Result 2026-12-16 (runs 49553271695 + void re-run 49696302304)
+
+Void in fag9r: arm A of pyjanitor-1661 and kubeflow-13780 (ApiRateLimitError, agent waited out the hour). Re-run once: pyjanitor valid (A 0, B 0), kubeflow void again (A ApiRateLimitError) and excluded. **35 valid tasks.**
+
+- Output-token ratio B/A **0.681 [0.584, 0.792]**.
+- Solves **A 27, B 26, B - A = -1 [-4, +2]**; B lost vera-1431 and haystack-12478, gained faststream-2951.
+- **Verdict: PASS** (ratio <= 0.85, upper bound < 1, B - A >= -1), on the boundary of the solve rule.
+- reasoning_check: mismatch 0, missing 0, collisions 0 in both arms. Notice fired in 0/35 (A) and 35/35 (B). Agent time 564 vs 318 min (both inflated by 429 waits on the shared 1-concurrent key).
+- prefix_grade (snapverify 49696357475, `data/fg9r_prefix.py`): 35/36 faithful per arm. A left a passing state behind once (faststream-2951, B's gain) and edited source after first green in 22 tasks; B in 11, never lost a passing state, and stopped on a failing state in 9 tasks, of which A solved 2 (B's two losses).
+- Pooled fag9 + fag9r (descriptive): solves B - A = -3 and -1, i.e. -4 over 71 pairs, tokens about x0.69 both times.
+
+Per the rule above, karox6b (flag on) enters kxc13 as its own arm; the default does not change before kxc13 confirms it on pool13.
