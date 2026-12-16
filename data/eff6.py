@@ -55,6 +55,12 @@ def states():
 def main():
     done=set()
     if os.path.exists(OUT): done={tuple(json.loads(l)['k']) for l in open(OUT,encoding='utf8')}
+    if '--dump' in sys.argv:
+        import gzip
+        st=[dict(id=f'{t}@{i}',messages=[wire(m,False) for m in ms[:i]],recorded_chars=len(ms[i].get('reasoning') or '')) for t,i,ms in states()]
+        d=dict(system={'A':SYS['K'],'B':SYS['X'],'C':SYS['C']},tools=TOOLS,states=st)
+        with gzip.open(sys.argv[sys.argv.index('--dump')+1],'wt',encoding='utf8') as f: json.dump(d,f)
+        print('dumped',len(st));return
     if '--list' in sys.argv:
         for t,i,ms in states(): print(t,i,len(ms[i].get('reasoning') or ''))
         return

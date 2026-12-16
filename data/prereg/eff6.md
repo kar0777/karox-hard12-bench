@@ -14,3 +14,7 @@ Written 2026-12-16 before any call.
 **Primary.** Reasoning tokens per call, geometric-mean ratio B/A and C/A over states (bootstrap 10,000, seed 12). A ratio counts only if the upper bound < 0.8. Also: share of A resends that are huge again (>= 5k): if small, the tail is mostly sampling noise.
 
 **Decision.** If C/A < 0.8 (upper bound): a prompt change becomes a candidate, tested live on held-out tasks under its own prereg (solves must not fall). If only B/A: look for the responsible part of Codex's prompt. If neither and A resends are rarely huge: the tail is noise; next candidate is a runtime mechanism (e.g. a reasoning budget), not the prompt.
+
+## Addendum 2026-12-16 06:50 UTC, before any call: lane Dahl instead of FreeInference
+
+kxc13 holds the 1-concurrent FreeInference key for ~1.5 days, and a side probe there would starve Codex. The probe therefore runs on Dahl (same model GLM-5.3-Flash, GitHub only, workflow eff6.yml, script scripts/eff6_dahl.py, requests prebuilt in probes/eff6_states.json.gz), 3 samples per state and condition. Dahl cuts every reply at 8,192 output tokens, so reasoning is censored there: the primary uses reasoning characters of the streamed reply (cap applies equally to A, B, C) and reports the share of replies that hit the cap. Thresholds and decision rule unchanged.
