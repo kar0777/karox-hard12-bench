@@ -18,3 +18,11 @@ Written 2026-12-16 before any call.
 ## Addendum 2026-12-16 06:50 UTC, before any call: lane Dahl instead of FreeInference
 
 kxc13 holds the 1-concurrent FreeInference key for ~1.5 days, and a side probe there would starve Codex. The probe therefore runs on Dahl (same model GLM-5.3-Flash, GitHub only, workflow eff6.yml, script scripts/eff6_dahl.py, requests prebuilt in probes/eff6_states.json.gz), 3 samples per state and condition. Dahl cuts every reply at 8,192 output tokens, so reasoning is censored there: the primary uses reasoning characters of the streamed reply (cap applies equally to A, B, C) and reports the share of replies that hit the cap. Thresholds and decision rule unchanged.
+
+## Result 2026-12-16 (run 49731173369, Dahl; first attempt 49729247906 lost to 429s)
+
+164 of 180 replies (some Dahl keys ran out of token quota, HTTP 402), all 20 states covered; no 8,192 cap seen (max 12,441 reasoning tokens). Script `data/eff6_eval.py`.
+- A (as shipped) resends: mean 2,434, median 1,585 reasoning tokens; only 18% huge (>= 5k) again, although every state was selected for a huge recorded reply. Within one state A ranges e.g. 929..8,075. **The tail is mostly sampling noise.**
+- B/A (Codex prompt) **1.28 [1.05, 1.57]**: Codex's prompt makes it worse, not better.
+- C/A (without the callers / every-affected-input lines) **0.69 [0.44, 1.04]**: upper bound > 0.8, does not count.
+- **Decision (rule above):** no prompt change; next candidate is a runtime mechanism against the random tail (a reasoning budget), tested live on held-out tasks under its own prereg. C stays a weak lead.
