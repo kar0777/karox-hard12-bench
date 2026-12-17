@@ -9,4 +9,4 @@ Exploratory (not preregistered), on the 25 tasks both solved in codex12 (KaroX b
 
 The reviewers agree on 21 of 25 tasks, all for KaroX. KaroX adds tests in 25/25 patches, Codex in 15/25 (median added lines 96 vs 18). On the 15 tasks where both add tests KaroX still wins 14:1 (astra) and 12:3 (Neon), mean +1.60 / +1.87: reasons cite more code paths covered and tests of the failure's consequences.
 
-To be confirmed on held-out tasks: the same review on kxc13's both-solved pairs (see addendum in prereg/kxc13.md).
+Confirmed on held-out kxc13 (2026-12-17, 22 both-solved pairs): astra 19:3, +1.27 [+0.41, +2.00]; Neon 18:4, +1.86 [+0.68, +2.91]; see prereg/kxc13.md.
