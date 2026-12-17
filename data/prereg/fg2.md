@@ -2,9 +2,9 @@
 
 Written 2026-12-17 before any v2 run.
 
-**Why.** v1 of the flag halves agent time with no solve loss (kxc13: 27 vs 27, time 0.56x, tokens 0.70x) but blind reviews found its patches worse (fgq13: WORSE; pooled B-A -0.63 astra, -0.84 Neon). Reviewer reasons: no regression test (5/24 patches), other code paths of the root cause left unfixed. v2 (KaroX commit fd35d87, wheel 6.0.0b8.dev3) changes only the notice: it asks for a regression test when the diff has none, one check of sibling paths, and still forbids whole-suite reruns. The wording was written from pool9/pool13 reviews; pool12 was not used for it.
+**Why.** v1 of the flag halves agent time with no solve loss (kxc13: 27 vs 27, time 0.56x, tokens 0.70x) but blind reviews found its patches worse (fgq13: WORSE; pooled B-A -0.63 astra, -0.84 Neon). Reviewer reasons: no regression test (5/24 patches), other code paths of the root cause left unfixed. v2 (KaroX commits fd35d87 + review fixes, wheel 6.0.0b8.dev4) changes only the notice: it asks for a regression test when the diff has none, one check of sibling paths, and still forbids whole-suite reruns. The wording was written from pool9/pool13 reviews; pool12 was not used for it.
 
-**Arms (side by side in one job, same wheel 6.0.0b8.dev3).** A = karox6 as shipped (flag off). B = karox6b + `--finish-after-green`.
+**Arms (side by side in one job, same wheel 6.0.0b8.dev4).** A = karox6 as shipped (flag off). B = karox6b + `--finish-after-green`.
 
 **Tasks.** The 36 FAIR ids of pool12: 704 705 707 716 725 726 730 731 734 737 742 743 745 748 753 755 758 768 771 773 774 775 776 778 782 784 788 792 793 796 797 802 804 805 806 810. Attempts 1, FreeInference GLM-5.3-Flash, chunk 9, parallel 1, after tw13 frees the key.
 
