@@ -1,0 +1,137 @@
+{
+ "T01": {
+  "task": "h12-a2aproject-a2a-python-1519",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T02": {
+  "task": "h12-ag2ai-faststream-3375",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T03": {
+  "task": "h12-brianpugh-cyclopts-633",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T04": {
+  "task": "h12-conan-io-conan-19078",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T05": {
+  "task": "h12-conan-io-conan-20557",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T06": {
+  "task": "h12-deepset-ai-haystack-10029",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T07": {
+  "task": "h12-deepset-ai-haystack-13513",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T08": {
+  "task": "h12-docling-project-docling-5498",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T09": {
+  "task": "h12-idaholab-montepy-822",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T10": {
+  "task": "h12-imperialcollegelondon-procat-436",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T11": {
+  "task": "h12-mempalace-mempalace-3087",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T12": {
+  "task": "h12-nesquena-hermes-webui-9346",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T13": {
+  "task": "h12-open-telemetry-opentelemetry-python-4677",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T14": {
+  "task": "h12-pdm-project-pdm-4030",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T15": {
+  "task": "h12-pipecat-ai-pipecat-5912",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T16": {
+  "task": "h12-pycqa-isort-1965",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T17": {
+  "task": "h12-pydicom-pydicom-2436",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T18": {
+  "task": "h12-pypsa-pypsa-2226",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T19": {
+  "task": "h12-pytest-dev-pyfakefs-1236",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T20": {
+  "task": "h12-reata-sqllineage-722",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T21": {
+  "task": "h12-reata-sqllineage-726",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T22": {
+  "task": "h12-sqlfluff-sqlfluff-7168",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T23": {
+  "task": "h12-tobymao-sqlglot-5958",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T24": {
+  "task": "h12-tobymao-sqlglot-6176",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T25": {
+  "task": "h12-tobymao-sqlglot-6201",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T26": {
+  "task": "h12-zauberzeug-nicegui-5129",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T27": {
+  "task": "h12-zauberzeug-nicegui-6543",
+  "X": "karox6",
+  "Y": "karox6b"
+ }
+}

@@ -1,0 +1,117 @@
+{
+ "T01": {
+  "task": "h12-ag2ai-faststream-3375",
+  "X": "kxc",
+  "Y": "tw"
+ },
+ "T02": {
+  "task": "h12-brianpugh-cyclopts-633",
+  "X": "kxc",
+  "Y": "tw"
+ },
+ "T03": {
+  "task": "h12-conan-io-conan-19078",
+  "X": "tw",
+  "Y": "kxc"
+ },
+ "T04": {
+  "task": "h12-conan-io-conan-20557",
+  "X": "tw",
+  "Y": "kxc"
+ },
+ "T05": {
+  "task": "h12-deepset-ai-haystack-10029",
+  "X": "kxc",
+  "Y": "tw"
+ },
+ "T06": {
+  "task": "h12-deepset-ai-haystack-13513",
+  "X": "tw",
+  "Y": "kxc"
+ },
+ "T07": {
+  "task": "h12-docling-project-docling-5498",
+  "X": "kxc",
+  "Y": "tw"
+ },
+ "T08": {
+  "task": "h12-imperialcollegelondon-procat-436",
+  "X": "kxc",
+  "Y": "tw"
+ },
+ "T09": {
+  "task": "h12-mempalace-mempalace-3087",
+  "X": "tw",
+  "Y": "kxc"
+ },
+ "T10": {
+  "task": "h12-nesquena-hermes-webui-9346",
+  "X": "tw",
+  "Y": "kxc"
+ },
+ "T11": {
+  "task": "h12-open-telemetry-opentelemetry-python-4677",
+  "X": "tw",
+  "Y": "kxc"
+ },
+ "T12": {
+  "task": "h12-pdm-project-pdm-4030",
+  "X": "kxc",
+  "Y": "tw"
+ },
+ "T13": {
+  "task": "h12-pipecat-ai-pipecat-5912",
+  "X": "kxc",
+  "Y": "tw"
+ },
+ "T14": {
+  "task": "h12-pycqa-isort-1965",
+  "X": "tw",
+  "Y": "kxc"
+ },
+ "T15": {
+  "task": "h12-pydicom-pydicom-2436",
+  "X": "tw",
+  "Y": "kxc"
+ },
+ "T16": {
+  "task": "h12-pytest-dev-pyfakefs-1236",
+  "X": "kxc",
+  "Y": "tw"
+ },
+ "T17": {
+  "task": "h12-reata-sqllineage-722",
+  "X": "tw",
+  "Y": "kxc"
+ },
+ "T18": {
+  "task": "h12-reata-sqllineage-726",
+  "X": "tw",
+  "Y": "kxc"
+ },
+ "T19": {
+  "task": "h12-tobymao-sqlglot-5958",
+  "X": "tw",
+  "Y": "kxc"
+ },
+ "T20": {
+  "task": "h12-tobymao-sqlglot-6176",
+  "X": "tw",
+  "Y": "kxc"
+ },
+ "T21": {
+  "task": "h12-tobymao-sqlglot-6201",
+  "X": "tw",
+  "Y": "kxc"
+ },
+ "T22": {
+  "task": "h12-zauberzeug-nicegui-5253",
+  "X": "tw",
+  "Y": "kxc"
+ },
+ "T23": {
+  "task": "h12-zauberzeug-nicegui-6543",
+  "X": "kxc",
+  "Y": "tw"
+ }
+}
