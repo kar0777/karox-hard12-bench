@@ -133,5 +133,15 @@
   "task": "h12-zauberzeug-nicegui-6543",
   "X": "karox6",
   "Y": "karox6b"
+ },
+ "T28": {
+  "task": "h12-zauberzeug-nicegui-5171",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T29": {
+  "task": "h12-zauberzeug-nicegui-5253",
+  "X": "karox6",
+  "Y": "karox6b"
  }
 }
