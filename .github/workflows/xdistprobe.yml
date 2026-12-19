@@ -1,14 +1,13 @@
 name: xdistprobe
-# $0 probe (prereg data/prereg/xdist1.md): the slow pytest selections of duel13h, serial vs
-# pytest-xdist on the runner's cores, in the real task images. No model, no key.
+# $0 probe (prereg data/prereg/xdist2.md): serial vs xdist n2/n4 + serial rerun of failures, one container per mode.
 on:
   push:
     branches: [devin/bench]
-    paths: [".github/workflows/xdistprobe.yml", "probes/xdist1/**"]
+    paths: [".github/workflows/xdistprobe.yml", "probes/xdist2/**"]
   workflow_dispatch:
     inputs:
-      workers:
-        default: "4"
+      note:
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -19,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: m
-        run: python3 -c "import json;print('matrix='+json.dumps({'task':list(json.load(open('probes/xdist1/cmds.json')))}))" >> "$GITHUB_OUTPUT"
+        run: python3 -c "import json;print('matrix='+json.dumps({'task':list(json.load(open('probes/xdist2/cmds.json')))}))" >> "$GITHUB_OUTPUT"
   probe:
     needs: plan
     runs-on: ubuntu-24.04
@@ -40,10 +39,12 @@ jobs:
         env:
           TASK: ${{ matrix.task }}
         run: |
-          CMD=$(python3 -c "import json,os;print(json.load(open('probes/xdist1/cmds.json'))[os.environ['TASK']])")
-          docker run --rm -v /tmp/xd:/xd:ro -v "$PWD/probes/xdist1:/probe:ro" -e TASK_DIR=/testbed probe-task \
-            bash /probe/probe.sh "$CMD" "${{ inputs.workers || '4' }}" | tee result.jsonl
-          sed -i "s/^/{\"task\":\"$TASK\",\"r\":/; s/\$/}/" result.jsonl
+          CMD=$(python3 -c "import json,os;print(json.load(open('probes/xdist2/cmds.json'))[os.environ['TASK']])")
+          for MODE in serial n2 n4; do
+            docker run --rm -v /tmp/xd:/xd:ro -v "$PWD/probes/xdist2:/probe:ro" probe-task python3 /probe/probe.py "$MODE" "$CMD" \
+              | tail -1 | sed "s/^/{\"task\":\"$TASK\",\"r\":/; s/\$/}/" >> result.jsonl
+          done
+          cat result.jsonl | cut -c1-300
       - uses: actions/upload-artifact@v4
         if: always()
         with:
