@@ -11,3 +11,11 @@
 Addendum (before any trial): the anthropic lane had no Codex alias; added hard12-codex (same litellm block as karox6) and the profile alias. A 1-task smoke run (608) checks that Codex reaches the model before the full run.
 
 Addendum (2026-12-19, before the full run): Codex cannot run on this lane yet. Smoke runs 50514732855 and 50515980307: after its first tool call every Codex request is rejected by Anthropic ("does not support assistant message prefill"), even with the gateway putting the reply text before its calls (not reproducible offline with LiteLLM 1.91.0). The full run is therefore KaroX vs Claude Code only (Codex vs KaroX on one model is measured on GLM: codex12/kxc13). Same tasks and rules.
+
+## Result 2026-12-19 (run 50517608547, KaroX dev6 defaults vs Claude Code), `duel13h_eval.py duel13h_run`
+Valid 84/84, no problems, no 429.
+- Solves: KaroX 58, Claude Code 54, **+4 [-1, +10]** (only KaroX: a2a-python-1540, conan-20557, moto-9964, pyqasm-306, psyclone-3191, nicegui-5171; only CC: faststream-3375, nicegui-6543).
+- Cost (Console price): KaroX/CC **0.63 [0.57, 0.70]**; calls 0.85 [0.78, 0.93]; output tokens 0.94.
+- Agent time: KaroX/CC **1.19 [1.01, 1.40]** (totals 19,230 s vs 13,018 s; includes KaroX's ~5 s post-run interview per task, ~2%).
+**Where KaroX's time goes:** model 3,688 s (20%), test commands 11,193 s, waits on background jobs (job_output) 2,780 s. Claude Code's test commands: 6,905 s. Short and medium test runs are the same for both (<180 s: KaroX 368 runs 6,285 s, CC 405 runs 6,488 s); the gap is very long runs: >180 s KaroX 16 runs 4,907 s vs CC 1 run 416 s, plus 8 job_output waits (~2,780 s) — whole-suite runs of large projects, often repeated (graphistry-2433 x4, pypsa-2226 x3). None of KaroX's 6 extra solves had such a run.
+**Reading:** KaroX solves at least as much, ~37% cheaper; it is slower only because it runs and repeats whole test suites of large projects.
