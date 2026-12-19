@@ -7,3 +7,10 @@
 **Validity:** as duel13h/fg3h.
 **Measures:** agent time geo-mean B/A (bootstrap 10,000, seed 12), test-command seconds per arm, solves B-A, cost; quality: blind review of both-solved pairs by Gemini Neon only (user's choice), mean mergeable B-A.
 **Decision:** DEFAULT CANDIDATE if time upper bound < 0.90, solves B-A >= -2, Neon mean >= -0.3 with lower bound >= -0.5. REJECT if solves <= -4, or time lower bound > 0.95, or Neon upper bound < 0. Otherwise INCONCLUSIVE. Default switch only with the user's yes.
+
+## Result (run 50538933444, 85/85 valid, 2026-12-19)
+
+- Solves B 55 vs A 58: -3 [-8, +2].
+- Agent time 0.92 [0.79, 1.05]; cost 1.02; calls 1.00; CPU 0.94; peak memory 0.94.
+- Test seconds: B 11,686 vs A 11,126; runs over 180 s: B 13 (4,772 s) vs A 11 (3,181 s).
+- Verdict: NOT ADOPTED. The time upper bound 1.05 misses the < 0.90 bar, so the arm cannot be a default candidate. The REJECT thresholds are not hit. The nudge did not cut test time (B ran more), so the Neon review was skipped as moot.
