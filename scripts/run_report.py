@@ -22,8 +22,11 @@ except ImportError:
 
 # USD per 1M tokens (input, cached input, output): list prices of the model each lane serves.
 GLM = (0.15, 0.03, 0.50)
+# Claude Haiku 5.5 list price (Console, 2026-12-19), prompts up to 100K tokens; over 100K it is 5x
+# (0.50/0.05/2.50) and cache writes cost 0.125 (0.625): not modelled here, so long prompts are underestimated.
+HAIKU = (0.10, 0.01, 0.50)
 PRICE = {"freeinference": GLM, "dahl": GLM, "dahl2": GLM, "orglm": GLM,
-         "anthropic": (1.0, 0.10, 5.0), "tokenharbor": (1.0, 0.10, 5.0),
+         "anthropic": HAIKU, "tokenharbor": HAIKU,
          "stealth": (0.0, 0.0, 0.0), "meta": (0.0, 0.0, 0.0),
          "thfree": (0.30, 0.0015, 1.20), "th1214": (0.30, 0.007, 1.20)}
 JOB_RE = re.compile(r"^hard12-(?P<tag>[a-z0-9]+)-(?P<n>\d{2,4})b?-(?P<task>.+)$")
