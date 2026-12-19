@@ -7,3 +7,5 @@
 **Validity:** as kxc13 with time limit valid; a task counts only if all three arms are valid. Before evaluating, grep the audit for 429 usage/concurrency and check that every arm reached the model.
 **Measures (descriptive, no default change follows):** solves per arm and paired differences KaroX−Codex, KaroX−Claude Code (bootstrap 10,000, seed 12); agent time and cost geo-mean ratios; calls per task. Then a blind review of the tasks all arms solved only if solves are within ±3 (quality decides a tie).
 **Reading:** a deficit counts if its 95% CI excludes zero (solves) or 1 (time/cost).
+
+Addendum (before any trial): the anthropic lane had no Codex alias; added hard12-codex (same litellm block as karox6) and the profile alias. A 1-task smoke run (608) checks that Codex reaches the model before the full run.
