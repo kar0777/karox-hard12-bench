@@ -9,3 +9,5 @@
 **Reading:** a deficit counts if its 95% CI excludes zero (solves) or 1 (time/cost).
 
 Addendum (before any trial): the anthropic lane had no Codex alias; added hard12-codex (same litellm block as karox6) and the profile alias. A 1-task smoke run (608) checks that Codex reaches the model before the full run.
+
+Addendum (2026-12-19, before the full run): Codex cannot run on this lane yet. Smoke runs 50514732855 and 50515980307: after its first tool call every Codex request is rejected by Anthropic ("does not support assistant message prefill"), even with the gateway putting the reply text before its calls (not reproducible offline with LiteLLM 1.91.0). The full run is therefore KaroX vs Claude Code only (Codex vs KaroX on one model is measured on GLM: codex12/kxc13). Same tasks and rules.
