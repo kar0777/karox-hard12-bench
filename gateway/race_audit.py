@@ -152,6 +152,26 @@ def responses_request_for_chat_upstream(data: dict) -> list[str]:
             renamed += 1
     if renamed:
         changed.append(f"developer->system x{renamed}")
+    # Codex records one reply as its function calls followed by the reply's text message.
+    # Bridged to a Messages upstream (Anthropic), that text lands after the tool results and
+    # the request ends with an assistant turn, which Claude 5.x rejects ("does not support
+    # assistant message prefill"). Put the text before the calls of its own reply.
+    if isinstance(items, list):
+        moved = 0
+        i = 1
+        while i < len(items):
+            item = items[i]
+            if (isinstance(item, dict) and item.get("type", "message") == "message"
+                    and item.get("role") == "assistant"):
+                j = i
+                while j > 0 and isinstance(items[j - 1], dict) and items[j - 1].get("type") == "function_call":
+                    j -= 1
+                if j < i:
+                    items.insert(j, items.pop(i))
+                    moved += 1
+            i += 1
+        if moved:
+            changed.append(f"assistant text before its calls x{moved}")
     tools = data.get("tools")
     if isinstance(tools, list):
         kept = [t for t in tools if not isinstance(t, dict) or t.get("type") == "function"]
