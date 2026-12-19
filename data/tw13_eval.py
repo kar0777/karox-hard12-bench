@@ -10,7 +10,7 @@ for f in [f for d in sys.argv[1:] for f in sorted(glob.glob(d+'/trial-*/jobs/**/
     arm=j['agent_info']['name'].replace('-hard12','');t=j['task_name'].split('/')[-1];a=j.get('agent_result') or {}
     rew=((j.get('verifier_result') or {}).get('rewards') or {}).get('reward')
     exc=(j.get('exception_info') or {}).get('exception_type') if j.get('exception_info') else None
-    log=os.path.dirname(f)+'/agent/karox6.jsonl';tool=0.0;calls=0;early=0;loadfail=0;model=0.0;err=None
+    log=os.path.dirname(f)+'/agent/karox6.jsonl';tool=0.0;calls=0;early=0;loadfail=0;model=0.0;err=None;tlimit=False
     if os.path.exists(log):
         for l in open(log,encoding='utf8'):
             try:e=json.loads(l)
@@ -22,9 +22,11 @@ for f in [f for d in sys.argv[1:] for f in sorted(glob.glob(d+'/trial-*/jobs/**/
                 if 'could not load its pytest watcher' in o: loadfail+=1
             elif y=='usage': model+=e.get('total_s') or 0
             elif y in('error','run_failed') : err=str(e)[:200]
+            elif y=='run_finished' and str(e.get('reason','')).startswith('time limit'): tlimit=True
     sec=(iso(j['agent_execution']['finished_at'])-iso(j['agent_execution']['started_at'])).total_seconds() if j.get('agent_execution') and j['agent_execution'].get('finished_at') else 0
-    # validity (kxc13): no verifier result, or an exception/provider error without a solve
-    void=rew is None or (bool(exc) and rew!=1) or not os.path.exists(log)
+    # validity (kxc13): no verifier result, or an exception/provider error without a solve; a run that ended on the
+    # agent's time limit is valid even if Harbor recorded an exception afterwards (fixed 2026-12-19)
+    void=rew is None or (bool(exc) and rew!=1 and not tlimit) or not os.path.exists(log)
     T.setdefault(t,{})[arm]=dict(rew=rew,exc=exc,void=void,tool=tool,model=model,sec=sec,calls=calls,early=early,loadfail=loadfail,
         out=a.get('n_output_tokens') or 0,cost=a.get('cost_usd') or 0)
 A,B='karox6','karox6b'
