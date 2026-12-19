@@ -19,3 +19,8 @@ Valid 84/84, no problems, no 429.
 - Agent time: KaroX/CC **1.19 [1.01, 1.40]** (totals 19,230 s vs 13,018 s; includes KaroX's ~5 s post-run interview per task, ~2%).
 **Where KaroX's time goes:** model 3,688 s (20%), test commands 11,193 s, waits on background jobs (job_output) 2,780 s. Claude Code's test commands: 6,905 s. Short and medium test runs are the same for both (<180 s: KaroX 368 runs 6,285 s, CC 405 runs 6,488 s); the gap is very long runs: >180 s KaroX 16 runs 4,907 s vs CC 1 run 416 s, plus 8 job_output waits (~2,780 s) — whole-suite runs of large projects, often repeated (graphistry-2433 x4, pypsa-2226 x3). None of KaroX's 6 extra solves had such a run.
 **Reading:** KaroX solves at least as much, ~37% cheaper; it is slower only because it runs and repeats whole test suites of large projects.
+
+## Blind review 2026-12-19 (Gemini Neon only, user's choice)
+52 both-solved pairs, `duel13h_blind_build.py` -> D:/review-duel13h-neon (T01-T26) and -neon2 (T27-T52), key `duel13h_blind_key.json`, `duel13h_unblind.py`.
+Claude Code better 26, KaroX better 15, tie 11; mean mergeable KaroX-CC **-0.35 [-0.88, +0.19]** (A/A noise ~±0.4: not significant, leans to Claude Code). Patches with a test file: KaroX 16/52, Claude Code 20/52.
+Reasons for Claude Code wins: about a third are the same production fix where Claude Code also added a regression test; the rest are completeness (adjacent cases/paths of the root cause KaroX missed) and a few cleaner designs.

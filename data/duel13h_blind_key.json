@@ -1,0 +1,262 @@
+{
+ "T01": {
+  "task": "h12-a2aproject-a2a-python-1047",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T02": {
+  "task": "h12-a2aproject-a2a-python-1519",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T03": {
+  "task": "h12-a2aproject-a2a-python-743",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T04": {
+  "task": "h12-aallan-vera-287",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T05": {
+  "task": "h12-ag2ai-faststream-2817",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T06": {
+  "task": "h12-ag2ai-faststream-3365",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T07": {
+  "task": "h12-brianpugh-cyclopts-633",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T08": {
+  "task": "h12-conan-io-conan-19078",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T09": {
+  "task": "h12-copier-org-copier-2548",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T10": {
+  "task": "h12-copier-org-copier-2591",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T11": {
+  "task": "h12-copier-org-copier-2646",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T12": {
+  "task": "h12-databricks-dbt-databricks-1414",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T13": {
+  "task": "h12-databricks-dbt-databricks-1429",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T14": {
+  "task": "h12-deepset-ai-haystack-10029",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T15": {
+  "task": "h12-deepset-ai-haystack-13513",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T16": {
+  "task": "h12-docling-project-docling-5498",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T17": {
+  "task": "h12-getmoto-moto-9974",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T18": {
+  "task": "h12-graphistry-pygraphistry-1053",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T19": {
+  "task": "h12-idaholab-montepy-929",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T20": {
+  "task": "h12-imperialcollegelondon-procat-436",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T21": {
+  "task": "h12-mempalace-mempalace-3087",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T22": {
+  "task": "h12-open-telemetry-opentelemetry-python-4677",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T23": {
+  "task": "h12-open-telemetry-opentelemetry-python-4934",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T24": {
+  "task": "h12-open-telemetry-opentelemetry-python-5011",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T25": {
+  "task": "h12-pdm-project-pdm-4030",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T26": {
+  "task": "h12-pipecat-ai-pipecat-4301",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T27": {
+  "task": "h12-pipecat-ai-pipecat-5912",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T28": {
+  "task": "h12-pycqa-isort-1965",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T29": {
+  "task": "h12-pycqa-isort-2474",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T30": {
+  "task": "h12-pydicom-pydicom-2436",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T31": {
+  "task": "h12-pyinfra-dev-pyinfra-1574",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T32": {
+  "task": "h12-pyinfra-dev-pyinfra-1728",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T33": {
+  "task": "h12-pypsa-linopy-674",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T34": {
+  "task": "h12-pypsa-pypsa-2226",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T35": {
+  "task": "h12-pytest-dev-pyfakefs-1236",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T36": {
+  "task": "h12-python-wheel-build-fromager-775",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T37": {
+  "task": "h12-python-wheel-build-fromager-959",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T38": {
+  "task": "h12-raullenchai-rapid-mlx-289",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T39": {
+  "task": "h12-reata-sqllineage-722",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T40": {
+  "task": "h12-reata-sqllineage-726",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T41": {
+  "task": "h12-sympy-sympy-29370",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T42": {
+  "task": "h12-tobymao-sqlglot-5958",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T43": {
+  "task": "h12-tobymao-sqlglot-6176",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T44": {
+  "task": "h12-tobymao-sqlglot-6201",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T45": {
+  "task": "h12-tox-dev-tox-3904",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T46": {
+  "task": "h12-unit8co-darts-3065",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T47": {
+  "task": "h12-unit8co-darts-3076",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T48": {
+  "task": "h12-uxarray-uxarray-1492",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T49": {
+  "task": "h12-zauberzeug-nicegui-5129",
+  "X": "karox6",
+  "Y": "claude-code"
+ },
+ "T50": {
+  "task": "h12-zauberzeug-nicegui-5253",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T51": {
+  "task": "h12-zauberzeug-nicegui-5946",
+  "X": "claude-code",
+  "Y": "karox6"
+ },
+ "T52": {
+  "task": "h12-zauberzeug-nicegui-5981",
+  "X": "karox6",
+  "Y": "claude-code"
+ }
+}
