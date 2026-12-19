@@ -41,6 +41,13 @@ def agent_log_error(arm, trial_dir):
     return None
 
 
+def time_limited(arm, trial_dir):
+    p = os.path.join(trial_dir, 'agent', 'karox6.jsonl')
+    if not arm.startswith('karox6') or not os.path.exists(p):
+        return False
+    return any('"run_finished"' in l and '"reason": "time limit' in l for l in open(p, encoding='utf8', errors='replace'))
+
+
 def validity(arm, trial_dir, result, calls):
     """Return None if the trial is valid, else why it is void. Same rule for every arm."""
     if result is None:
@@ -57,6 +64,8 @@ def validity(arm, trial_dir, result, calls):
         e = agent_log_error(arm, trial_dir)
         if e:
             return 'provider error: ' + e
+        if time_limited(arm, trial_dir):
+            return None  # the agent's own log ends on its time limit: valid, whatever Harbor recorded afterwards (fix 2026-12-19)
         if exc and any(k in exc.lower() for k in ('ratelimit', 'rate_limit', 'capacity', 'apierror', 'apiconnection')):
             return 'provider error: ' + exc
     return None

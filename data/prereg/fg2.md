@@ -17,3 +17,32 @@ Written 2026-12-17 before any v2 run.
 - REJECT if time lower bound > 0.85 (no real saving), or solves B-A <= -4, or either reviewer's upper bound < 0.
 - Otherwise inconclusive.
 A default candidate is switched on only after the user's approval of the release; README states the measured trade-off.
+
+## Result 2026-12-19
+
+Run 50264668159 (FreeInference, wheel 6.0.0b8.dev4, 4 jobs all green). `python -I fg2_eval.py fg2_run` (kxc13 logic, arms read per trial because both run in one job).
+
+**Validity.** 36/36 valid. pipecat-3763 first looked void (Harbor recorded ApiRateLimitError), but in both arms KaroX's own log ends with run_finished "time limit 3550s". The kxc13 rule says a time limit is valid, but `kxc13_eval.py` checked Harbor's exception before that. Fixed in `kxc13_eval.py` and `fg2_eval.py` (`time_limited()`), so its re-run 50415049739 was cancelled and is not used. kxc13 numbers do not change with the fix. nicegui-5602 (karox6 time limit, NetworkConnectionError afterwards) is valid by the same rule. Reasoning gate PASS for both arms (mismatch 0, collisions 0, missing 0%).
+
+**Speed and solves (B/A, 36 tasks).**
+
+| Measure | B/A [95% CI] |
+|---|---|
+| Agent time | **0.69 [0.58, 0.81]** (totals 28,100 s vs 41,670 s) |
+| Cost | 0.78 [0.66, 0.93] |
+| Calls | 0.85 [0.76, 0.96] |
+| Output tokens | 0.86 [0.74, 1.00] |
+| CPU-s / peak memory (32 tasks) | 0.29 / 0.52 |
+
+Solves: B 29, A 28, diff +1 [0, +3] (B gained haystack-10189, lost none).
+
+**Patch quality.** 28 valid both-solved pairs, `fg2_blind_build.py` -> `D:/review-fg2v-*`, key `fg2_blind_key.json`, `fg2_unblind.py`. A first review attempt is discarded: another session built the same folders at the same time, so its key, patches and reviews could be mixed (kept as `fg2_blind_*.mixed.*`).
+
+| Reviewer | default better | flag better | tie | mean B-A [95% CI] |
+|---|---|---|---|---|
+| Codex gpt-6.3-astra | 14 | 13 | 1 | +0.18 [-0.57, +0.96] |
+| Gemini Neon | 8 | 19 | 1 | +0.86 [+0.07, +1.68] |
+
+Test file in the patch: A 27/28, B 28/28 (v1 had 19/24).
+
+**Decision: INCONCLUSIVE.** The time bound (< 0.85) and solves hold. For both reviewers the mean is >= -0.3, but astra's lower bound -0.57 misses -0.5. No REJECT condition is met: both upper bounds are > 0. No default change. v2 fixed what made v1 WORSE (tests, sibling paths): Neon now prefers the flag, and astra is even.
