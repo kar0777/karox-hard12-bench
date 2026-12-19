@@ -1,0 +1,48 @@
+name: xdistprobe
+# $0 probe (prereg data/prereg/xdist1.md): the slow pytest selections of duel13h, serial vs
+# pytest-xdist on the runner's cores, in the real task images. No model, no key.
+on:
+  workflow_dispatch:
+    inputs:
+      workers:
+        default: "4"
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        run: python3 -c "import json;print('matrix='+json.dumps({'task':list(json.load(open('probes/xdist1/cmds.json')))}))" >> "$GITHUB_OUTPUT"
+  probe:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    name: ${{ matrix.task }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: build task image
+        run: docker build -q -t probe-task "hard12_tasks/${{ matrix.task }}/environment"
+      - name: xdist wheels (outside the project)
+        run: |
+          mkdir -p /tmp/xd && pip download -q --no-deps -d /tmp/whl pytest-xdist execnet
+          for w in /tmp/whl/*.whl; do python3 -m zipfile -e "$w" /tmp/xd; done; ls /tmp/xd
+      - name: probe
+        env:
+          TASK: ${{ matrix.task }}
+        run: |
+          CMD=$(python3 -c "import json,os;print(json.load(open('probes/xdist1/cmds.json'))[os.environ['TASK']])")
+          docker run --rm -v /tmp/xd:/xd:ro -v "$PWD/probes/xdist1:/probe:ro" -e TASK_DIR=/testbed probe-task \
+            bash /probe/probe.sh "$CMD" "${{ inputs.workers }}" | tee result.jsonl
+          sed -i "s/^/{\"task\":\"$TASK\",\"r\":/; s/\$/}/" result.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xdist-${{ matrix.task }}
+          path: result.jsonl

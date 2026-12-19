@@ -1,0 +1,14 @@
+{
+ "h12-copier-org-copier-2646": "python -m pytest -q",
+ "h12-copier-org-copier-2548": "python -m pytest -q",
+ "h12-copier-org-copier-2591": "python -m pytest -q tests",
+ "h12-uxarray-uxarray-1478": "python -m pytest -q test",
+ "h12-uxarray-uxarray-1918": "python -m pytest -q test/grid test/io test/test_subset.py test/test_helpers.py",
+ "h12-graphistry-pygraphistry-2433": "python -m pytest -q graphistry/tests/compute/gfql",
+ "h12-nesquena-hermes-webui-9346": "HERMES_WEBUI_PYTHON=/usr/local/bin/python3 python3 -m pytest -q tests -k 'profile or skill or config' --continue-on-collection-errors -p no:cacheprovider",
+ "h12-agentscope-ai-qwenpaw-8100": "python -m pytest -q -p no:warnings tests/unit/agents tests/unit/providers tests/unit/app",
+ "h12-pypsa-pypsa-2226": "python -m pytest -q -p no:cacheprovider $(grep -rl 'committable\\|modular\\|ramp' test --include=*.py | grep -v test_docs | tr '\\n' ' ')",
+ "h12-zauberzeug-nicegui-6543": "python -m pytest -q --continue-on-collection-errors -p no:cacheprovider",
+ "h12-pipecat-ai-pipecat-4301": "python -m pytest -q tests --ignore=tests/test_settings.py -p no:warnings",
+ "h12-aallan-vera-287": "python -m pytest tests/ -q"
+}
