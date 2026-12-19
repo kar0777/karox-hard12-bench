@@ -2,6 +2,9 @@ name: xdistprobe
 # $0 probe (prereg data/prereg/xdist1.md): the slow pytest selections of duel13h, serial vs
 # pytest-xdist on the runner's cores, in the real task images. No model, no key.
 on:
+  push:
+    branches: [devin/bench]
+    paths: [".github/workflows/xdistprobe.yml", "probes/xdist1/**"]
   workflow_dispatch:
     inputs:
       workers:
@@ -39,7 +42,7 @@ jobs:
         run: |
           CMD=$(python3 -c "import json,os;print(json.load(open('probes/xdist1/cmds.json'))[os.environ['TASK']])")
           docker run --rm -v /tmp/xd:/xd:ro -v "$PWD/probes/xdist1:/probe:ro" -e TASK_DIR=/testbed probe-task \
-            bash /probe/probe.sh "$CMD" "${{ inputs.workers }}" | tee result.jsonl
+            bash /probe/probe.sh "$CMD" "${{ inputs.workers || '4' }}" | tee result.jsonl
           sed -i "s/^/{\"task\":\"$TASK\",\"r\":/; s/\$/}/" result.jsonl
       - uses: actions/upload-artifact@v4
         if: always()
