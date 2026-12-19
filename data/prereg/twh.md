@@ -6,3 +6,17 @@
 **Validity:** as ts1/duel13h.
 **Measures:** agent time geo-mean B/A (bootstrap 10,000, seed 12), test and job_output seconds per arm, solves B-A, cost, CPU, peak memory; blind Neon review of both-solved pairs. Side note: arm A repeats ts1's A (same wheel, tasks) = an A/A estimate of solve noise.
 **Decision:** DEFAULT CANDIDATE if time upper bound < 0.90, solves B-A >= -2, Neon mean >= -0.3 with lower bound >= -0.5. REJECT if solves <= -4, or time lower bound > 0.95, or Neon upper bound < 0. Otherwise INCONCLUSIVE. Default switch only with the user's yes.
+
+## Result (run 50546488326, 85/85 valid, 2026-12-20)
+
+- Solves B 59 vs A 60: -1 [-7, +5].
+- Agent time 0.93 [0.79, 1.10]; summed totals 0.82. Cost 0.96, calls 0.97, CPU 0.91, peak memory 0.93.
+- job_output seconds: B 1,143 vs A 3,756. Test seconds: B 10,854 vs A 12,407.
+- Against both controls (ts1 A and twh A, geometric mean): 0.94 [0.82, 1.08].
+- **Verdict: INCONCLUSIVE.** The time upper bound 1.10 misses < 0.90, and no REJECT condition is hit. The Neon review was skipped: it can only move the verdict to REJECT, and the flag cannot become a candidate on time anyway. `--test-watch` stays off.
+
+**A/A from the same 85 tasks** (ts1 A and twh A are the same wheel and the same defaults, one day apart):
+- Solves 58 vs 60, with 10 discordant tasks.
+- Time 1.01 [0.87, 1.18].
+
+A single-attempt 85-task A/B therefore cannot resolve time effects under about 15%, or solve differences under about 4.

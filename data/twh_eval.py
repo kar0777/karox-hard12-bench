@@ -202,4 +202,4 @@ for x, y in (('karox6b', 'karox6'),):
 
 json.dump({'valid': valid, 'voids': voids, 'gate': gate_ok, **res,
            'trials': {f'{t}|{a}': {k: v for k, v in r.items() if k != 'dir'} | {'dir': r['dir']} for (t, a), r in trials.items()}},
-          open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ts1_eval.json'), 'w'), indent=0)
+          open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'twh_eval.json'), 'w'), indent=0)
