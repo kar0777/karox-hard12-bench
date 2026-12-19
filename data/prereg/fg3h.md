@@ -6,3 +6,7 @@
 **Tasks:** the 84 FAIR ids of pool11 (39) and pool13 (45), as bs11h. Attempts 1. Upstream anthropic (Claude Haiku 5.5), chunk 5, parallel 10. Cost ~ $2.
 **Validity:** as bs11h/fg2 (time limit valid; void on no model contact, cancel, no verifier, provider error without solve; also 429 usage/concurrency).
 **Measures and rule:** as fg2 — DEFAULT CANDIDATE if time upper < 0.85, solves B-A >= -2, and for both reviewers (Codex gpt-6.3-astra, agy Gemini Neon; blind, both-solved pairs, folders D:/review-fg3h-*) mean B-A >= -0.3 with lower bound >= -0.5. REJECT if time lower > 0.85, solves <= -4, or either reviewer's upper bound < 0. Otherwise INCONCLUSIVE. A default switch needs the user's yes.
+
+## Result 2026-12-19 (run 50503332829), `fg3h_eval.py fg3h_run`
+Valid 84/84, no problems. Solves B 52 vs A 56, **-4 [-8, -1]** (only A: a2a-python-1540, pipecat-4301, pyqasm-306, psyclone-3191; only B: none). Agent time **1.02 [0.88, 1.20]**; calls 1.09 [1.01, 1.17]; cost 1.11 [1.01, 1.23]. The finish notice fired in 44 of 84 B trials.
+**Decision: REJECT** (solves <= -4 and time lower bound 0.88 > 0.85). No review. On Haiku the flag adds work (repo grep, regression test) instead of cutting a post-green tail; its saving on GLM (fg2 0.69) is model-specific. fg stays off; branch fg3 stays local.
