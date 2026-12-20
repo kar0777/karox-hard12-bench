@@ -23,3 +23,26 @@
 - **REJECT** if any holds: solves <= -6; Neon upper bound < 0; time lower bound > 1.15.
 - Otherwise **INCONCLUSIVE**.
 - A default change needs the user's yes.
+
+## Result 2026-12-20 (run 50569679215, 79/79 valid)
+
+- **Solves:** B 54 vs A 54, +0 [-6, +6].
+- **Agent time:** 1.03 [0.87, 1.22].
+- **Cost:** 1.26 [1.16, 1.37]. Calls 1.22, output tokens 1.22, CPU 1.05, peak memory 1.06.
+- **Test file in solved patches:** B 52 of 54, A 14 of 54.
+- **Blind Neon review**, 50 both-solved pairs (D:/review-rt1-neon and D:/review-rt1b-neon; `rt1_unblind.py`): B better 41, A better 8, tie 1. Mean B-A **+1.32 [+0.86, +1.76]**.
+  - The reviewer's main reason is a regression test where the other patch had none: the tested patch won 17 of 18 such pairs in the second half.
+  - It also found root-cause and edge-case differences in both directions.
+
+**Verdict by the letter: INCONCLUSIVE.** Solves and quality meet ADOPT. The time upper bound 1.22 misses < 1.20 by 0.02. No REJECT condition is met.
+
+Caveat: the review prompt names "quality of added tests" as a criterion, so the reviewer rewards tests. That same preference measured the Claude Code gap (duel reviews).
+
+## Addendum (before the replication run): rt1r
+
+The same wheels run on the 85 FAIR tasks of pool10+12: 495,496,499,501,504,510,512,514,516,518,521,523,524,529,530,532,533,534,535,539,540,545,546,547,551,552,557,564,565,566,570,571,572,574,575,576,577,579,584,586,587,588,591,592,593,597,598,600,603,704,705,707,716,725,726,730,731,734,737,742,743,745,748,753,755,758,768,771,773,774,775,776,778,782,784,788,792,793,796,797,802,804,805,806,810. This pool already has three dev6 runs (ts1 A, twh A, duel1012h). Arms, lane and settings are as rt1. A Neon review follows.
+
+Pooled rule (rt1 + rt1r):
+- **ADOPT CANDIDATE** if: solves B-A >= -4; time geo-mean upper bound < 1.20; Neon pooled mean >= +0.3 with lower bound > 0.
+- **REJECT** if: solves <= -8, or time lower bound > 1.15.
+- Otherwise **INCONCLUSIVE**.

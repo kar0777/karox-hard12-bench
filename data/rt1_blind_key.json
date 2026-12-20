@@ -1,0 +1,252 @@
+{
+ "T01": {
+  "task": "h12-a2aproject-a2a-python-1212",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T02": {
+  "task": "h12-a2aproject-a2a-python-1277",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T03": {
+  "task": "h12-ag2ai-faststream-2951",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T04": {
+  "task": "h12-agentscope-ai-qwenpaw-6180",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T05": {
+  "task": "h12-apache-iceberg-python-3709",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T06": {
+  "task": "h12-brianpugh-cyclopts-877",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T07": {
+  "task": "h12-brianpugh-cyclopts-905",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T08": {
+  "task": "h12-brianpugh-cyclopts-909",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T09": {
+  "task": "h12-conan-io-conan-20217",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T10": {
+  "task": "h12-copier-org-copier-2804",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T11": {
+  "task": "h12-deepset-ai-haystack-12035",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T12": {
+  "task": "h12-deepset-ai-haystack-12059",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T13": {
+  "task": "h12-deepset-ai-haystack-12478",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T14": {
+  "task": "h12-deepset-ai-haystack-12685",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T15": {
+  "task": "h12-deepset-ai-haystack-12907",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T16": {
+  "task": "h12-getmoto-moto-10127",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T17": {
+  "task": "h12-getmoto-moto-10248",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T18": {
+  "task": "h12-kubeflow-pipelines-13619",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T19": {
+  "task": "h12-kubeflow-pipelines-13780",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T20": {
+  "task": "h12-kubeflow-pipelines-13871",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T21": {
+  "task": "h12-microsoft-fabric-cicd-1130",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T22": {
+  "task": "h12-mitmproxy-mitmproxy-8326",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T23": {
+  "task": "h12-mitmproxy-mitmproxy-8408",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T24": {
+  "task": "h12-newton-physics-newton-4294",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T25": {
+  "task": "h12-open-telemetry-opentelemetry-python-5296",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T26": {
+  "task": "h12-pipecat-ai-pipecat-4823",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T27": {
+  "task": "h12-pipecat-ai-pipecat-5205",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T28": {
+  "task": "h12-pipecat-ai-pipecat-5760",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T29": {
+  "task": "h12-pycqa-isort-2651",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T30": {
+  "task": "h12-pyinfra-dev-pyinfra-1853",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T31": {
+  "task": "h12-pyinfra-dev-pyinfra-1897",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T32": {
+  "task": "h12-pyjanitor-devs-pyjanitor-1639",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T33": {
+  "task": "h12-pypsa-linopy-824",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T34": {
+  "task": "h12-pypsa-linopy-850",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T35": {
+  "task": "h12-pypsa-linopy-989",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T36": {
+  "task": "h12-qbraid-pyqasm-332",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T37": {
+  "task": "h12-qbraid-pyqasm-344",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T38": {
+  "task": "h12-scipp-plopp-591",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T39": {
+  "task": "h12-sympy-sympy-30273",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T40": {
+  "task": "h12-sympy-sympy-30514",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T41": {
+  "task": "h12-terrapower-armi-2644",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T42": {
+  "task": "h12-tobymao-sqlglot-7950",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T43": {
+  "task": "h12-tobymao-sqlglot-7955",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T44": {
+  "task": "h12-tobymao-sqlglot-8284",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T45": {
+  "task": "h12-uxarray-uxarray-1646",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T46": {
+  "task": "h12-vitalik-django-ninja-1761",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T47": {
+  "task": "h12-vprusso-toqito-1966",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T48": {
+  "task": "h12-zauberzeug-nicegui-6164",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T49": {
+  "task": "h12-zauberzeug-nicegui-6229",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T50": {
+  "task": "h12-zauberzeug-nicegui-6326",
+  "X": "karox6b",
+  "Y": "karox6"
+ }
+}
