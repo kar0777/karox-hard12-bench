@@ -17,3 +17,5 @@ Both flags were measured alone, underpowered: twh (Haiku, 85 tasks) time 0.93 [0
 - Otherwise INCONCLUSIVE (no Haiku run).
 
 **Smoke (run 50673315272, tasks 324,327).** Both arms 2/2, gate PASS, no errors; ~$0.03 per task per arm at GLM prices. Full run ~$11.
+
+**Cost correction (2026-12-20 22:1x UTC, after 4 chunks, before any decision).** Real GLM spend ~$0.11 per task per arm (smoke tasks were easy): full run ~$37. Continued; HeroGPU left afterwards ~$20. One job (c05) died on a GitHub runner shutdown: re-run its tasks after the run.
