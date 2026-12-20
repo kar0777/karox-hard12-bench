@@ -6,3 +6,19 @@
 **Validity:** as duel13h (time limit valid; a task counts only if both arms are valid; grep for 429 first).
 **Measures:** solves KaroX-CC (bootstrap 10,000, seed 12), time/cost/calls geo-mean ratios, CPU and peak memory; then the same pooled with duel13h (169 tasks). Descriptive; no default changes.
 **Reading:** a lead or deficit counts if the pooled 95% CI excludes 0 (solves) or 1 (time, cost).
+
+## Result 2026-12-20 (run 50555650529, 85/85 valid, no provider errors)
+
+- Solves: KaroX 61, Claude Code 50, **+11 [+4, +18]**.
+  - Only KaroX: 13 tasks.
+  - Only Claude Code: kubeflow-pipelines-13398, nicegui-6104.
+  - Claude Code's short failures, such as moto-10068 (18 s) and fabric-cicd-844 (23 s), are real end_turn finishes with a wrong fix, not crashes.
+- Agent time 1.08 [0.91, 1.27]. Cost 0.67 [0.61, 0.74]. Calls 0.90. CPU 0.91. Peak memory **0.32**.
+
+**Pooled with duel13h** (169 tasks, `duel_pooled.py`):
+- Solves KaroX 119 vs Claude Code 104, **+15 [+6, +24]**.
+- Time 1.13 [1.00, 1.28].
+- Cost **0.65 [0.61, 0.70]**.
+- Calls 0.88 [0.83, 0.93].
+
+**Reading:** on Claude Haiku 5.5, KaroX 6 (dev6 defaults) solves significantly more tasks than Claude Code. It costs about a third less and uses about a third of the memory. It is not significantly slower: the time CI touches 1.
