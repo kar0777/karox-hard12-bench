@@ -34,7 +34,7 @@ KEY_ENV = "RACE_GATEWAY_KEY"
 OPENCODE_VERSION = "2.4.5"
 DSH_VERSION = "0.2.2-rc.5"
 CODEX_VERSION = "0.177.4"
-CLAUDE_CODE_VERSION = "2.1.337"
+CLAUDE_CODE_VERSION = "2.1.353"
 PLAYWRIGHT_MCP_VERSION = "0.0.41"  # official Microsoft browser MCP, used on web-task images only
 NVM = "[ -f ~/.nvm/nvm.sh ] && . ~/.nvm/nvm.sh; "
 
