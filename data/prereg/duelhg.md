@@ -14,3 +14,9 @@
 Only a clear result here goes to one Haiku confirmation run.
 
 **Smoke (run 50632055983, tasks 324,327).** Both arms 2/2, gate PASS. Claude Code on this model: time 8x KaroX, cost 4x ($0.12 vs $0.03 per task), calls 3x. Full run estimate revised to ~$32.
+
+## Result (2026-12-20): STOPPED after 9 of 34 chunks, not a valid harness comparison
+
+45 tasks valid: KaroX 32 vs Claude Code 25, +7 [+2, +13]; time 0.21, cost 0.34, CPU 0.78, peak memory 0.32.
+But Claude Code hit the 1-hour agent timeout on 20 of 45 tasks (on Haiku: 1 of 164). Through the gateway it runs a non-Claude model under the claude-haiku-5-5 name and wanders (~160 Bash calls per task: pip cache, git fsck, hunting the upstream package).
+Reading: KaroX is far more robust on an open model; this says nothing about Claude Code on its own model. Stopped to save budget (user OK). The harness duel stays on Haiku; Claude Code pin 2.1.337 should move to the newest (2.1.353) before it.
