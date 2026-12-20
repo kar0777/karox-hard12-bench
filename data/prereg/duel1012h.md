@@ -22,3 +22,17 @@
 - Calls 0.88 [0.83, 0.93].
 
 **Reading:** on Claude Haiku 5.5, KaroX 6 (dev6 defaults) solves significantly more tasks than Claude Code. It costs about a third less and uses about a third of the memory. It is not significantly slower: the time CI touches 1.
+
+## Blind review 2026-12-20 (Gemini Neon only)
+
+48 both-solved pairs, in D:/review-d1012-neon (T01-T24) and D:/review-d1012b-neon (T25-T48). Key `duel1012h_blind_key.json`; script `duel1012h_unblind.py`.
+
+- Claude Code better 28, KaroX better 13, tie 7.
+- Mean mergeable KaroX-CC **-0.79 [-1.40, -0.17]**.
+- Patches with a test file: KaroX 16 of 48, Claude Code 24 of 48.
+
+**Pooled with duel13h** (`duel_review_pooled.py`, 100 pairs): **-0.56 [-0.97, -0.15]**. Claude Code better 53, KaroX better 28, equal 19.
+
+**Reading:** KaroX solves more and costs less. On tasks both solve, Claude Code's patches are significantly better. The reviewer names two reasons: regression tests (CC 44 of 100 vs KaroX 32 of 100), and covering other paths and edge cases of the root cause.
+
+This is the gap left for "unconditionally better".
