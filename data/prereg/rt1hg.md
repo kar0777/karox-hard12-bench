@@ -14,3 +14,14 @@
 - **ADOPT CANDIDATE** if all hold: solves B-A lower bound >= -6; time upper bound < 1.20; Neon mean >= +0.3 with lower bound > 0.
 - **REJECT** if any holds: solves upper bound < 0; time lower bound > 1.15; Neon upper bound < 0.
 - Otherwise **INCONCLUSIVE**.
+
+## Result (2026-12-20, run 50600420402)
+
+- valid 167 of 169 (2 VOID: provider never reached / rate limit); reasoning gate PASS
+- solves dev8 119 vs dev6 121: diff -2, 95% CI [-10, +6]
+- agent time 1.08 [1.01, 1.15]; cost (HeroGPU prices 0.10/0.006/0.50) 1.11 [1.04, 1.17], totals $10.89 vs $10.08; CPU-s 1.16, peak memory 1.04
+- Neon blind review, 112 pairs: B-A +1.79 [+1.52, +2.06], wins dev8 99 / dev6 12 / tie 1
+- tests in solved patches: dev8 119/119, dev6 14/121
+
+Verdict by the rule: INCONCLUSIVE. Time (upper 1.15 < 1.20) and quality pass the ADOPT bar; the solves lower bound -10 misses -6. No REJECT condition holds.
+Real spend ~$21 at HeroGPU list prices, about 2x the $11 estimate (smoke tasks were easy).
