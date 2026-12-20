@@ -46,3 +46,22 @@ Pooled rule (rt1 + rt1r):
 - **ADOPT CANDIDATE** if: solves B-A >= -4; time geo-mean upper bound < 1.20; Neon pooled mean >= +0.3 with lower bound > 0.
 - **REJECT** if: solves <= -8, or time lower bound > 1.15.
 - Otherwise **INCONCLUSIVE**.
+
+## rt1r result 2026-12-20 (run 50577555328, 85/85 valid)
+
+**rt1r alone:**
+- Solves B 57 vs A 60, -3 [-8, +2].
+- Time 1.25 [1.07, 1.47]. Cost 1.30. Calls 1.25. CPU 1.14. Memory 0.98.
+- Neon review, 55 pairs: B better 42, A better 12, tie 1. B-A **+1.15 [+0.58, +1.67]**.
+- Solved patches with a test: B 57 of 57, A 20 of 60.
+
+**Pooled rt1 + rt1r** (164 tasks, `rt1_pooled.py`):
+- Solves -3 [-11, +5].
+- Time **1.14 [1.02, 1.28]**. Cost 1.28 [1.20, 1.36]. Calls 1.24.
+- Neon (105 pairs): **+1.23 [+0.87, +1.57]**.
+
+**Verdict: INCONCLUSIVE.** The time upper bound 1.28 misses < 1.20. No REJECT condition holds.
+
+The quality gain replicated and is large: it is twice the -0.56 gap we measured against Claude Code. The price is about 14% more time and about 28% more cost, from about 24% more model calls spent writing tests.
+
+Whether to adopt is the user's trade-off.

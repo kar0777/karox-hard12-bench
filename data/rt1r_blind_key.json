@@ -1,0 +1,277 @@
+{
+ "T01": {
+  "task": "h12-a2aproject-a2a-python-500",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T02": {
+  "task": "h12-aallan-vera-662",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T03": {
+  "task": "h12-aallan-vera-663",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T04": {
+  "task": "h12-aallan-vera-862",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T05": {
+  "task": "h12-aallan-vera-88",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T06": {
+  "task": "h12-ag2ai-faststream-2701",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T07": {
+  "task": "h12-ag2ai-faststream-2876",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T08": {
+  "task": "h12-apache-iceberg-python-3287",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T09": {
+  "task": "h12-apache-iceberg-python-3501",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T10": {
+  "task": "h12-beeware-briefcase-2651",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T11": {
+  "task": "h12-beeware-briefcase-2825",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T12": {
+  "task": "h12-brianpugh-cyclopts-693",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T13": {
+  "task": "h12-brianpugh-cyclopts-728",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T14": {
+  "task": "h12-brianpugh-cyclopts-833",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T15": {
+  "task": "h12-brianpugh-cyclopts-843",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T16": {
+  "task": "h12-conan-io-conan-19324",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T17": {
+  "task": "h12-deepset-ai-haystack-10189",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T18": {
+  "task": "h12-deepset-ai-haystack-11419",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T19": {
+  "task": "h12-deepset-ai-haystack-11560",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T20": {
+  "task": "h12-deepset-ai-haystack-9897",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T21": {
+  "task": "h12-getmoto-moto-9549",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T22": {
+  "task": "h12-getmoto-moto-9642",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T23": {
+  "task": "h12-getmoto-moto-9727",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T24": {
+  "task": "h12-imperialcollegelondon-procat-608",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T25": {
+  "task": "h12-kubeflow-pipelines-12414",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T26": {
+  "task": "h12-kubeflow-pipelines-13398",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T27": {
+  "task": "h12-nesquena-hermes-webui-2865",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T28": {
+  "task": "h12-newton-physics-newton-3147",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T29": {
+  "task": "h12-newton-physics-newton-3190",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T30": {
+  "task": "h12-pipecat-ai-pipecat-3499",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T31": {
+  "task": "h12-pipecat-ai-pipecat-4553",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T32": {
+  "task": "h12-pipecat-ai-pipecat-4887",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T33": {
+  "task": "h12-pipecat-ai-pipecat-4930",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T34": {
+  "task": "h12-piskvorky-smart-open-923",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T35": {
+  "task": "h12-pybamm-team-pybamm-5245",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T36": {
+  "task": "h12-pybamm-team-pybamm-5274",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T37": {
+  "task": "h12-pycqa-isort-2542",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T38": {
+  "task": "h12-pycqa-isort-2558",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T39": {
+  "task": "h12-pypsa-linopy-777",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T40": {
+  "task": "h12-pytest-dev-pyfakefs-1269",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T41": {
+  "task": "h12-python-markdown-markdown-1587",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T42": {
+  "task": "h12-python-wheel-build-fromager-875",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T43": {
+  "task": "h12-reata-sqllineage-748",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T44": {
+  "task": "h12-reata-sqllineage-773",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T45": {
+  "task": "h12-scrapy-scrapy-7255",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T46": {
+  "task": "h12-sqlfluff-sqlfluff-7305",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T47": {
+  "task": "h12-sqlfluff-sqlfluff-7873",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T48": {
+  "task": "h12-sqlfluff-sqlfluff-7901",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T49": {
+  "task": "h12-sqlfluff-sqlfluff-7928",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T50": {
+  "task": "h12-stfc-psyclone-3319",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T51": {
+  "task": "h12-sympy-sympy-28662",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T52": {
+  "task": "h12-tobymao-sqlglot-6409",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T53": {
+  "task": "h12-unit8co-darts-3151",
+  "X": "karox6",
+  "Y": "karox6b"
+ },
+ "T54": {
+  "task": "h12-zarr-developers-virtualizarr-1029",
+  "X": "karox6b",
+  "Y": "karox6"
+ },
+ "T55": {
+  "task": "h12-zauberzeug-nicegui-5541",
+  "X": "karox6b",
+  "Y": "karox6"
+ }
+}
