@@ -1,0 +1,19 @@
+# Pre-registration: tkglm — test kit (--test-watch + --baseline-check) on top of dev8, GLM on HeroGPU (written 2026-12-21 before the run)
+
+**Why.** The last axis where KaroX dev8 loses to Claude Code on Haiku is wall time (duel89h 1.44 [1.22, 1.71]; dev6 pooled 1.13). On Haiku about 85% of agent time is tool time and most of it is test runs: dev8 spent 3.4 h in test commands vs Claude Code ~2.0 h on the same 79 tasks, with 24 long (>120 s) failing runs vs 4. Haiku and GLM both re-run suites on stashed code (0.6-1.2 stash commands per trial); DeepSeek on HeroGPU never does (0.01), so time levers for tests cannot be screened on DeepSeek. GLM-5.3-Flash is the proxy.
+Both flags were measured alone, underpowered: twh (Haiku, 85 tasks) time 0.93 [0.79, 1.10], solves 59 vs 60; bc71 stash-baseline time 0.13x, bc72g (GLM, 21 tasks) test time 0.61x, geo wall 0.73; bc73h (Haiku, 27 tasks) wall 1.24, driven by 2 hanging suites. Never tested together and never at this n. This is the powered test, not a new idea.
+
+**Arms (same job).** A = karox6 wheel 6.0.0b8.dev8 (shipped defaults + rt1 prompt). B = same wheel with `--test-watch --baseline-check`. Upstream herogpuglm (glm-5.3-flash, reasoning xhigh).
+
+**Tasks.** The 169 FAIR ids of pool10-13 (data/pools10_13.txt). Attempts 1, chunk 5, parallel 8.
+
+**Validity.** Void a task if either arm never reached the model or hit a provider error; reasoning gate per arm. A run that ends on the agent time limit is valid.
+
+**Primary (time).** Agent time B/A geo-mean with 95% CI. Secondary: test-command seconds, stash seconds, solves B−A with CI, cost, CPU, peak memory.
+
+**Rule.**
+- GO to one Haiku confirmation if: time upper bound < 1.0 and solves lower bound >= −6.
+- REJECT if: time lower bound > 1.0, or solves upper bound < 0.
+- Otherwise INCONCLUSIVE (no Haiku run).
+
+**Smoke (run 50673315272, tasks 324,327).** Both arms 2/2, gate PASS, no errors; ~$0.03 per task per arm at GLM prices. Full run ~$11.
