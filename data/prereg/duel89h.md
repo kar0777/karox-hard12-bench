@@ -15,3 +15,21 @@
 - Patches with a test file.
 
 **Reading.** dev8 is "better than Claude Code on everything but time" if all hold: solves CI lower bound >= -2; cost upper bound < 1; Neon mean > 0 with lower bound > -0.3.
+
+## Result 2026-12-20 (run 50587745890, 79/79 valid)
+
+**Solves:** KaroX dev8 54 vs Claude Code 55, -1 [-5, +3].
+- Only KaroX: psyclone-3468, sympy-30273.
+- Only Claude Code: a2a-python-1122, vera-1007, pyjanitor-1639.
+- dev6 also solved 54 of these tasks in rt1, so this pool shows no solve lead for either version.
+
+**Cost and resources (KaroX / Claude Code):**
+- Time **1.44 [1.22, 1.71]**.
+- Cost 0.78 [0.69, 0.87]. Calls 1.06. CPU 1.12. Peak memory 0.30.
+- Model latency: KaroX 2,754 s vs Claude Code 2,385 s. The time gap is KaroX's test runs (12,171 s) and job_output waits (4,329 s).
+
+**Blind Neon review** (52 both-solved pairs, D:/review-d89-neon and D:/review-d89b-neon): KaroX better 36, Claude Code 13, tie 3. KaroX-CC **+1.04 [+0.50, +1.54]**. Patches with a test file: KaroX 50 of 52, Claude Code 24 of 52.
+
+**Reading by the pre-registered rule: not met.** Quality and cost pass. Solves are not met: the CI lower bound is -5, against a required >= -2.
+
+With dev8, KaroX's patch quality goes from -0.56 behind Claude Code (dev6) to +1.04 ahead. Cost is still about 22% lower and memory about 70% lower. Two things remain open: KaroX is clearly slower (1.44 here), and on this pool it has no solve lead.
