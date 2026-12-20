@@ -85,6 +85,10 @@ elif [ "${UPSTREAM:-wandb}" = herogpu ]; then
   # HeroGPU lane: deepseek-v4.1-flash-1017 ($0.10/$0.50 per 1M, user budget $100, final).
   [ -n "${HEROGPU_API_KEY:-}" ] || { echo "no HEROGPU_API_KEY secret"; exit 1; }
   CFG=litellm.hard12.herogpu.yaml; PROF=inference_profile_hard12_herogpu.json; KEYVAR=HEROGPU_API_KEY; KEYVAL=$HEROGPU_API_KEY
+elif [ "${UPSTREAM:-wandb}" = herogpuglm ]; then
+  # HeroGPU lane, GLM-5.3-Flash ($0.10/$0.03/$0.30 per 1M): tests like Haiku/GLM (stash baselines), same key and budget.
+  [ -n "${HEROGPU_API_KEY:-}" ] || { echo "no HEROGPU_API_KEY secret"; exit 1; }
+  CFG=litellm.hard12.herogpuglm.yaml; PROF=inference_profile_hard12_herogpuglm.json; KEYVAR=HEROGPU_API_KEY; KEYVAL=$HEROGPU_API_KEY
 elif [ "${UPSTREAM:-wandb}" = reformboss ]; then
   # 4 concurrent requests per key: keep the workflow's parallel <= 3.
   [ -n "${REFORMBOSS_API_KEY:-}" ] || { echo "no REFORMBOSS_API_KEY secret"; exit 1; }

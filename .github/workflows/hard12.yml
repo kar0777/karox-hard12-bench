@@ -18,7 +18,7 @@ on:
         description: "data/sets/<name>.txt (empty = HARD12 night_tasks)"
         default: ""
       upstream:
-        description: "model provider: wandb | synthetic | runcrate | reformboss (same model DSV4.1F-1017; reformboss: parallel <= 3) | openrouter (same model, fp8 providers, cached) | freeinference (D-026: GLM-5.3-Flash, a different model, dev lane only) | dahl (GLM-5.3-Flash dev lane, 3 concurrent: parallel <= 3) | orglm (GLM-5.3-Flash on OpenRouter, small balance) | orfree (particle-1:free on OpenRouter, $0, 20 req/min) | dahl2 (Dahl GLM, every DAHL_API_KEY[_2.._40] secret set: 3 parallel requests per key) | anthropic (claude-haiku-5-5, user API credit, a different model) | tokenharbor (same Haiku via Token Harbor Agent Pass) | herogpu (DSV4.1F-1017 on HeroGPU, $100 budget) | meta (muse-ember-1.1 on Meta Model API, $0 until 2026-12-15)"
+        description: "model provider: wandb | synthetic | runcrate | reformboss (same model DSV4.1F-1017; reformboss: parallel <= 3) | openrouter (same model, fp8 providers, cached) | freeinference (D-026: GLM-5.3-Flash, a different model, dev lane only) | dahl (GLM-5.3-Flash dev lane, 3 concurrent: parallel <= 3) | orglm (GLM-5.3-Flash on OpenRouter, small balance) | orfree (particle-1:free on OpenRouter, $0, 20 req/min) | dahl2 (Dahl GLM, every DAHL_API_KEY[_2.._40] secret set: 3 parallel requests per key) | anthropic (claude-haiku-5-5, user API credit, a different model) | tokenharbor (same Haiku via Token Harbor Agent Pass) | herogpu (DSV4.1F-1017 on HeroGPU, $100 budget) | herogpuglm (GLM-5.3-Flash on HeroGPU, same budget) | meta (muse-ember-1.1 on Meta Model API, $0 until 2026-12-15)"
         default: "freeinference"
       parallel:
         description: "max parallel jobs"

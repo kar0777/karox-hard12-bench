@@ -1,0 +1,32 @@
+{
+  "profile_id": "hard12-glm53f-herogpu-v1",
+  "upstream_provider": "herogpu",
+  "upstream_api_base": "https://api.herogpu.com/v1",
+  "upstream_model": "glm-5.3-flash",
+  "enforced": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "max_tokens": 32768,
+    "reasoning_effort": "xhigh"
+  },
+  "stripped_request_fields": [
+    "top_k",
+    "thinking",
+    "reasoning",
+    "presence_penalty",
+    "frequency_penalty",
+    "seed",
+    "max_completion_tokens"
+  ],
+  "aliases": {
+    "hard12-karox5": "karox5",
+    "hard12-karox6": "karox6",
+    "hard12-opencode_v2": "opencode_v2",
+    "hard12-deepseek_harness": "deepseek_harness",
+    "hard12-karox6b": "karox6b",
+    "hard12-codex": "codex",
+    "claude-haiku-5-5": "claude_code",
+    "hard12-muse_code": "muse_code"
+  },
+  "evidence": "2026-12-21 probe: glm-5.3-flash on HeroGPU answers with reasoning_content under reasoning_effort; price $0.10 in / $0.03 cached / $0.30 out per 1M. xhigh enforced (HeroGPU has no max; older GLM lanes used max). Same HeroGPU key and budget as the DSV lane."
+}
