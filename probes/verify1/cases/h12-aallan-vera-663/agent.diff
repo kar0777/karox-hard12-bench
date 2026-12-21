@@ -1,0 +1,256 @@
+diff --git a/tests/test_codegen.py b/tests/test_codegen.py
+index 9bfbd0d..4ee4238 100644
+--- a/tests/test_codegen.py
++++ b/tests/test_codegen.py
+@@ -8744,6 +8744,61 @@ public fn main(-> @Unit)
+         )
+ 
+ 
++    def test_cross_module_string_return_interpolation(self) -> None:
++        """Interpolating an imported String-returning fn uses the String path.
++
++        Pre-fix, the imported fn's return TypeExpr was not harvested, so
++        the interpolation fell back to unknown-type conversion.
++        """
++        import tempfile
++        from pathlib import Path
++
++        from vera.codegen import compile as _compile_prog
++        from vera.resolver import ResolvedModule as RM
++
++        mod_src = """\
++public fn make_str(@Unit -> @String)
++  requires(true) ensures(true) effects(pure)
++{ "hello" }
++"""
++        src = """\
++import a;
++
++""" + _IO_PRELUDE + """
++public fn main(@Unit -> @Unit)
++  requires(true) ensures(true) effects(<IO>)
++{
++  IO.print("\\(make_str(()))\\n")
++}
++"""
++        with tempfile.NamedTemporaryFile(
++            mode="w", suffix=".vera", delete=False
++        ) as f:
++            f.write(mod_src)
++            a_path = f.name
++        mod = RM(
++            path=("a",),
++            file_path=Path(a_path),
++            program=transform(parse_file(a_path)),
++            source=mod_src,
++        )
++        with tempfile.NamedTemporaryFile(
++            mode="w", suffix=".vera", delete=False
++        ) as f:
++            f.write(src)
++            main_path = f.name
++        result = _compile_prog(
++            transform(parse_file(main_path)),
++            source=src,
++            file=main_path,
++            resolved_modules=[mod],
++        )
++        errors = [d for d in result.diagnostics if d.severity == "error"]
++        assert not errors, [e.description for e in errors]
++        assert not any("E602" in d.description for d in result.diagnostics)
++        assert execute(result, fn_name="main").stdout == "hello\n"
++
++
+ class TestE615LoudInterpolationFallthrough630:
+     """[#630](https://github.com/aallan/vera/issues/630) Tier 2 — the
+     `_translate_interpolated_string` silent-fallthrough path now emits
+diff --git a/tests/test_codegen_closures.py b/tests/test_codegen_closures.py
+index 4434904..4e6dafa 100644
+--- a/tests/test_codegen_closures.py
++++ b/tests/test_codegen_closures.py
+@@ -1462,6 +1462,62 @@ public fn test(@Unit -> @Int)
+         assert _run(src, "test") == 6
+ 
+ 
++    def test_cross_module_closure_fn_call_then_index(self) -> None:
++        """Closure body `f(x)[i]` where f is imported from another module.
++
++        Pre-fix, the imported fn's return TypeExpr was not harvested into
++        ``_fn_ret_type_exprs``, so element-type inference failed and the
++        closure was never added to the function table.
++        """
++        import tempfile
++        from pathlib import Path
++
++        from vera.resolver import ResolvedModule as RM
++
++        mod_src = """\
++public fn make_arr(@Unit -> @Array<Int>)
++  requires(true) ensures(true) effects(pure)
++{ [10, 20, 30] }
++"""
++        src = """\
++import a;
++
++public fn test(@Unit -> @Int)
++  requires(true) ensures(true) effects(pure)
++{
++  let @Array<Int> = array_map(array_range(0, 3), fn(@Int -> @Int) effects(pure) {
++    make_arr(())[@Int.0]
++  });
++  @Array<Int>.0[1]
++}
++"""
++        with tempfile.NamedTemporaryFile(
++            mode="w", suffix=".vera", delete=False
++        ) as f:
++            f.write(mod_src)
++            a_path = f.name
++        mod = RM(
++            path=("a",),
++            file_path=Path(a_path),
++            program=transform(parse_file(a_path)),
++            source=mod_src,
++        )
++        with tempfile.NamedTemporaryFile(
++            mode="w", suffix=".vera", delete=False
++        ) as f:
++            f.write(src)
++            main_path = f.name
++        result = compile(
++            transform(parse_file(main_path)),
++            source=src,
++            file=main_path,
++            resolved_modules=[mod],
++        )
++        errors = [d for d in result.diagnostics if d.severity == "error"]
++        assert not errors, [e.description for e in errors]
++        assert execute(result, fn_name="test").value == 20
++
++
+ class TestNonContiguousCapture615:
+     """Regression tests for #615 — closure capture order miscompile.
+ 
+diff --git a/tests/test_codegen_modules.py b/tests/test_codegen_modules.py
+index 8592c26..fc93cd2 100644
+--- a/tests/test_codegen_modules.py
++++ b/tests/test_codegen_modules.py
+@@ -563,3 +563,100 @@ public fn main(-> @Int)
+         assert len(errors) >= 1
+         desc = errors[0].description
+         assert "alpha" in desc and "beta" in desc
++
++
++# =====================================================================
++# Cross-module _fn_ret_type_exprs propagation (#602 / #614 cross-module)
++# =====================================================================
++
++
++class TestCrossModuleRetTypeExprs:
++    """Imported fns' full return TypeExprs reach the importing module.
++
++    Before the fix, `_fn_ret_type_exprs` was never harvested from imported
++    modules: an interpolated String-returning import was silently wrapped
++    with the wrong conversion, and `make_arr(())[0]` failed element-type
++    inference so the enclosing fn was dropped (E602).
++    """
++
++    MODULE_A = """\
++public fn make_str(@Unit -> @String)
++  requires(true) ensures(true) effects(pure)
++{ "hello" }
++
++public fn make_arr(@Unit -> @Array<Int>)
++  requires(true) ensures(true) effects(pure)
++{ [1, 2, 3] }
++"""
++
++    @staticmethod
++    def _resolved_a():
++        import tempfile
++        from pathlib import Path
++
++        from vera.resolver import ResolvedModule as RM
++
++        src = TestCrossModuleRetTypeExprs.MODULE_A
++        with tempfile.NamedTemporaryFile(
++            mode="w", suffix=".vera", delete=False
++        ) as f:
++            f.write(src)
++            fpath = f.name
++        return RM(
++            path=("a",),
++            file_path=Path(fpath),
++            program=transform(parse_file(fpath)),
++            source=src,
++        )
++
++    @classmethod
++    def _compile_main(cls, source: str) -> CompileResult:
++        import tempfile
++
++        with tempfile.NamedTemporaryFile(
++            mode="w", suffix=".vera", delete=False
++        ) as f:
++            f.write(source)
++            path = f.name
++        return compile(
++            transform(parse_file(path)),
++            source=source,
++            file=path,
++            resolved_modules=[cls._resolved_a()],
++        )
++
++    def test_cross_module_string_return_interpolation(self) -> None:
++        """Interpolating an imported String-returning fn does not double-wrap."""
++        result = self._compile_main("""\
++import a;
++
++effect IO {
++  op print(String -> Unit);
++}
++
++public fn main(@Unit -> @Unit)
++  requires(true) ensures(true) effects(<IO>)
++{
++  IO.print("\\(make_str(()))\\n")
++}
++""")
++        errors = [d for d in result.diagnostics if d.severity == "error"]
++        assert not errors, [e.description for e in errors]
++        assert not any("E602" in d.description for d in result.diagnostics)
++        assert execute(result, fn_name="main").stdout == "hello\n"
++
++    def test_cross_module_array_return_index(self) -> None:
++        """Indexing an imported Array-returning fn call infers Int elements."""
++        result = self._compile_main("""\
++import a;
++
++public fn main(@Unit -> @Int)
++  requires(true) ensures(true) effects(pure)
++{
++  make_arr(())[0] + make_arr(())[2]
++}
++""")
++        errors = [d for d in result.diagnostics if d.severity == "error"]
++        assert not errors, [e.description for e in errors]
++        assert not any("E602" in d.description for d in result.diagnostics)
++        assert execute(result, fn_name="main").value == 4
+diff --git a/vera/codegen/modules.py b/vera/codegen/modules.py
+index 29a4a6e..6ad1c1f 100644
+--- a/vera/codegen/modules.py
++++ b/vera/codegen/modules.py
+@@ -90,6 +90,13 @@ class CrossModuleMixin:
+                 # registered so the guard rail sees them as known
+                 self._fn_sigs.setdefault(fn_name, sig)
+ 
++            # Harvest full Vera return-type expressions too, so inference
++            # (String interpolation, IndexExpr-of-FnCall) sees imported
++            # fns' declared types.  Only for fns this module owns.
++            for fn_name, ret_te in temp._fn_ret_type_exprs.items():
++                if fn_provenance.get(fn_name) == mod.path:
++                    self._fn_ret_type_exprs.setdefault(fn_name, ret_te)
++
+             # Harvest ADT layouts
+             for adt_name, layouts in temp._adt_layouts.items():
+                 # Builtin ADTs (Option, Result, Ordering, etc.) appear in

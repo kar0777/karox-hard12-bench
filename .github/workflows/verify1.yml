@@ -1,0 +1,43 @@
+name: verify1
+# $0 probe, no model (prereg data/prereg/verify1.md)
+on:
+  push:
+    branches: [devin/bench]
+    paths: [".github/workflows/verify1.yml", "probes/verify1/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        run: python3 -c "import json;print('matrix='+json.dumps({'task':json.load(open('probes/verify1/tasks.json'))}))" >> "$GITHUB_OUTPUT"
+  probe:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: 15
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    name: ${{ matrix.task }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -q -t probe-task "hard12_tasks/${{ matrix.task }}/environment"
+      - env:
+          TASK: ${{ matrix.task }}
+        run: |
+          for MODE in serial parallel warm serial; do
+            timeout 1100 docker run --rm --entrypoint python3 -v "$PWD/probes/verify1:/probe:ro" -v "$PWD/probes/verify1/cases/$TASK:/case:ro" probe-task /probe/probe.py "$MODE" > out.txt 2>&1 || true
+            grep '^RESULT ' out.txt | tail -1 | cut -c8- >> result.jsonl || { echo "$MODE:"; tail -5 out.txt; }
+          done
+          cut -c1-400 result.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verify1-${{ matrix.task }}
+          path: result.jsonl

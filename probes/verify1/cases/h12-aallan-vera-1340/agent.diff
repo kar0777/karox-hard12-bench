@@ -1,0 +1,252 @@
+diff --git a/tests/test_module_generic_op_result_instantiation.py b/tests/test_module_generic_op_result_instantiation.py
+new file mode 100644
+index 0000000..515ea26
+--- /dev/null
++++ b/tests/test_module_generic_op_result_instantiation.py
+@@ -0,0 +1,151 @@
++"""A module generic instantiated from an effect-operation result is registered.
++
++A generic declared in a module (so its clone is the ``mod$<module>$…``
++form) whose type argument is fixed by an effect operation's result —
++``idg(get(()))`` under a ``handle[State<T>]`` — was never registered:
++the qualified-call discovery inferred the argument's type with an empty
++operation registry, so the clone it named was not the one the call site
++emitted.  Codegen then reported ``call target 'mod$…' not registered``,
++dropped the calling function, and `main` vanished from a program that
++checked and verified clean.
++
++Each case asserts the whole-pipeline differential the same way the other
++module-generic matrices do: no codegen diagnostic, no verify error, and the
++runtime value the checker's typing implies.  The expected values are the
++``State`` cell's initial value, taken from the source, not from the
++compiler.
++"""
++
++from __future__ import annotations
++
++from pathlib import Path
++
++from tests.module_fixture_helpers import build_multi_module, module_value
++
++_LIB_PRIVATE_GENERIC = """\
++module mlib;
++
++private forall<T> fn idg(@T -> @T)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{
++  @T.0
++}
++
++public forall<T> fn outer(@T -> @Int)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{
++  handle[State<Int>](@Int = 42007) {
++    get(@Unit) -> { resume(@Int.0) },
++    put(@Int) -> { resume(()) }
++  } in {
++    idg(get(()))
++  }
++}
++"""
++
++_LIB_PUBLIC_GENERIC = _LIB_PRIVATE_GENERIC.replace(
++    "private forall<T> fn idg", "public forall<T> fn idg",
++)
++
++_MAIN = """\
++import mlib(outer);
++
++public fn main(-> @Int)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{
++  outer(1)
++}
++"""
++
++
++def _run_main(tmp_path: Path, lib: str) -> None:
++    """Build ``main`` against *lib* as ``vera run`` does, and check the value."""
++    verify_errors, result, cg_errors = build_multi_module(
++        tmp_path, {"mlib.vera": lib, "main.vera": _MAIN},
++    )
++    assert not cg_errors, f"codegen errors: {cg_errors}"
++    assert not verify_errors, f"verify errors: {verify_errors}"
++    kind, payload = module_value(result, "main")
++    assert kind == "ok", f"module did not load/run: {payload}"
++    assert payload == 42007
++
++
++class TestModuleGenericInstantiatedFromOpResult:
++    def test_private_generic_registers_its_clone(self, tmp_path: Path) -> None:
++        _run_main(tmp_path, _LIB_PRIVATE_GENERIC)
++
++    def test_public_generic_registers_its_clone(self, tmp_path: Path) -> None:
++        _run_main(tmp_path, _LIB_PUBLIC_GENERIC)
++
++    def test_bool_cell_instantiates_the_bool_clone(
++        self, tmp_path: Path,
++    ) -> None:
++        lib = """\
++module mlib;
++
++private forall<T> fn idg(@T -> @T)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{
++  @T.0
++}
++
++public forall<T> fn outer(@T -> @Int)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{
++  handle[State<Bool>](@Bool = true) {
++    get(@Unit) -> { resume(@Bool.0) },
++    put(@Bool) -> { resume(()) }
++  } in {
++    if idg(get(())) then { 42007 } else { 0 }
++  }
++}
++"""
++        _run_main(tmp_path, lib)
++
++    def test_nested_handler_registers_the_inner_clone(
++        self, tmp_path: Path,
++    ) -> None:
++        # The inner cell is `Int`, the outer `Bool`: the operation the body
++        # calls is the INNER one, so `idg` must instantiate at `Int`.
++        lib = """\
++module mlib;
++
++private forall<T> fn idg(@T -> @T)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{
++  @T.0
++}
++
++public forall<T> fn outer(@T -> @Int)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{
++  handle[State<Bool>](@Bool = true) {
++    get(@Unit) -> { resume(@Bool.0) },
++    put(@Bool) -> { resume(()) }
++  } in {
++    if get(()) then {
++      handle[State<Int>](@Int = 42007) {
++        get(@Unit) -> { resume(@Int.0) },
++        put(@Int) -> { resume(()) }
++      } in {
++        idg(get(()))
++      }
++    } else { 0 }
++  }
++}
++"""
++        _run_main(tmp_path, lib)
+diff --git a/vera/codegen/monomorphize.py b/vera/codegen/monomorphize.py
+index 5bb7262..23a9b0c 100644
+--- a/vera/codegen/monomorphize.py
++++ b/vera/codegen/monomorphize.py
+@@ -28,7 +28,7 @@ from vera.monomorphize import (
+ )
+ from vera.naming import EMPTY_ALIAS_ENV, AliasEnv
+ from vera.skip import DERIVED_HELPER_DEPTH_CAP
+-from vera.slots import type_expr_slot_name
++from vera.slots import effect_op_result_names, type_expr_slot_name
+ 
+ # Types that satisfy the built-in abilities.  #773: `Eq` is structural, so a
+ # field of ANY of these — String included (compared by content) — is
+@@ -1031,31 +1031,61 @@ class MonomorphizationMixin:
+         decls_by_name: dict[str, ast.FnDecl],
+         ctor_to_adt: dict[str, str],
+         instances: dict[str, set[tuple[str, ...]]],
++        ops: dict[str, str] | None = None,
+     ) -> None:
+-        """Total AST walk collecting ``path::gen(...)`` instantiation sites."""
++        """Total AST walk collecting ``path::gen(...)`` instantiation sites.
++
++        *ops* is the effect-op result registry in scope at *node* (the same
++        registry `Monomorphizer._collect_calls` threads).  A type argument
++        fixed by an operation's result (``idg(get(()))`` under a ``handle``)
++        is only named if the walk knows the operation's result type, so the
++        declared row of each function and the body of each ``handle`` are
++        installed here exactly as the discovery walk installs them.
++        """
+         from dataclasses import fields as _fields
+ 
++        if ops is None:
++            ops = {}
++        if isinstance(node, ast.FnDecl):
++            ops = (
++                dict(effect_op_result_names(node.effect.effects))
++                if isinstance(node.effect, ast.EffectSet) else {}
++            )
+         if (isinstance(node, ast.ModuleCall)
+                 and tuple(node.path) == path
+                 and node.name in decls_by_name):
+             decl = decls_by_name[node.name]
+             type_args = self._mono_infer_shadowed(
+-                decl, node.args, ctor_to_adt,
++                decl, node.args, ctor_to_adt, ops,
+             )
+             if type_args is not None:
+                 instances[node.name].add(type_args)
++        if isinstance(node, ast.HandleExpr):
++            # The handler's own op scope covers its BODY only; the effect,
++            # state and clauses belong to the enclosing scope (see the
++            # `HandleExpr` arm of `Monomorphizer._collect_calls`).
++            body_ops = {**ops, **effect_op_result_names([node.effect])}
++            for child in (node.effect, node.state, node.clauses):
++                self._collect_shadowed_qualified_calls(
++                    child, path, decls_by_name, ctor_to_adt, instances, ops,
++                )
++            self._collect_shadowed_qualified_calls(
++                node.body, path, decls_by_name, ctor_to_adt, instances,
++                body_ops,
++            )
++            return
+         if isinstance(node, ast.Node):
+             for f in _fields(node):
+                 if f.name == "span":
+                     continue
+                 self._collect_shadowed_qualified_calls(
+                     getattr(node, f.name), path, decls_by_name,
+-                    ctor_to_adt, instances,
++                    ctor_to_adt, instances, ops,
+                 )
+         elif isinstance(node, (tuple, list)):
+             for item in node:
+                 self._collect_shadowed_qualified_calls(
+-                    item, path, decls_by_name, ctor_to_adt, instances,
++                    item, path, decls_by_name, ctor_to_adt, instances, ops,
+                 )
+ 
+     def _mono_infer_shadowed(
+@@ -1063,9 +1093,14 @@ class MonomorphizationMixin:
+         decl: ast.FnDecl,
+         args: tuple[ast.Expr, ...],
+         ctor_to_adt: dict[str, str],
++        ops: dict[str, str] | None = None,
+     ) -> tuple[str, ...] | None:
+-        """Infer a shadowed generic's type args from a qualified call's args."""
++        """Infer a shadowed generic's type args from a qualified call's args.
++
++        *ops* is the effect-op result registry in scope at the call site.
++        """
+         m = Monomorphizer(self._build_mono_context({}, ctor_to_adt))
++        m._op_result_types = dict(ops or {})
+         return m._infer_type_args_from_args(decl, args, ctor_to_adt, None)
+ 
+     def _collect_eq_full_type_names(

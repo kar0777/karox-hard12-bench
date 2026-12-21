@@ -1,0 +1,104 @@
+diff --git a/sqllineage/core/parser/sqlfluff/extractors/select.py b/sqllineage/core/parser/sqlfluff/extractors/select.py
+index a61ad06..1007e6c 100644
+--- a/sqllineage/core/parser/sqlfluff/extractors/select.py
++++ b/sqllineage/core/parser/sqlfluff/extractors/select.py
+@@ -12,6 +12,7 @@ from sqllineage.core.parser.sqlfluff.utils import (
+     find_table_identifier,
+     is_set_expression,
+     list_child_segments,
++    list_set_expression_members,
+ )
+ from sqllineage.utils.entities import AnalyzerContext
+ from sqllineage.utils.helpers import escape_identifier_name
+@@ -49,9 +50,7 @@ class SelectExtractor(BaseExtractor, SourceHandlerMixin):
+                 subqueries.append(sq)
+ 
+             if is_set_expression(segment):
+-                for _, sub_segment in enumerate(
+-                    segment.get_children("select_statement", "bracketed")
+-                ):
++                for sub_segment in list_set_expression_members(segment):
+                     for seg in list_child_segments(sub_segment):
+                         for sq in self.list_subquery(seg):
+                             subqueries.append(sq)
+@@ -62,9 +61,7 @@ class SelectExtractor(BaseExtractor, SourceHandlerMixin):
+             self._handle_select_statement_child_segments(segment, holder)
+ 
+             if is_set_expression(segment):
+-                for idx, sub_segment in enumerate(
+-                    segment.get_children("select_statement", "bracketed")
+-                ):
++                for idx, sub_segment in enumerate(list_set_expression_members(segment)):
+                     if idx != 0:
+                         self.union_barriers.append(
+                             (len(self.columns), len(self.tables))
+diff --git a/sqllineage/core/parser/sqlfluff/utils.py b/sqllineage/core/parser/sqlfluff/utils.py
+index 2c0d38a..55879ae 100644
+--- a/sqllineage/core/parser/sqlfluff/utils.py
++++ b/sqllineage/core/parser/sqlfluff/utils.py
+@@ -31,6 +31,31 @@ def is_set_expression(segment: BaseSegment) -> bool:
+     )
+ 
+ 
++def list_set_expression_members(segment: BaseSegment) -> list[BaseSegment]:
++    """
++    Flatten a set expression into its member segments (select_statement or bracketed query),
++    descending into nested set expressions, including those wrapped in brackets
++    """
++    members = []
++    for seg in segment.get_children("select_statement", "bracketed", "set_expression"):
++        if seg.type == "set_expression" or (
++            seg.type == "bracketed" and has_nested_set_expression(seg)
++        ):
++            members.extend(list_set_expression_members(seg))
++        else:
++            members.append(seg)
++    return members
++
++
++def has_nested_set_expression(segment: BaseSegment) -> bool:
++    """
++    Check if a bracketed segment wraps a set expression, possibly through further brackets
++    """
++    return is_set_expression(segment) or any(
++        has_nested_set_expression(seg) for seg in segment.get_children("bracketed")
++    )
++
++
+ def is_subquery(segment: BaseSegment) -> bool:
+     if segment.type == "from_expression_element" or segment.type == "bracketed":
+         token = extract_innermost_bracketed(
+diff --git a/tests/sql/table/test_select.py b/tests/sql/table/test_select.py
+index f659f72..14de89e 100644
+--- a/tests/sql/table/test_select.py
++++ b/tests/sql/table/test_select.py
+@@ -346,6 +346,29 @@ FROM (SELECT id
+     assert_table_lineage_equal(sql, {"tab1", "tab2"})
+ 
+ 
++def test_select_union_all_with_nested_union_in_brackets():
++    sql = """INSERT INTO tab_a
++SELECT col1 FROM tab_b
++UNION ALL
++(
++SELECT DISTINCT col1 FROM tab_b t
++LEFT JOIN tab_c t2 ON t.col1 = t2.col1
++INNER JOIN tab_d t3 ON t2.col2 = t3.col2
++UNION
++SELECT col1 FROM tab_b t
++INNER JOIN tab_d t3 ON t.col1 = t3.col3
++)"""
++    assert_table_lineage_equal(sql, {"tab_b", "tab_c", "tab_d"}, {"tab_a"})
++
++
++def test_select_union_with_doubly_bracketed_nested_union():
++    sql = """SELECT col1 FROM tab1
++UNION ALL
++((SELECT col1 FROM tab2
++UNION (SELECT col1 FROM tab3 UNION SELECT col1 FROM tab4)))"""
++    assert_table_lineage_equal(sql, {"tab1", "tab2", "tab3", "tab4"})
++
++
+ def test_non_reserved_keyword_as_source():
+     assert_table_lineage_equal(
+         "SELECT col1, col2 FROM segment", {"segment"}, test_sqlparse=False

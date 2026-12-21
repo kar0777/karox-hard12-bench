@@ -1,0 +1,118 @@
+diff --git a/src/sqlfluff/core/linter/patch.py b/src/sqlfluff/core/linter/patch.py
+index ce8095d..12155bf 100644
+--- a/src/sqlfluff/core/linter/patch.py
++++ b/src/sqlfluff/core/linter/patch.py
+@@ -122,6 +122,9 @@ def _iter_templated_patches(
+         templated_idx = segment.pos_marker.templated_slice.start
+         insert_buff = ""
+         first_segment_pos: Optional[PositionMarker] = None
++        # The first template placeholder skipped since we last advanced our
++        # position. Used to bound any deletion which happens *before* it.
++        skipped_placeholder_pos: Optional[PositionMarker] = None
+         for seg in segments:
+             # First check for insertions.
+             # At this stage, everything should have a position.
+@@ -167,6 +170,7 @@ def _iter_templated_patches(
+                 # We do not update source_idx either; the source content covered by
+                 # this placeholder is implicitly part of the surrounding literal
+                 # segment's source range and will be left untouched.
++                skipped_placeholder_pos = skipped_placeholder_pos or seg.pos_marker
+                 continue
+ 
+             # If we get here, then we know it's an original. Check for deletions at
+@@ -184,6 +188,23 @@ def _iter_templated_patches(
+                 # first raw, not the pos marker of the whole thing. That accounts
+                 # better for loops.
+                 first_segment_pos = first_segment_pos or seg.pos_marker
++                source_stop = max(first_segment_pos.source_slice.start, source_idx)
++                templated_stop = max(
++                    first_segment_pos.templated_slice.start, templated_idx
++                )
++                # If we've skipped over a template placeholder (which occupies
++                # no templated space) and the change happens entirely before it
++                # in the templated file, then the change cannot extend past the
++                # placeholder in the source. Otherwise we would span the
++                # placeholder's source, which makes the patch uncertain.
++                if (
++                    skipped_placeholder_pos is not None
++                    and templated_stop <= skipped_placeholder_pos.templated_slice.start
++                ):
++                    source_stop = max(
++                        min(source_stop, skipped_placeholder_pos.source_slice.start),
++                        source_idx,
++                    )
+                 yield FixPatch(
+                     # Whether the source slice is zero depends on the start_diff.
+                     # A non-zero start diff implies a deletion, or more likely
+@@ -192,14 +213,8 @@ def _iter_templated_patches(
+                     # should be inserted in both source and template.
+                     # The slices must never go backwards so the end of the slice must
+                     # be greater than or equal to the start.
+-                    source_slice=slice(
+-                        source_idx,
+-                        max(first_segment_pos.source_slice.start, source_idx),
+-                    ),
+-                    templated_slice=slice(
+-                        templated_idx,
+-                        max(first_segment_pos.templated_slice.start, templated_idx),
+-                    ),
++                    source_slice=slice(source_idx, source_stop),
++                    templated_slice=slice(templated_idx, templated_stop),
+                     patch_category="mid_point",
+                     fixed_raw=insert_buff,
+                     templated_str="",
+@@ -209,6 +224,7 @@ def _iter_templated_patches(
+                 # Reset the first position so we can move the pointer forward.
+                 first_segment_pos = None
+                 insert_buff = ""
++                skipped_placeholder_pos = None
+ 
+             # Now we deal with any changes *within* the segment itself.
+             yield from _iter_templated_patches(seg, templated_file=templated_file)
+@@ -217,6 +233,7 @@ def _iter_templated_patches(
+             # our position markers.
+             source_idx = seg.pos_marker.source_slice.stop
+             templated_idx = seg.pos_marker.templated_slice.stop
++            skipped_placeholder_pos = None
+ 
+         # After the loop, we check whether there's a trailing deletion
+         # or insert. Also valid if we still have an insertion buffer here.
+diff --git a/test/core/linter/fix_test.py b/test/core/linter/fix_test.py
+index a122964..888aac9 100644
+--- a/test/core/linter/fix_test.py
++++ b/test/core/linter/fix_test.py
+@@ -260,6 +260,34 @@ def test__fix__jinja_non_empty_context_adjacent_to_quotes(caplog):
+     assert "Skipping edit patch on uncertain templated section" not in caplog.text
+ 
+ 
++def test__fix__jinja_empty_placeholder_after_leading_newline(caplog):
++    """Regression test for removing a newline before an empty Jinja block.
++
++    This mirrors a dbt ``{{ config(...) }}`` block, which renders to an empty
++    string, following a newline at the very start of the file. Removing that
++    newline must not span the placeholder's source, which made the patch
++    uncertain and silently dropped the fix.
++    """
++    sql = "\n{{ foo.bar }}\n\nSELECT 1\n"
++    config = FluffConfig(
++        overrides={
++            "dialect": "ansi",
++            "rules": "LT13",
++            "templater": "jinja",
++            "templater.jinja.context.foo": {"bar": ""},
++        }
++    )
++    linter = Linter(config=config)
++
++    with caplog.at_level(logging.WARNING, logger="sqlfluff.linter"):
++        linted_file = linter.lint_string(sql, fix=True)
++        fixed_sql, changed = linted_file.fix_string()
++
++    assert changed
++    assert fixed_sql == "{{ foo.bar }}\n\nSELECT 1\n"
++    assert "Skipping edit patch on uncertain templated section" not in caplog.text
++
++
+ def test__fix__jinja_dbt_var_subscript_allows_layout_fix():
+     """Regression test for dbt `var()` placeholders used with subscripts."""
+     sql = "select {{ var('123')['123'] }} ,1/2 as d from d\n"

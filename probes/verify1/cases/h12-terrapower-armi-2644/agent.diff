@@ -1,0 +1,54 @@
+diff --git a/armi/materials/material.py b/armi/materials/material.py
+index 4ae6bdd..1eeb9df 100644
+--- a/armi/materials/material.py
++++ b/armi/materials/material.py
+@@ -23,6 +23,7 @@ from copy import deepcopy
+ import numpy as np
+ 
+ from armi import runLog
++from armi.matProps.function import Function
+ from armi.matProps.material import MatPropsMaterial
+ from armi.nucDirectory import nuclideBases
+ from armi.reactor.flags import TypeSpec
+@@ -530,7 +531,12 @@ class Material(MatPropsMaterial):
+             return cached[1]
+         else:
+             # go look it up from material properties.
+-            val = getattr(self, propName)(Tk=Tk, **kwargs)
++            prop = getattr(self, propName)
++            if isinstance(prop, Function):
++                # matProps functions take temperature in Celsius as ``T``, regardless of the units used by callers.
++                val = prop(T=getTc(None, Tk), **kwargs)
++            else:
++                val = prop(Tk=Tk, **kwargs)
+             # cache only one value for each property. Prevents unbounded cache explosion.
+             self._setCache(propName, (Tk, val))
+             return val
+diff --git a/armi/materials/tests/test_materials.py b/armi/materials/tests/test_materials.py
+index 0ca3cce..a568977 100644
+--- a/armi/materials/tests/test_materials.py
++++ b/armi/materials/tests/test_materials.py
+@@ -97,6 +97,23 @@ class TestMaterialConstruction(unittest.TestCase):
+             self.assertIsInstance(m, materials.Material)
+ 
+ 
++class TestMaterialGetPropertyCelsiusPassthrough(unittest.TestCase):
++    """getProperty must pass matProps functions their temperature in Celsius as ``T``."""
++
++    def test_getPropertyMatPropsFunctionUsesCelsiusT(self):
++        m = materials.HT9()
++        # thermal conductivity is a matProps function, and only accepts T in Celsius
++        expected = m.k(T=400.0)
++        self.assertAlmostEqual(m.getProperty("thermalConductivity", Tc=400.0), expected)
++        self.assertAlmostEqual(m.getProperty("k", Tc=400.0), expected)
++        self.assertAlmostEqual(m.getProperty("k", Tk=673.15), expected)
++
++    def test_getPropertyMaterialMethodStillWorks(self):
++        m = materials.HT9()
++        self.assertAlmostEqual(m.getProperty("density", Tc=400.0), m.density(Tc=400.0))
++        self.assertAlmostEqual(m.getProperty("pseudoDensity", Tk=673.15), m.pseudoDensity(Tk=673.15))
++
++
+ class TestMaterialFinding(unittest.TestCase):
+     """Make sure materials are discoverable as designed."""
+ 

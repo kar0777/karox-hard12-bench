@@ -1,0 +1,359 @@
+diff --git a/api/models.py b/api/models.py
+index 3c8d895..ce5c66d 100644
+--- a/api/models.py
++++ b/api/models.py
+@@ -1945,18 +1945,6 @@ def new_session(workspace=None, model=None, profile=None, model_provider=None, p
+         if model_provider:
+             effective_model_provider = model_provider
+ 
+-    # Read default personality from config display.personality
+-    _default_personality = None
+-    try:
+-        from api.config import get_config as _get_cfg_for_personality
+-        _cfg_personality = (_get_cfg_for_personality().get('display') or {}).get('personality')
+-        if _cfg_personality and isinstance(_cfg_personality, str):
+-            _cfg_personality = _cfg_personality.strip().lower()
+-            if _cfg_personality and _cfg_personality not in ('default', 'none', 'neutral'):
+-                _default_personality = _cfg_personality
+-    except Exception:
+-        pass
+-
+     wt = worktree_info if isinstance(worktree_info, dict) else None
+     workspace_path = (wt.get('path') if wt and wt.get('path') else workspace) if wt else workspace
+     s = Session(
+@@ -1965,7 +1953,6 @@ def new_session(workspace=None, model=None, profile=None, model_provider=None, p
+         model_provider=effective_model_provider,
+         profile=profile,
+         project_id=project_id,
+-        personality=_default_personality,
+         worktree_path=wt.get('path') if wt else None,
+         worktree_branch=wt.get('branch') if wt else None,
+         worktree_repo_root=wt.get('repo_root') if wt else None,
+diff --git a/api/streaming.py b/api/streaming.py
+index cd6cb96..0f8e4d1 100644
+--- a/api/streaming.py
++++ b/api/streaming.py
+@@ -4240,6 +4240,16 @@ def _run_agent_streaming(
+             # (matches hermes-agent CLI behavior — passes via ephemeral_system_prompt)
+             _personality_prompt = None
+             _pname = getattr(s, 'personality', None)
++            if not _pname:
++                # Render-time fallback: display.personality applies to sessions
++                # with no explicit personality, without being stamped onto them.
++                _pname = (_cfg.get('display') or {}).get('personality')
++                if _pname and isinstance(_pname, str):
++                    _pname = _pname.strip().lower()
++                    if _pname in ('', 'default', 'none', 'neutral'):
++                        _pname = None
++                else:
++                    _pname = None
+             if _pname:
+                 _agent_cfg = _cfg.get('agent', {})
+                 _personalities = _agent_cfg.get('personalities', {})
+diff --git a/tests/test_default_personality.py b/tests/test_default_personality.py
+index 28169a0..5f0174a 100644
+--- a/tests/test_default_personality.py
++++ b/tests/test_default_personality.py
+@@ -1,123 +1,181 @@
+-"""Test that new_session() reads display.personality from config and uses it as default.
++"""Tests for display.personality as a render-time fallback.
+ 
+-Regression test for the feature that makes /personality taleb sticky across
+-new sessions — when display.personality is set in config.yaml, every new
+-session should inherit it without requiring an explicit /personality command.
++display.personality in config.yaml must NOT be stamped onto a session at
++creation (Session.personality is persistent state). Instead, streaming resolves
++it at render time for sessions whose personality is unset, so config edits
++roll forward to existing sessions and explicit /personality choices win.
+ """
+ 
+-import pytest
+-from unittest.mock import patch
+-
+-
+-# ---------------------------------------------------------------------------
+-# R1: new_session() inherits display.personality from config
+-# ---------------------------------------------------------------------------
+-
+-def test_new_session_reads_default_personality_from_config():
+-    """When display.personality is set to 'taleb', new_session() should
+-    create a Session with personality='taleb'."""
+-    import api.models as m
+-    import api.config as cfg_mod
+-
+-    _cfg = {
+-        "display": {"personality": "taleb"},
+-        "agent": {"personalities": {"taleb": {"system_prompt": "Be like Taleb", "tone": "blunt"}}},
+-    }
+-
+-    with patch.object(cfg_mod, "get_config", return_value=_cfg), \
+-         patch.object(m.Session, "save", return_value=None):
+-        s = m.new_session(workspace="/tmp/test-personality")
+-
+-    assert s.personality == "taleb", (
+-        f"Expected personality='taleb', got {s.personality!r}"
+-    )
+-
+-
+-# ---------------------------------------------------------------------------
+-# R2: 'none', 'default', 'neutral' are treated as no personality
+-# ---------------------------------------------------------------------------
+-
+-@pytest.mark.parametrize("personality_value", ["none", "default", "neutral", ""])
+-def test_new_session_ignores_neutral_personality_values(personality_value):
+-    """Values like 'none', 'default', 'neutral', and '' should NOT be set as
+-    the session personality — they mean 'no personality overlay'."""
+-
+-    import api.models as m
+-    import api.config as cfg_mod
+-
+-    _cfg = {
+-        "display": {"personality": personality_value},
+-        "agent": {"personalities": {}},
+-    }
+-
+-    with patch.object(cfg_mod, "get_config", return_value=_cfg), \
+-         patch.object(m.Session, "save", return_value=None):
+-        s = m.new_session(workspace="/tmp/test-personality-neutral")
+-
+-    assert s.personality is None, (
+-        f"Expected None for display.personality={personality_value!r}, "
+-        f"got {s.personality!r}"
+-    )
+-
+-
+-# ---------------------------------------------------------------------------
+-# R3: Missing display.personality → personality=None
+-# ---------------------------------------------------------------------------
+-
+-def test_new_session_no_personality_when_config_missing():
+-    """When config has no display.personality (or display section is absent),
+-    new_session() should set personality=None."""
+-
+-    import api.models as m
+-    import api.config as cfg_mod
+-
+-    _cfg = {"agent": {"personalities": {}}}  # No display section at all
+-
+-    with patch.object(cfg_mod, "get_config", return_value=_cfg), \
+-         patch.object(m.Session, "save", return_value=None):
+-        s = m.new_session(workspace="/tmp/test-personality-missing")
+-
+-    assert s.personality is None
+-
+-
+-# ---------------------------------------------------------------------------
+-# R4: Config exception is handled gracefully → personality=None
+-# ---------------------------------------------------------------------------
+-
+-def test_new_session_handles_config_exception_gracefully():
+-    """If get_config() raises, we should still get a valid session with
+-    personality=None (the try/except should swallow the error)."""
+-
+-    import api.models as m
+-    import api.config as cfg_mod
+-
+-    def _boom():
+-        raise RuntimeError("config exploded")
+-
+-    with patch.object(cfg_mod, "get_config", side_effect=_boom), \
+-         patch.object(m.Session, "save", return_value=None):
+-        s = m.new_session(workspace="/tmp/test-personality-boom")
+-
+-    assert s.personality is None
+-
+-
+-# ---------------------------------------------------------------------------
+-# R5: display.personality is case-insensitive
+-# ---------------------------------------------------------------------------
+-
+-def test_new_session_personality_is_case_insensitive():
+-    """display.personality='Taleb' should be normalized to 'taleb'."""
+-
+-    import api.models as m
+-    import api.config as cfg_mod
+-
+-    _cfg = {
+-        "display": {"personality": "Taleb"},
+-        "agent": {"personalities": {"taleb": {"system_prompt": "Be like Taleb"}}},
+-    }
+-
+-    with patch.object(cfg_mod, "get_config", return_value=_cfg), \
+-         patch.object(m.Session, "save", return_value=None):
+-        s = m.new_session(workspace="/tmp/test-personality-case")
+-
+-    assert s.personality == "taleb"
+\ No newline at end of file
++import queue
++import sys
++import types
++import unittest
++from unittest import mock
++
++# Import api.goals before the fake hermes_cli package is installed below:
++# api.goals binds hermes_cli.goals at import time and would cache "unavailable".
++import api.goals  # noqa: F401
++
++
++PERSONALITIES = {
++    "taleb": {"system_prompt": "Channel Nassim Taleb.", "tone": "blunt"},
++    "kawaii": {"system_prompt": "Respond very cutely."},
++}
++
++
++class _FakeSession:
++    def __init__(self, personality=None):
++        self.session_id = "sess-default-personality"
++        self.workspace = "/tmp"
++        self.model = "gpt-4o"
++        self.model_provider = "openai-codex"
++        self.messages = []
++        self.context_messages = []
++        self.tool_calls = []
++        self.active_stream_id = "stream-default-personality"
++        self.pending_user_message = None
++        self.pending_attachments = []
++        self.pending_started_at = None
++        self.personality = personality
++        self.profile = None
++        self.project_id = None
++        self.title = "Untitled"
++        self.compression_anchor_visible_idx = None
++        self.compression_anchor_message_key = None
++        self.input_tokens = 0
++        self.output_tokens = 0
++        self.estimated_cost = None
++        self.save = mock.Mock()
++
++    def compact(self):
++        return {"session_id": self.session_id, "personality": self.personality}
++
++    @property
++    def path(self):
++        return "/tmp/fake-default-personality.json"
++
++
++class _CapturingAgent:
++    last = None
++
++    def __init__(self, **kwargs):
++        self.session_id = kwargs.get("session_id")
++        self.context_compressor = None
++        self.session_prompt_tokens = 0
++        self.session_completion_tokens = 0
++        self.session_estimated_cost_usd = None
++        self.reasoning_config = None
++        self.ephemeral_system_prompt = None
++        self._last_error = None
++        _CapturingAgent.last = self
++
++    def run_conversation(self, **kwargs):
++        return {"messages": [
++            {"role": "user", "content": kwargs["persist_user_message"]},
++            {"role": "assistant", "content": "ok"},
++        ]}
++
++    def interrupt(self, _message):
++        pass
++
++
++def _run_stream_and_get_prompt(session, cfg):
++    """Run one streaming turn with the given config; return the ephemeral prompt."""
++    import api.streaming as streaming
++
++    fake_rt = types.ModuleType("hermes_cli.runtime_provider")
++    fake_rt.resolve_runtime_provider = mock.Mock(return_value={
++        "provider": "openai-codex",
++        "base_url": "https://api.openai.com/v1",
++        "api_key": "rt-key",
++        "api_mode": "codex_responses",
++        "command": None,
++        "args": [],
++        "credential_pool": None,
++    })
++    fake_cli = types.ModuleType("hermes_cli")
++    fake_cli.runtime_provider = fake_rt
++    fake_state = types.ModuleType("hermes_state")
++    fake_state.SessionDB = mock.Mock(return_value=object())
++
++    stream_id = session.active_stream_id
++    with mock.patch.object(streaming, "get_session", return_value=session), \
++         mock.patch.object(streaming, "_get_ai_agent", return_value=_CapturingAgent), \
++         mock.patch.object(streaming, "resolve_model_provider", return_value=("gpt-4o", "openai-codex", None)), \
++         mock.patch("api.config.get_config", return_value=cfg), \
++         mock.patch("api.config._resolve_cli_toolsets", return_value=[]), \
++         mock.patch.dict(sys.modules, {
++             "hermes_cli": fake_cli,
++             "hermes_cli.runtime_provider": fake_rt,
++             "hermes_state": fake_state,
++         }):
++        streaming.STREAMS[stream_id] = queue.Queue()
++        streaming._run_agent_streaming(
++            session_id=session.session_id,
++            msg_text="hello",
++            model="gpt-4o",
++            workspace="/tmp",
++            stream_id=stream_id,
++        )
++    return _CapturingAgent.last.ephemeral_system_prompt
++
++
++def _cfg(display_personality):
++    cfg = {"agent": {"personalities": dict(PERSONALITIES)}}
++    if display_personality is not _MISSING:
++        cfg["display"] = {"personality": display_personality}
++    return cfg
++
++
++_MISSING = object()
++
++
++class TestNewSessionDoesNotStampDisplayPersonality(unittest.TestCase):
++    def test_new_session_ignores_display_personality(self):
++        import api.models as m
++        import api.config as cfg_mod
++
++        cfg = _cfg("taleb")
++        with mock.patch.object(cfg_mod, "get_config", return_value=cfg), \
++             mock.patch.object(m.Session, "save", return_value=None):
++            s = m.new_session(workspace="/tmp/test-personality-nostamp")
++        self.assertIsNone(s.personality)
++
++
++class TestDisplayPersonalityRenderFallback(unittest.TestCase):
++    def test_display_personality_applies_when_session_unset(self):
++        prompt = _run_stream_and_get_prompt(_FakeSession(None), _cfg("taleb"))
++        self.assertIn("Channel Nassim Taleb.", prompt)
++        self.assertIn("Tone: blunt", prompt)
++
++    def test_display_personality_is_case_insensitive(self):
++        prompt = _run_stream_and_get_prompt(_FakeSession(None), _cfg("  Taleb "))
++        self.assertIn("Channel Nassim Taleb.", prompt)
++
++    def test_config_change_rolls_forward_to_existing_session(self):
++        session = _FakeSession(None)
++        first = _run_stream_and_get_prompt(session, _cfg("kawaii"))
++        second = _run_stream_and_get_prompt(session, _cfg("taleb"))
++        self.assertIn("Respond very cutely.", first)
++        self.assertIn("Channel Nassim Taleb.", second)
++        self.assertIsNone(session.personality)
++
++    def test_explicit_session_personality_wins_over_display(self):
++        prompt = _run_stream_and_get_prompt(_FakeSession("kawaii"), _cfg("taleb"))
++        self.assertIn("Respond very cutely.", prompt)
++        self.assertNotIn("Channel Nassim Taleb.", prompt)
++
++    def test_explicit_default_pins_neutral_over_display(self):
++        prompt = _run_stream_and_get_prompt(_FakeSession("default"), _cfg("taleb"))
++        self.assertNotIn("Channel Nassim Taleb.", prompt)
++
++    def test_neutral_display_values_add_no_personality(self):
++        for value in ("none", "default", "neutral", "", None, _MISSING):
++            with self.subTest(value=value):
++                prompt = _run_stream_and_get_prompt(_FakeSession(None), _cfg(value))
++                self.assertNotIn("Channel Nassim Taleb.", prompt)
++                self.assertNotIn("Respond very cutely.", prompt)
++
++
++if __name__ == "__main__":
++    unittest.main()

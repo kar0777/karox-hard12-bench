@@ -1,0 +1,41 @@
+diff --git a/isort/comments.py b/isort/comments.py
+index 50d28a6..1731f50 100644
+--- a/isort/comments.py
++++ b/isort/comments.py
+@@ -1,3 +1,6 @@
++import re
++
++
+ def parse(line: str) -> tuple[str, str | None]:
+     """Parses import lines for comments and returns back the
+     import statement and the associated comment.
+@@ -29,7 +32,8 @@ def add_to_line(
+     for comment in comments:
+         if comment not in unique_comments:
+             unique_comments.append(comment)
++    statement = re.sub(r"(?<=\S)[ \t]+$", "", parse(original_string)[0])
+     comment_text = "; ".join(unique_comments)
+     if comment_text:
+-        return f"{parse(original_string)[0]}{comment_prefix} {comment_text}"
+-    return f"{parse(original_string)[0]}{comment_prefix}"
++        return f"{statement}{comment_prefix} {comment_text}"
++    return f"{statement}{comment_prefix}"
+diff --git a/tests/unit/test_comments.py b/tests/unit/test_comments.py
+index 31ae8a6..598dad2 100644
+--- a/tests/unit/test_comments.py
++++ b/tests/unit/test_comments.py
+@@ -10,6 +10,14 @@ def test_add_to_line():
+     )
+ 
+ 
++def test_add_to_line_does_not_accumulate_whitespace_before_existing_comment():
++    """Re-attaching a comment to a line that already has one must not stack spaces."""
++    line = "from a import b  # NOQA"
++    assert isort.comments.add_to_line(["NOQA"], line, comment_prefix="  #") == (
++        "from a import b  # NOQA"
++    )
++
++
+ # These tests were written by the `hypothesis.extra.ghostwriter` module
+ # and is provided under the Creative Commons Zero public domain dedication.
+ 

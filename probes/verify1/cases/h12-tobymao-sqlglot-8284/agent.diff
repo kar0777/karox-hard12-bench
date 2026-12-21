@@ -1,0 +1,67 @@
+diff --git a/sqlglot/parser.py b/sqlglot/parser.py
+index 0792676..73e8f8d 100644
+--- a/sqlglot/parser.py
++++ b/sqlglot/parser.py
+@@ -485,6 +485,10 @@ class Parser:
+         TokenType.CURRENT_ROLE: exp.CurrentRole,
+     }
+ 
++    # Quoted type names that denote a type distinct from the keyword they spell, so they must not be
++    # normalized to that keyword when parsed (e.g. Postgres' "char" is not CHAR)
++    QUOTED_TYPES_DISTINCT_FROM_KEYWORD: t.ClassVar[set[str]] = set()
++
+     STRUCT_TYPE_TOKENS: t.ClassVar = {
+         TokenType.NESTED,
+         TokenType.OBJECT,
+@@ -6509,7 +6513,18 @@ class Parser:
+                 except TokenError:
+                     tokens = None
+ 
+-                if tokens and (type_token := tokens[0].token_type) in self.TYPE_TOKENS:
++                # A quoted name that the dialect marks as distinct from its keyword (e.g. Postgres'
++                # "char", the one-byte type, vs. CHAR = bpchar) must not be resolved to that keyword
++                distinct_from_keyword = (
++                    identifier.name in self.QUOTED_TYPES_DISTINCT_FROM_KEYWORD
++                    and identifier.args.get("quoted")
++                )
++
++                if (
++                    tokens
++                    and not distinct_from_keyword
++                    and (type_token := tokens[0].token_type) in self.TYPE_TOKENS
++                ):
+                     if len(tokens) > 1:
+                         return exp.DataType.from_str(identifier.name, dialect=self.dialect)
+                 elif self.dialect.SUPPORTS_USER_DEFINED_TYPES:
+diff --git a/sqlglot/parsers/postgres.py b/sqlglot/parsers/postgres.py
+index f25fe6a..9cab094 100644
+--- a/sqlglot/parsers/postgres.py
++++ b/sqlglot/parsers/postgres.py
+@@ -85,6 +85,7 @@ def _build_levenshtein_less_equal(args: list) -> exp.Levenshtein:
+ 
+ class PostgresParser(parser.Parser):
+     SUPPORTS_OMITTED_INTERVAL_SPAN_UNIT = True
++    QUOTED_TYPES_DISTINCT_FROM_KEYWORD = {"char"}
+ 
+     PROPERTY_PARSERS = {
+         **{k: v for k, v in parser.Parser.PROPERTY_PARSERS.items() if k != "INPUT"},
+diff --git a/tests/dialects/test_postgres.py b/tests/dialects/test_postgres.py
+index 335d871..37d160b 100644
+--- a/tests/dialects/test_postgres.py
++++ b/tests/dialects/test_postgres.py
+@@ -1195,6 +1195,15 @@ FROM json_data, field_ids""",
+             "SELECT * FROM schema_name.table_name AS st WHERE JSON_EXTRACT_PATH_TEXT(CAST((st.data) AS JSON), VARIADIC ARRAY[CAST('test' AS TEXT)]) = CAST('test' AS TEXT)",
+         )
+ 
++    def test_quoted_char_type_is_not_bpchar(self):
++        # "char" is the one-byte type, distinct from the CHAR keyword (bpchar)
++        self.validate_identity('SELECT CAST(65 AS "char")')
++        self.validate_identity('SELECT CAST(a AS "char") FROM t')
++        self.validate_identity("SELECT CAST(a AS CHAR) FROM t")
++        self.validate_identity("SELECT CAST(a AS CHAR(3)) FROM t")
++        # Other quoted type names keep being normalized to their keyword
++        self.validate_all("SELECT CAST(1 AS INT)", read={"postgres": 'SELECT CAST(1 AS "int")'})
++
+     def test_ddl(self):
+         # Checks that user-defined types are parsed into DataType instead of Identifier
+         self.parse_one("CREATE TABLE t (a udt)").this.expressions[0].args["kind"].assert_is(

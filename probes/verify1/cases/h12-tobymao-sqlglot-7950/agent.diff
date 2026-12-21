@@ -1,0 +1,77 @@
+diff --git a/sqlglot/expressions/dml.py b/sqlglot/expressions/dml.py
+index 95763ec..58f7d86 100644
+--- a/sqlglot/expressions/dml.py
++++ b/sqlglot/expressions/dml.py
+@@ -205,6 +205,7 @@ class Insert(Expression, DDL, DML):
+         "exists": False,
+         "alternative": False,
+         "where": False,
++        "replace_using": False,
+         "ignore": False,
+         "by_name": False,
+         "stored": False,
+diff --git a/sqlglot/generator.py b/sqlglot/generator.py
+index 2fcf816..d7ea75e 100644
+--- a/sqlglot/generator.py
++++ b/sqlglot/generator.py
+@@ -2283,6 +2283,8 @@ class Generator:
+         exists = " IF EXISTS" if expression.args.get("exists") else ""
+         where = self.sql(expression, "where")
+         where = f"{self.sep()}REPLACE WHERE {where}" if where else ""
++        replace_using = self.sql(expression, "replace_using")
++        replace_using = f"{self.sep()}REPLACE USING {replace_using}" if replace_using else ""
+         expression_sql = f"{self.sep()}{self.sql(expression, 'expression')}"
+         on_conflict = self.sql(expression, "conflict")
+         on_conflict = f" {on_conflict}" if on_conflict else ""
+@@ -2303,7 +2305,7 @@ class Generator:
+         source = self.sql(expression, "source")
+         source = f"TABLE {source}" if source else ""
+ 
+-        sql = f"INSERT{hint}{alternative}{ignore}{this}{stored}{by_name}{exists}{partition_by}{settings}{where}{expression_sql}{source}"
++        sql = f"INSERT{hint}{alternative}{ignore}{this}{stored}{by_name}{exists}{partition_by}{settings}{where}{replace_using}{expression_sql}{source}"
+         return self.prepend_ctes(expression, sql)
+ 
+     def introducer_sql(self, expression: exp.Introducer) -> str:
+diff --git a/sqlglot/parser.py b/sqlglot/parser.py
+index eac63e5..6263c2c 100644
+--- a/sqlglot/parser.py
++++ b/sqlglot/parser.py
+@@ -3608,6 +3608,7 @@ class Parser:
+                 exists=self._parse_exists(),
+                 where=self._match_pair(TokenType.REPLACE, TokenType.WHERE)
+                 and self._parse_disjunction(),
++                replace_using=self._parse_insert_replace_using(),
+                 partition=self._match(TokenType.PARTITION_BY) and self._parse_partitioned_by(),
+                 settings=self._match_text_seq("SETTINGS") and self._parse_settings_property(),
+                 default=self._match_text_seq("DEFAULT", "VALUES"),
+@@ -3624,6 +3625,14 @@ class Parser:
+             comments=comments,
+         )
+ 
++    def _parse_insert_replace_using(self) -> exp.Tuple | None:
++        if not self._match_text_seq("REPLACE", "USING"):
++            return None
++
++        return self.expression(
++            exp.Tuple(expressions=self._parse_wrapped_csv(self._parse_column))
++        )
++
+     def _parse_insert_table(self) -> exp.Expr | None:
+         this = self._parse_table(schema=True, parse_partition=True)
+         if isinstance(this, exp.Table) and self._match(TokenType.ALIAS, advance=False):
+diff --git a/tests/dialects/test_databricks.py b/tests/dialects/test_databricks.py
+index ce6d64f..64bc52c 100644
+--- a/tests/dialects/test_databricks.py
++++ b/tests/dialects/test_databricks.py
+@@ -60,6 +60,11 @@ class TestDatabricks(Validator):
+         self.validate_identity("SELECT CAST('23:00:00' AS INTERVAL MINUTE TO SECOND)")
+         self.validate_identity("CREATE TABLE target SHALLOW CLONE source")
+         self.validate_identity("INSERT INTO a REPLACE WHERE cond VALUES (1), (2)")
++        self.validate_identity("INSERT INTO a REPLACE USING (b) VALUES (1), (2)")
++        self.validate_identity("INSERT INTO a REPLACE USING (b, c) SELECT * FROM d")
++        self.validate_identity(
++            "INSERT INTO students REPLACE USING (country) SELECT * FROM new_students"
++        )
+         self.validate_identity("CREATE FUNCTION a.b(x INT) RETURNS INT RETURN x + 1")
+         self.validate_identity("CREATE FUNCTION a AS b")
+         self.validate_identity("SELECT ${x} FROM ${y} WHERE ${z} > 1")

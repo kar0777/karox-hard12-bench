@@ -2,7 +2,7 @@
 import sys,glob,json,os,re,math,collections,random,statistics as st,importlib.util
 here=os.path.dirname(os.path.abspath(__file__));argv=sys.argv;sys.argv=['x']
 sp=importlib.util.spec_from_file_location('tta',os.path.join(here,'test_time_audit.py'));m=importlib.util.module_from_spec(sp);sp.loader.exec_module(m);sys.argv=argv
-s_=open(os.path.join(here,'broad_repeat_audit.py'),encoding='utf8').read();ns={'m':m,'re':re};exec(s_[s_.index('def segs'):s_.index('G=dict')],ns);segs=ns['segs']
+s_=open(os.path.join(here,'broad_repeat_audit.py'),encoding='utf8').read();ns={'m':m,'re':re};exec(s_[s_.index('def segs'):s_.index('def paths')],ns);segs=ns['segs']
 GO=re.compile(r'git stash(?! (?:pop|apply|list|drop|show))|git checkout (?:HEAD|-- )|git show HEAD:[^\n;&|]*>');BACK=re.compile(r'git stash (?:pop|apply)|cp /tmp/')
 def split(cmd):
   """(runs on current code, runs on old code) as scope lists"""

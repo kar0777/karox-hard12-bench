@@ -1,0 +1,80 @@
+diff --git a/mempalace/searcher/sqlite_bm25.py b/mempalace/searcher/sqlite_bm25.py
+index 34f4c5a..855f27f 100644
+--- a/mempalace/searcher/sqlite_bm25.py
++++ b/mempalace/searcher/sqlite_bm25.py
+@@ -335,11 +335,10 @@ def _merge_bm25_union_candidates(
+     selection skips docs whose embeddings are far from the query even when
+     BM25 signal is strong.
+ 
+-    Dedup is chunk-precise: the key is ``(_source_file_full, _chunk_index)``
+-    so two files sharing a basename in different directories don't collide,
+-    and a vector hit on chunk N of a file doesn't block BM25 from
+-    contributing chunk M of the same file. Falls back to ``source_file``
+-    only when full-path/chunk metadata is absent.
++    Dedup is per drawer: the key is ``drawer_id``, so distinct drawers that
++    share a source (live-filed exchanges all write chunk 0) are all admitted.
++    Falls back to ``(_source_file_full, _chunk_index)`` and then ``source_file``
++    only when the drawer id is absent.
+ 
+     BM25-only additions carry ``distance=None`` unless a ``max_distance``
+     cutoff is set. Under a cutoff, union mode loads stored embeddings for
+@@ -426,6 +425,13 @@ def _merge_bm25_union_candidates(
+         bm25_extra.append(entry)
+ 
+     def _dedup_key(entry: dict):
++        # The drawer id is unique per drawer, so it is the primary key: drawers
++        # filed live (e.g. file_conversation_exchange) share a source_file and
++        # chunk_index but are distinct drawers. The chunk index still separates
++        # chunks of one chunked entry, which all report the parent drawer id.
++        drawer_id = entry.get("drawer_id")
++        if drawer_id:
++            return ("drawer", drawer_id, entry.get("_chunk_index"))
+         full = entry.get("_source_file_full")
+         ci = entry.get("_chunk_index")
+         if full and ci is not None:
+diff --git a/tests/test_hybrid_candidate_union.py b/tests/test_hybrid_candidate_union.py
+index f5fb0a8..c290f73 100644
+--- a/tests/test_hybrid_candidate_union.py
++++ b/tests/test_hybrid_candidate_union.py
+@@ -250,3 +250,41 @@ class TestHybridRankTolerantOfMissingDistance:
+         assert all("bm25_score" in r for r in ranked), "rerank should add bm25_score"
+         # Both must survive — neither should crash on distance=None.
+         assert len(ranked) == 2
++
++
++class TestUnionDedupIsPerDrawer:
++    """Live-filed drawers share a source_file and chunk_index 0; the union
++    merge must not collapse them into one lexical candidate."""
++
++    def test_merge_admits_every_drawer_sharing_a_source_file(self, tmp_path):
++        from mempalace.searcher import _merge_bm25_union_candidates
++
++        palace = str(tmp_path / "palace")
++        col = get_collection(palace, create=True)
++        keyword = "qzx7741"
++        ids = [f"LIVE{n}" for n in range(4)]
++        col.upsert(
++            ids=ids,
++            documents=[f"Session turn {n} discusses the reference {keyword}." for n in range(4)],
++            metadatas=[
++                {
++                    "wing": "agent",
++                    "room": "conversations",
++                    "source_file": "session:A",
++                    "chunk_index": 0,
++                }
++                for _ in range(4)
++            ],
++        )
++        # LIVE0 already arrived through the vector half.
++        hits = [
++            {
++                "drawer_id": "LIVE0",
++                "text": "",
++                "_source_file_full": "session:A",
++                "_chunk_index": 0,
++                "source_file": "session:A",
++            }
++        ]
++        _merge_bm25_union_candidates(hits, col, keyword, "agent", "conversations", 10)
++        assert {h["drawer_id"] for h in hits} == set(ids)

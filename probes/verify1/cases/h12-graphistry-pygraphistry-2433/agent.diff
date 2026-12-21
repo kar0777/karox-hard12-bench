@@ -1,0 +1,151 @@
+diff --git a/graphistry/compute/gfql/row/pipeline.py b/graphistry/compute/gfql/row/pipeline.py
+index 04b97d5..aa1b558 100644
+--- a/graphistry/compute/gfql/row/pipeline.py
++++ b/graphistry/compute/gfql/row/pipeline.py
+@@ -1903,6 +1903,21 @@ class RowPipelineMixin:
+                     return True, out
+             if fn == "properties" and len(node.args) == 1 and isinstance(node.args[0], Identifier):
+                 alias_name = node.args[0].name
++                binding_frame = self._gfql_alias_binding_frame(table_df, alias_name)
++                if binding_frame is not None:
++                    # Bindings row: only this alias's own columns describe the entity, never the other aliases'.
++                    entity_table = self._gfql_alias_entity_table(table_df, alias_name)
++                    entity_text = self._gfql_format_entity_series(
++                        binding_frame,
++                        alias_col=alias_name,
++                        table=entity_table,
++                        excluded=(alias_name,),
++                    )
++                    null_mask = self._gfql_null_mask(binding_frame, binding_frame[alias_name])
++                    props = entity_text.str.extract(r"(\{.*\})", expand=False)
++                    props = props.where(props.notna(), "{}")
++                    props = self._gfql_mask_fill(props, null_mask, None)
++                    return True, props
+                 if (
+                     "." not in alias_name
+                     and alias_name in table_df.columns
+@@ -2781,6 +2796,39 @@ class RowPipelineMixin:
+         except TypeError:
+             return table_df.sort_values(by=[row_col]).reset_index(drop=True)
+ 
++    def _gfql_alias_binding_frame(self, table_df: DataFrameT, alias_name: str) -> Optional[DataFrameT]:
++        """The binding-row view of one MATCH alias: its ``alias.<col>`` columns with the prefix stripped.
++
++        The alias column is rebuilt as a presence mask (null for rows where the alias is unbound).
++        Returns None when the frame is not a bindings row for this alias (no ``alias.<alias>`` marker column).
++        """
++        if "." in alias_name:
++            return None
++        prefix = f"{alias_name}."
++        marker = f"{prefix}{alias_name}"
++        alias_cols = [col for col in table_df.columns if isinstance(col, str) and col.startswith(prefix)]
++        if marker not in alias_cols:
++            return None
++        frame = table_df[alias_cols].copy().rename(columns={col: col[len(prefix):] for col in alias_cols})
++        # An entity is present on a row when any of its columns is set (the node marker may stay null).
++        present: Optional[SeriesT] = None
++        for col in frame.columns:
++            col_present = ~frame[col].isna()
++            present = col_present if present is None else (present | col_present)
++        frame[alias_name] = present.where(present, pd.NA)
++        return frame
++
++    def _gfql_alias_entity_table(self, table_df: DataFrameT, alias_name: str) -> str:
++        """Whether a MATCH alias is a relationship (``edges``) or a node (``nodes``)."""
++        edge_aliases = self._gfql_rows_edge_aliases
++        node_aliases = self._gfql_rows_node_aliases
++        if edge_aliases is not None and alias_name in set(edge_aliases):
++            return "edges"
++        if node_aliases is not None and alias_name in set(node_aliases):
++            return "nodes"
++        edge_like_cols = {"s", "d", "src", "dst", "edge_id"}
++        return "edges" if any(col in table_df.columns for col in edge_like_cols) else "nodes"
++
+     def _gfql_format_entity_series(self, table_df: Any, *, alias_col: str, table: str, excluded: Sequence[str] = ()) -> Any:
+         excluded_cols = tuple(dict.fromkeys((alias_col,) + tuple(str(name) for name in excluded)))
+         if table == "nodes":
+diff --git a/graphistry/tests/compute/gfql/cypher/test_one_hop_relationship_properties_scope.py b/graphistry/tests/compute/gfql/cypher/test_one_hop_relationship_properties_scope.py
+new file mode 100644
+index 0000000..082621a
+--- /dev/null
++++ b/graphistry/tests/compute/gfql/cypher/test_one_hop_relationship_properties_scope.py
+@@ -0,0 +1,79 @@
++"""properties(e) / keys(e) on a one-hop MATCH describe the relationship only, never the whole binding row."""
++
++import os
++
++import pandas as pd
++import pytest
++
++import graphistry
++from graphistry.compute.exceptions import GFQLUnsupportedError
++
++
++def _graph(*, typed: bool = False, edge_id: bool = False):
++    nodes = pd.DataFrame({"id": [1, 2], "name": ["x", "y"]})
++    edges = pd.DataFrame({"s": [1], "d": [2], "kind": ["k1"]})
++    if typed:
++        edges["type"] = "KNOWS"
++    if edge_id:
++        edges["eid"] = [10]
++        return graphistry.nodes(nodes, "id").edges(edges, "s", "d", edge="eid")
++    return graphistry.nodes(nodes, "id").edges(edges, "s", "d")
++
++
++def _records(frame):
++    if hasattr(frame, "to_pandas"):
++        frame = frame.to_pandas()
++    return frame.to_dict("records")
++
++
++@pytest.fixture(params=["pandas", "cudf", "polars", "polars-gpu"])
++def engine(request):
++    if request.param == "cudf":
++        pytest.importorskip("cudf")
++        if os.environ.get("TEST_CUDF") != "1":
++            pytest.skip("cudf tests need TEST_CUDF=1")
++    elif request.param == "polars-gpu":
++        pytest.importorskip("cudf_polars")
++        if os.environ.get("TEST_POLARS_GPU") != "1":
++            pytest.skip("requires actual polars-gpu")
++    elif request.param == "polars":
++        pytest.importorskip("polars")
++    return request.param
++
++
++def _run(graph, query, engine):
++    if engine in {"polars", "polars-gpu"}:
++        with pytest.raises((NotImplementedError, GFQLUnsupportedError)):
++            graph.gfql(query, engine=engine)
++        return None
++    return _records(graph.gfql(query, engine=engine)._nodes)
++
++
++@pytest.mark.parametrize("typed", [False, True])
++def test_properties_of_relationship_alias_is_only_its_own_properties(engine, typed):
++    graph = _graph(typed=typed)
++    rows = _run(graph, "MATCH (n)-[e]->(m) RETURN properties(e) AS p", engine)
++    if rows is not None:
++        assert rows == [{"p": "{kind: 'k1'}"}]
++
++
++def test_properties_of_relationship_alias_keeps_edge_id_property(engine):
++    graph = _graph(edge_id=True)
++    rows = _run(graph, "MATCH (n)-[e]->(m) RETURN properties(e) AS p", engine)
++    if rows is not None:
++        assert rows == [{"p": "{kind: 'k1', eid: 10}"}]
++
++
++def test_properties_of_nodes_beside_relationship_alias_stay_scoped(engine):
++    graph = _graph()
++    query = "MATCH (n)-[e]->(m) RETURN properties(n) AS a, properties(e) AS p, properties(m) AS b"
++    rows = _run(graph, query, engine)
++    if rows is not None:
++        assert rows == [{"a": "{id: 1, name: 'x'}", "p": "{kind: 'k1'}", "b": "{id: 2, name: 'y'}"}]
++
++
++def test_keys_of_relationship_alias_in_one_hop_match(engine):
++    graph = _graph()
++    rows = _run(graph, "MATCH (n)-[e]->(m) RETURN keys(e) AS k", engine)
++    if rows is not None:
++        assert rows == [{"k": ["kind"]}]

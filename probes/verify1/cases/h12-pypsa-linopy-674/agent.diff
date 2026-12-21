@@ -1,0 +1,63 @@
+diff --git a/linopy/io.py b/linopy/io.py
+index 24ba430..260c79d 100644
+--- a/linopy/io.py
++++ b/linopy/io.py
+@@ -1124,7 +1124,8 @@ def to_netcdf(m: Model, *args: Any, **kwargs: Any) -> None:
+                 prefix_len = len(prefix) + 1  # leave original index level name
+                 names = [n[prefix_len:] for n in ds[dim].to_index().names]
+                 ds = ds.reset_index(dim)
+-                ds.attrs[f"{dim}_multiindex"] = list(names)
++                # store as JSON string: netCDF3 (scipy) cannot write unicode arrays
++                ds.attrs[f"{dim}_multiindex"] = json.dumps(list(names))
+ 
+         return ds
+ 
+@@ -1205,9 +1206,15 @@ def read_netcdf(path: Path | str, **kwargs: Any) -> Model:
+ 
+     def get_prefix(ds: xr.Dataset, prefix: str) -> xr.Dataset:
+         ds = ds[[k for k in ds if has_prefix(str(k), prefix)]]
++        def get_multiindex_names(dim: str) -> list[str]:
++            names = ds.attrs.get(f"{dim}_multiindex", [])
++            if isinstance(names, str):
++                return json.loads(names)
++            return [str(n) for n in names]
++
+         multiindexes = []
+         for dim in ds.dims:
+-            for name in ds.attrs.get(f"{dim}_multiindex", []):
++            for name in get_multiindex_names(dim):
+                 multiindexes.append(prefix + "-" + name)
+         ds = ds.drop_vars(set(ds.coords) - set(ds.dims) - set(multiindexes))
+         to_rename = set([*ds.dims, *ds.coords, *ds])
+@@ -1220,7 +1227,8 @@ def read_netcdf(path: Path | str, **kwargs: Any) -> Model:
+ 
+         for dim in ds.dims:
+             if f"{dim}_multiindex" in ds.attrs:
+-                names = ds.attrs.pop(f"{dim}_multiindex")
++                names = get_multiindex_names(dim)
++                ds.attrs.pop(f"{dim}_multiindex")
+                 ds = ds.set_index({dim: names})
+ 
+         return ds
+diff --git a/test/test_io.py b/test/test_io.py
+index e8ded14..75e05fc 100644
+--- a/test/test_io.py
++++ b/test/test_io.py
+@@ -143,6 +143,17 @@ def test_model_to_netcdf_with_multiindex(
+     assert_model_equal(m, p)
+ 
+ 
++def test_model_to_netcdf_with_multiindex_scipy_engine(
++    model_with_multiindex: Model, tmp_path: Path
++) -> None:
++    m = model_with_multiindex
++    fn = tmp_path / "test_scipy.nc"
++    m.to_netcdf(fn, engine="scipy")
++    p = read_netcdf(fn)
++
++    assert_model_equal(m, p)
++
++
+ @pytest.mark.skipif("gurobi" not in available_solvers, reason="Gurobipy not installed")
+ def test_to_file_lp(model: Model, tmp_path: Path) -> None:
+     import gurobipy

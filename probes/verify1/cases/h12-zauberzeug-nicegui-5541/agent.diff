@@ -1,0 +1,68 @@
+diff --git a/nicegui/elements/sub_pages.py b/nicegui/elements/sub_pages.py
+index 234fd3f..7a2ede0 100644
+--- a/nicegui/elements/sub_pages.py
++++ b/nicegui/elements/sub_pages.py
+@@ -150,23 +150,23 @@ class SubPages(Element, component='sub_pages.js', default_classes='nicegui-sub-p
+         relative_path = self._router.current_path[len(self._root_path or ''):]
+         if not relative_path.startswith('/'):
+             relative_path = '/' + relative_path
+-        segments = relative_path.split('/')
++        url = urlparse(relative_path)
++        segments = url.path.split('/')
+         while segments:
+             path = '/'.join(segments)
+             if not path:
+                 path = '/'
+             match = self._match_route(path)
+             if match is not None:
+-                match.remaining_path = urlparse(relative_path).path.rstrip('/')[len(match.path):]
++                match.remaining_path = url.path.rstrip('/')[len(match.path):]
++                match.query_params = QueryParams(url.query)
++                match.fragment = url.fragment
+                 break
+             segments.pop()
+         return match
+ 
+     def _match_route(self, path: str) -> RouteMatch | None:
+-        parsed_url = urlparse(path)
+-        path_only = parsed_url.path.rstrip('/')
+-        query_params = QueryParams(parsed_url.query) if parsed_url.query else QueryParams()
+-        fragment = parsed_url.fragment
++        path_only = path.rstrip('/')
+         if not path_only.startswith('/'):
+             path_only = '/' + path_only
+ 
+@@ -178,8 +178,8 @@ class SubPages(Element, component='sub_pages.js', default_classes='nicegui-sub-p
+                     pattern=route,
+                     builder=builder,
+                     parameters=parameters,
+-                    query_params=query_params,
+-                    fragment=fragment,
++                    query_params=QueryParams(),
++                    fragment='',
+                 )
+         return None
+ 
+diff --git a/tests/test_sub_pages.py b/tests/test_sub_pages.py
+index 97a9a07..f5d2333 100644
+--- a/tests/test_sub_pages.py
++++ b/tests/test_sub_pages.py
+@@ -1250,3 +1250,18 @@ def test_remaining_path_for_wildcard_routing(screen: Screen):
+ 
+     screen.open('/sub/x/2/a')
+     screen.should_contain('remaining=/x/2/a')
++
++
++def test_query_parameters_for_wildcard_routing(screen: Screen):
++    @ui.page('/')
++    @ui.page('/{_:path}')
++    def index():
++        ui.sub_pages({'/sub': sub_page}, show_404=False)
++
++    def sub_page(args: PageArguments):
++        ui.label(f'remaining={args.remaining_path}')
++        ui.label(f'query={dict(args.query_parameters)}')
++
++    screen.open('/sub/x/2?color=red')
++    screen.should_contain('remaining=/x/2')
++    screen.should_contain("query={'color': 'red'}")

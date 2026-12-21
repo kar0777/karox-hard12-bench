@@ -1,0 +1,44 @@
+diff --git a/src/pipecat/services/llm_service.py b/src/pipecat/services/llm_service.py
+index 89e877f..69621bb 100644
+--- a/src/pipecat/services/llm_service.py
++++ b/src/pipecat/services/llm_service.py
+@@ -1666,8 +1666,9 @@ class LLMService(UserTurnCompletionLLMServiceMixin, AIService, Generic[TAdapter]
+             if is_final:
+                 runner_item.settled = True
+ 
+-            # Cancel timeout task if it exists
+-            if timeout_task and not timeout_task.done():
++            # Only a final result ends the call, so only it disarms the deadline.
++            # Intermediate updates leave the timeout running.
++            if is_final and timeout_task and not timeout_task.done():
+                 await self.cancel_task(timeout_task)
+ 
+             await self.broadcast_frame(
+diff --git a/tests/test_llm_service.py b/tests/test_llm_service.py
+index 5ae4cb3..71f92b7 100644
+--- a/tests/test_llm_service.py
++++ b/tests/test_llm_service.py
+@@ -825,6 +825,23 @@ class TestFunctionCallTimeout(unittest.IsolatedAsyncioTestCase):
+ 
+         self.assertIsInstance(frames[-1], FunctionCallCancelFrame)
+ 
++    async def test_intermediate_update_does_not_disarm_the_timeout(self):
++        """An async tool reporting progress still hits its deadline if it then hangs."""
++        service, frames = self._service(function_call_timeout_secs=self.TIMEOUT)
++
++        async def progressive(params: FunctionCallParams):
++            await params.result_callback(
++                {"status": "working"}, properties=FunctionCallResultProperties(is_final=False)
++            )
++            await asyncio.sleep(self.HANDLER_DURATION)
++
++        service.register_function("progressive", progressive, cancel_on_interruption=False)
++        await self._run_call(service, "progressive")
++        await asyncio.sleep(self.SETTLE)
++
++        self.assertIsInstance(frames[-1], FunctionCallCancelFrame)
++        self.assertTrue(frames[-1].run_llm)
++
+     async def test_no_timeout_configured_leaves_the_call_running(self):
+         service, frames = self._service()
+ 

@@ -1,0 +1,121 @@
+diff --git a/haystack/components/builders/chat_prompt_builder.py b/haystack/components/builders/chat_prompt_builder.py
+index 5262f22..8214796 100644
+--- a/haystack/components/builders/chat_prompt_builder.py
++++ b/haystack/components/builders/chat_prompt_builder.py
+@@ -7,7 +7,7 @@ from dataclasses import replace
+ from typing import Any, Literal
+ 
+ from haystack import component, default_from_dict, default_to_dict, logging
+-from haystack.dataclasses.chat_message import ChatMessage, ChatRole, TextContent
++from haystack.dataclasses.chat_message import ChatMessage, ChatMessageContentT, ChatRole, TextContent
+ from haystack.lazy_imports import LazyImport
+ from haystack.utils import Jinja2TimeExtension
+ from haystack.utils.jinja2_chat_extension import ChatMessageExtension
+@@ -173,15 +173,16 @@ class ChatPromptBuilder:
+             if isinstance(template, list):
+                 for message in template:
+                     if message.is_from(ChatRole.USER) or message.is_from(ChatRole.SYSTEM):
+-                        # infer variables from template
+-                        if message.text is None:
++                        # infer variables from all text parts of the template
++                        if not message.texts:
+                             raise ValueError(NO_TEXT_ERROR_MESSAGE.format(role=message.role.value, message=message))
+-                        if message.text and "templatize_part" in message.text:
+-                            raise ValueError(FILTER_NOT_ALLOWED_ERROR_MESSAGE)
+-                        assigned_variables, template_variables = _extract_template_variables_and_assignments(
+-                            env=self._env, template=message.text
+-                        )
+-                        extracted_variables += list(template_variables - assigned_variables)
++                        for text in message.texts:
++                            if "templatize_part" in text:
++                                raise ValueError(FILTER_NOT_ALLOWED_ERROR_MESSAGE)
++                            assigned_variables, template_variables = _extract_template_variables_and_assignments(
++                                env=self._env, template=text
++                            )
++                            extracted_variables += list(template_variables - assigned_variables)
+             elif isinstance(template, str):
+                 assigned_variables, template_variables = _extract_template_variables_and_assignments(
+                     env=self._env, template=template
+@@ -261,14 +262,20 @@ class ChatPromptBuilder:
+             for message in template:
+                 if message.is_from(ChatRole.USER) or message.is_from(ChatRole.SYSTEM):
+                     self._validate_variables(set(template_variables_combined.keys()))
+-                    if message.text is None:
++                    if not message.texts:
+                         raise ValueError(NO_TEXT_ERROR_MESSAGE.format(role=message.role.value, message=message))
+-                    if message.text and "templatize_part" in message.text:
+-                        raise ValueError(FILTER_NOT_ALLOWED_ERROR_MESSAGE)
+-                    compiled_template = self._env.from_string(message.text)
+-                    rendered_text = compiled_template.render(template_variables_combined)
++                    rendered_content: list[ChatMessageContentT] = []
++                    for part in message._content:
++                        if isinstance(part, TextContent):
++                            if "templatize_part" in part.text:
++                                raise ValueError(FILTER_NOT_ALLOWED_ERROR_MESSAGE)
++                            compiled_template = self._env.from_string(part.text)
++                            rendered_text = compiled_template.render(template_variables_combined)
++                            rendered_content.append(TextContent(text=rendered_text))
++                        else:
++                            rendered_content.append(part)
+                     # use dataclasses.replace to avoid in-place mutation of the original message
+-                    rendered_message: ChatMessage = replace(message, _content=[TextContent(text=rendered_text)])
++                    rendered_message: ChatMessage = replace(message, _content=rendered_content)
+                     processed_messages.append(rendered_message)
+                 else:
+                     processed_messages.append(message)
+diff --git a/releasenotes/notes/fix-chat-prompt-builder-multiple-text-parts-3f1a2b7c9d8e4f10.yaml b/releasenotes/notes/fix-chat-prompt-builder-multiple-text-parts-3f1a2b7c9d8e4f10.yaml
+new file mode 100644
+index 0000000..2c4b2b8
+--- /dev/null
++++ b/releasenotes/notes/fix-chat-prompt-builder-multiple-text-parts-3f1a2b7c9d8e4f10.yaml
+@@ -0,0 +1,6 @@
++---
++fixes:
++  - |
++    ``ChatPromptBuilder`` now renders every ``TextContent`` part of a ``ChatMessage`` template, not only the first one.
++    Non-text parts such as ``ImageContent`` and ``FileContent`` are passed through unchanged instead of being dropped,
++    and template variables are inferred from all text parts.
+diff --git a/test/components/builders/test_chat_prompt_builder.py b/test/components/builders/test_chat_prompt_builder.py
+index c077d88..9696763 100644
+--- a/test/components/builders/test_chat_prompt_builder.py
++++ b/test/components/builders/test_chat_prompt_builder.py
+@@ -15,7 +15,7 @@ from haystack import component
+ from haystack.components.builders.chat_prompt_builder import ChatPromptBuilder
+ from haystack.components.retrievers.in_memory import InMemoryBM25Retriever
+ from haystack.core.pipeline.pipeline import Pipeline
+-from haystack.dataclasses.chat_message import ChatMessage, FileContent, ImageContent, ReasoningContent
++from haystack.dataclasses.chat_message import ChatMessage, FileContent, ImageContent, ReasoningContent, TextContent
+ from haystack.dataclasses.document import Document
+ 
+ 
+@@ -378,6 +378,30 @@ class TestChatPromptBuilder:
+             assert "required_variables" not in caplog.text
+ 
+ 
++class TestChatPromptBuilderMultipleTextParts:
++    def test_renders_all_text_parts_and_keeps_non_text_parts(self):
++        image = ImageContent(base64_image="cHJldGVuZC1wbmctYnl0ZXM=", mime_type="image/png")
++        template = [
++            ChatMessage.from_user(
++                content_parts=[TextContent(text="Describe {{ thing }}"), image, TextContent(text="Also {{ other }}")]
++            )
++        ]
++        builder = ChatPromptBuilder(template=template)
++        assert builder.variables == ["thing", "other"]
++
++        prompt = builder.run(thing="this", other="x")["prompt"][0]
++        assert prompt.texts == ["Describe this", "Also x"]
++        assert [type(part) for part in prompt._content] == [TextContent, ImageContent, TextContent]
++        assert prompt._content[1] == image
++
++    def test_templatize_part_filter_rejected_in_later_text_part(self):
++        template = [
++            ChatMessage.from_user(content_parts=[TextContent(text="Hi"), TextContent(text="{% templatize_part %}")])
++        ]
++        with pytest.raises(ValueError, match="templatize_part filter cannot be used"):
++            ChatPromptBuilder(template=template)
++
++
+ class TestChatPromptBuilderWithJinja2TimeExtension:
+     @pytest.fixture(autouse=True)
+     def mock_now(self, monkeypatch):

@@ -1,0 +1,129 @@
+diff --git a/pyiceberg/expressions/visitors.py b/pyiceberg/expressions/visitors.py
+index d52c0eb..817160a 100644
+--- a/pyiceberg/expressions/visitors.py
++++ b/pyiceberg/expressions/visitors.py
+@@ -509,7 +509,7 @@ class _ExpressionEvaluator(BoundBooleanExpressionVisitor[bool]):
+ 
+     def visit_starts_with(self, term: BoundTerm, literal: LiteralValue) -> bool:
+         eval_res = term.eval(self.struct)
+-        return eval_res is not None and str(eval_res).startswith(str(literal.value))
++        return eval_res is not None and eval_res.startswith(literal.value)
+ 
+     def visit_not_starts_with(self, term: BoundTerm, literal: LiteralValue) -> bool:
+         return not self.visit_starts_with(term, literal)
+@@ -712,7 +712,7 @@ class _ManifestEvalVisitor(BoundBooleanExpressionVisitor[bool]):
+     def visit_starts_with(self, term: BoundTerm, literal: LiteralValue) -> bool:
+         pos = term.ref().accessor.position
+         field = self.partition_fields[pos]
+-        prefix = str(literal.value)
++        prefix = literal.value
+         len_prefix = len(prefix)
+ 
+         if field.lower_bound is None:
+@@ -736,7 +736,7 @@ class _ManifestEvalVisitor(BoundBooleanExpressionVisitor[bool]):
+     def visit_not_starts_with(self, term: BoundTerm, literal: LiteralValue) -> bool:
+         pos = term.ref().accessor.position
+         field = self.partition_fields[pos]
+-        prefix = str(literal.value)
++        prefix = literal.value
+         len_prefix = len(prefix)
+ 
+         if field.contains_null or field.lower_bound is None or field.upper_bound is None:
+@@ -1408,12 +1408,12 @@ class _InclusiveMetricsEvaluator(_MetricsEvaluator):
+         if not isinstance(field.field_type, PrimitiveType):
+             raise ValueError(f"Expected PrimitiveType: {field.field_type}")
+ 
+-        prefix = str(literal.value)
++        prefix = literal.value
+         len_prefix = len(prefix)
+ 
+         lower_bound_bytes = self.lower_bounds.get(field_id)
+         if lower_bound_bytes is not None:
+-            lower_bound = str(from_bytes(field.field_type, lower_bound_bytes))
++            lower_bound = from_bytes(field.field_type, lower_bound_bytes)
+ 
+             # truncate lower bound so that its length is not greater than the length of prefix
+             if lower_bound and lower_bound[:len_prefix] > prefix:
+@@ -1421,7 +1421,7 @@ class _InclusiveMetricsEvaluator(_MetricsEvaluator):
+ 
+         upper_bound_bytes = self.upper_bounds.get(field_id)
+         if upper_bound_bytes is not None:
+-            upper_bound = str(from_bytes(field.field_type, upper_bound_bytes))
++            upper_bound = from_bytes(field.field_type, upper_bound_bytes)
+ 
+             # truncate upper bound so that its length is not greater than the length of prefix
+             if upper_bound is not None and upper_bound[:len_prefix] < prefix:
+@@ -1439,7 +1439,7 @@ class _InclusiveMetricsEvaluator(_MetricsEvaluator):
+         if not isinstance(field.field_type, PrimitiveType):
+             raise ValueError(f"Expected PrimitiveType: {field.field_type}")
+ 
+-        prefix = str(literal.value)
++        prefix = literal.value
+         len_prefix = len(prefix)
+ 
+         # not_starts_with will match unless all values must start with the prefix. This happens when
+@@ -1447,8 +1447,8 @@ class _InclusiveMetricsEvaluator(_MetricsEvaluator):
+         lower_bound_bytes = self.lower_bounds.get(field_id)
+         upper_bound_bytes = self.upper_bounds.get(field_id)
+         if lower_bound_bytes is not None and upper_bound_bytes is not None:
+-            lower_bound = str(from_bytes(field.field_type, lower_bound_bytes))
+-            upper_bound = str(from_bytes(field.field_type, upper_bound_bytes))
++            lower_bound = from_bytes(field.field_type, lower_bound_bytes)
++            upper_bound = from_bytes(field.field_type, upper_bound_bytes)
+ 
+             # if lower is shorter than the prefix then lower doesn't start with the prefix
+             if len(lower_bound) < len_prefix:
+@@ -1899,7 +1899,7 @@ class ResidualVisitor(BoundBooleanExpressionVisitor[BooleanExpression], ABC):
+ 
+     def visit_starts_with(self, term: BoundTerm, literal: LiteralValue) -> BooleanExpression:
+         eval_res = term.eval(self.struct)
+-        if eval_res is not None and str(eval_res).startswith(str(literal.value)):
++        if eval_res is not None and eval_res.startswith(literal.value):
+             return AlwaysTrue()
+         else:
+             return AlwaysFalse()
+diff --git a/tests/expressions/test_evaluator.py b/tests/expressions/test_evaluator.py
+index ea1bef0..6e622ba 100644
+--- a/tests/expressions/test_evaluator.py
++++ b/tests/expressions/test_evaluator.py
+@@ -48,11 +48,13 @@ from pyiceberg.expressions.visitors import (
+     ROWS_MUST_MATCH,
+     _InclusiveMetricsEvaluator,
+     _StrictMetricsEvaluator,
++    expression_evaluator,
+ )
+ from pyiceberg.manifest import DataFile, FileFormat
+ from pyiceberg.schema import Schema
+ from pyiceberg.typedef import Record
+ from pyiceberg.types import (
++    BinaryType,
+     DoubleType,
+     FloatType,
+     IcebergType,
+@@ -1605,3 +1607,26 @@ def test_strict_metrics_eval_bounds_after_promotion(
+ 
+     evaluator = _StrictMetricsEvaluator(schema, op("col", lit))
+     assert evaluator.eval(data_file) == expected
++
++
++def test_binary_starts_with_compares_bytes_not_str_repr() -> None:
++    schema = Schema(NestedField(1, "x", BinaryType(), required=False))
++
++    assert expression_evaluator(schema, StartsWith("x", b"a"), case_sensitive=True)(Record(b"aa")) is True
++    assert expression_evaluator(schema, StartsWith("x", b"a"), case_sensitive=True)(Record(b"ba")) is False
++    assert expression_evaluator(schema, NotStartsWith("x", b"a"), case_sensitive=True)(Record(b"aa")) is False
++    assert expression_evaluator(schema, NotStartsWith("x", b"a"), case_sensitive=True)(Record(b"ba")) is True
++
++    data_file = DataFile.from_args(
++        file_path="file_binary.parquet",
++        file_format=FileFormat.PARQUET,
++        partition={},
++        record_count=2,
++        file_size_in_bytes=3,
++        value_counts={1: 2},
++        lower_bounds={1: b"aa"},
++        upper_bounds={1: b"aa"},
++    )
++    assert _InclusiveMetricsEvaluator(schema, StartsWith("x", b"a")).eval(data_file) is True
++    assert _InclusiveMetricsEvaluator(schema, NotStartsWith("x", b"a")).eval(data_file) is False
++    assert _InclusiveMetricsEvaluator(schema, StartsWith("x", b"b")).eval(data_file) is False

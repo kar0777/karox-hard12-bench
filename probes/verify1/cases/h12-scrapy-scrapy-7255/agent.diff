@@ -1,0 +1,88 @@
+diff --git a/scrapy/crawler.py b/scrapy/crawler.py
+index 33c2bb4..d2d6223 100644
+--- a/scrapy/crawler.py
++++ b/scrapy/crawler.py
+@@ -441,6 +441,9 @@ class CrawlerRunner(CrawlerRunnerBase):
+         self._active.add(d)
+         try:
+             yield d
++        except Exception:
++            self.bootstrap_failed = True
++            raise
+         finally:
+             self.crawlers.discard(crawler)
+             self._active.discard(d)
+@@ -538,7 +541,15 @@ class AsyncCrawlerRunner(CrawlerRunnerBase):
+         # or by AsyncCrawlerProcess (but it isn't running yet, so no asyncio.create_task()).
+         loop = asyncio.get_event_loop()
+         self.crawlers.add(crawler)
+-        task = loop.create_task(crawler.crawl_async(*args, **kwargs))
++
++        async def _crawl_and_track() -> None:
++            try:
++                await crawler.crawl_async(*args, **kwargs)
++            except Exception:
++                self.bootstrap_failed = True
++                raise
++
++        task = loop.create_task(_crawl_and_track())
+         self._active.add(task)
+ 
+         def _done(_: asyncio.Task[None]) -> None:
+diff --git a/tests/test_cmdline_crawl_with_pipeline/__init__.py b/tests/test_cmdline_crawl_with_pipeline/__init__.py
+index 2ad8fb8..619b4fd 100644
+--- a/tests/test_cmdline_crawl_with_pipeline/__init__.py
++++ b/tests/test_cmdline_crawl_with_pipeline/__init__.py
+@@ -19,8 +19,9 @@ class TestCmdlineCrawlPipeline:
+ 
+     def test_exception_at_open_spider_in_pipeline(self):
+         returncode, stderr = self._execute("exception")
+-        # An unhandled exception in a pipeline should not stop the crawl
+-        assert returncode == 0
++        # An unhandled exception in a pipeline's open_spider() stops the crawl
++        # and the process exits with a non-zero code
++        assert returncode == 1
+         if TWISTED_KEEPS_TRACEBACKS:
+             assert b'RuntimeError("exception")' in stderr
+         else:
+diff --git a/tests/test_crawler.py b/tests/test_crawler.py
+index ba33d0b..68cc829 100644
+--- a/tests/test_crawler.py
++++ b/tests/test_crawler.py
+@@ -676,6 +676,16 @@ class NoRequestsSpider(scrapy.Spider):
+         yield
+ 
+ 
++class OpenSpiderFailingPipeline:
++    def open_spider(self, spider):
++        raise RuntimeError("Exception in pipeline open_spider")
++
++
++class OpenSpiderFailingSpider(scrapy.Spider):
++    name = "open_spider_failing"
++    custom_settings = {"ITEM_PIPELINES": {OpenSpiderFailingPipeline: 300}}
++
++
+ @pytest.mark.requires_reactor
+ class TestCrawlerRunnerHasSpider:
+     @staticmethod
+@@ -727,6 +737,19 @@ class TestCrawlerRunnerHasSpider:
+ 
+         assert runner.bootstrap_failed
+ 
++    @inline_callbacks_test
++    def test_crawler_runner_bootstrap_failed_on_open_spider_exception(self):
++        runner = self._runner()
++
++        try:
++            yield self._crawl(runner, OpenSpiderFailingSpider)
++        except RuntimeError:
++            pass
++        else:
++            pytest.fail("Exception should be raised from open_spider")
++
++        assert runner.bootstrap_failed
++
+     @inline_callbacks_test
+     def test_crawler_runner_asyncio_enabled_true(
+         self, reactor_pytest: str

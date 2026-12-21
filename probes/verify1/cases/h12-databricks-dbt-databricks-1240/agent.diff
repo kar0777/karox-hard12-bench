@@ -1,0 +1,42 @@
+diff --git a/dbt/adapters/databricks/relation.py b/dbt/adapters/databricks/relation.py
+index 24ae3cf..52b2f1f 100644
+--- a/dbt/adapters/databricks/relation.py
++++ b/dbt/adapters/databricks/relation.py
+@@ -38,6 +38,7 @@ class DatabricksRelationType(StrEnum):
+     View = "view"
+     CTE = "cte"
+     MaterializedView = "materialized_view"
++    External = "external"
+     Foreign = "foreign"
+     StreamingTable = "streaming_table"
+     MetricView = "metric_view"
+diff --git a/tests/unit/test_relation.py b/tests/unit/test_relation.py
+index e5999f0..32eeaa4 100644
+--- a/tests/unit/test_relation.py
++++ b/tests/unit/test_relation.py
+@@ -7,7 +7,11 @@ from dbt.adapters.databricks.constraints import (
+     CustomConstraint,
+     PrimaryKeyConstraint,
+ )
+-from dbt.adapters.databricks.relation import DatabricksQuotePolicy, DatabricksRelation
++from dbt.adapters.databricks.relation import (
++    DatabricksQuotePolicy,
++    DatabricksRelation,
++    DatabricksRelationType,
++)
+ 
+ 
+ class TestDatabricksRelation:
+@@ -190,6 +194,12 @@ class TestRelationsFunctions:
+         )
+         assert relation.is_external_table is True
+ 
++    def test_create_with_external_relation_type(self):
++        # dbt-utils passes raw information_schema table_type values as the relation type
++        relation = DatabricksRelation.create(identifier="ext_table", type="external")
++        assert relation.type == DatabricksRelationType.External
++        assert relation.render() == "`ext_table`"
++
+     def test_is_iceberg(self):
+         relation = DatabricksRelation.create(
+             identifier="iceberg_table",

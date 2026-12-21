@@ -1,0 +1,54 @@
+diff --git a/src/pyqasm/modules/base.py b/src/pyqasm/modules/base.py
+index 3b21330..d7961d4 100644
+--- a/src/pyqasm/modules/base.py
++++ b/src/pyqasm/modules/base.py
+@@ -376,12 +376,17 @@ class QasmModule(ABC):  # pylint: disable=too-many-instance-attributes, too-many
+             self._qubit_depths[(reg_name, idx_map[idx])] = deepcopy(qubit)
+             del self._qubit_depths[(reg_name, idx)]
+ 
+-        # update the operations that use the qubits
++        # update the operations that use the qubits. Unrolled decompositions may reuse the
++        # same operand node across several statements, so each node is remapped exactly once.
++        remapped_ids: set[int] = set()
+         for operation in self._unrolled_ast.statements:
+             if isinstance(operation, QUANTUM_STATEMENTS):
+                 bit_list = Qasm3Analyzer.get_op_bit_list(operation)
+                 for bit in bit_list:
+                     assert isinstance(bit, qasm3_ast.IndexedIdentifier)
++                    if id(bit) in remapped_ids:
++                        continue
++                    remapped_ids.add(id(bit))
+                     if bit.name.name == reg_name:
+                         old_idx = bit.indices[0][0].value  # type: ignore[union-attr,index]
+                         bit.indices[0][0].value = idx_map[old_idx]  # type: ignore[union-attr,index]
+diff --git a/tests/qasm3/test_transformations.py b/tests/qasm3/test_transformations.py
+index a8c0eab..cf0b4cd 100644
+--- a/tests/qasm3/test_transformations.py
++++ b/tests/qasm3/test_transformations.py
+@@ -95,6 +95,26 @@ def test_remove_idle_qubits_qasm3():
+     check_unrolled_qasm(dumps(module), expected_qasm3_str)
+ 
+ 
++def test_remove_idle_qubits_after_unroll_with_shared_operands():
++    """Regression: unrolled decompositions (e.g. crz) reuse operand nodes across statements.
++    Remapping idle-qubit indices must not remap a shared operand more than once."""
++    qasm3_str = """
++    OPENQASM 3.0;
++    include "stdgates.inc";
++    qubit[3] q;
++    crz(0.5) q[1], q[2];
++    """
++    module = loads(qasm3_str)
++    module.unroll()
++    module.remove_idle_qubits()
++    assert module.num_qubits == 2
++    gates = [stmt for stmt in module._unrolled_ast.statements if type(stmt).__name__ == "QuantumGate"]
++    indices = [[q.indices[0][0].value for q in gate.qubits] for gate in gates]
++    assert all(idx in (0, 1) for idxs in indices for idx in idxs), indices
++    cx_indices = [idxs for gate, idxs in zip(gates, indices) if gate.name.name == "cx"]
++    assert cx_indices == [[0, 1], [0, 1]]
++
++
+ def test_reverse_qubit_order_qasm3():
+     """Test the reverse qubit ordering function for qasm3 string"""
+     qasm3_str = """

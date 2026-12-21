@@ -1,0 +1,167 @@
+diff --git a/moto/kms/models.py b/moto/kms/models.py
+index d2853d5..d30282f 100644
+--- a/moto/kms/models.py
++++ b/moto/kms/models.py
+@@ -15,6 +15,7 @@ from moto.utilities.tagging_service import TaggingService
+ from moto.utilities.utils import get_partition
+ 
+ from .exceptions import (
++    AccessDeniedException,
+     InvalidKeyUsageException,
+     KMSInvalidMacException,
+     ValidationException,
+@@ -596,15 +597,30 @@ class KmsBackend(BaseBackend):
+         arn = self.keys[key_id].arn
+         return ciphertext_blob, arn
+ 
++    def _is_key_id_for(self, key_id: str, raw_key_id: str) -> bool:
++        """Whether key_id (raw id, ARN, alias name or alias ARN) refers to raw_key_id."""
++        alias_name = self.get_alias_name(key_id)
++        if alias_name.startswith("alias/"):
++            return self.get_key_id_from_alias(alias_name) == raw_key_id
++        return self.get_key_id(alias_name) == raw_key_id
++
+     def decrypt(
+-        self, ciphertext_blob: bytes, encryption_context: dict[str, str]
++        self,
++        ciphertext_blob: bytes,
++        encryption_context: dict[str, str],
++        key_id: Optional[str] = None,
+     ) -> tuple[bytes, str]:
+-        plaintext, key_id = decrypt(
++        plaintext, ciphertext_key_id = decrypt(
+             master_keys=self.keys,
+             ciphertext_blob=ciphertext_blob,
+             encryption_context=encryption_context,
+         )
+-        arn = self.keys[key_id].arn
++        if key_id is not None and not self._is_key_id_for(key_id, ciphertext_key_id):
++            raise AccessDeniedException(
++                "The ciphertext refers to a customer master key that does not exist, "
++                "does not exist in this region, or you are not allowed to access."
++            )
++        arn = self.keys[ciphertext_key_id].arn
+         return plaintext, arn
+ 
+     def re_encrypt(
+@@ -613,12 +629,14 @@ class KmsBackend(BaseBackend):
+         source_encryption_context: dict[str, str],
+         destination_key_id: str,
+         destination_encryption_context: dict[str, str],
++        source_key_id: Optional[str] = None,
+     ) -> tuple[bytes, str, str]:
+         destination_key_id = self.any_id_to_key_id(destination_key_id)
+ 
+         plaintext, decrypting_arn = self.decrypt(
+             ciphertext_blob=ciphertext_blob,
+             encryption_context=source_encryption_context,
++            key_id=source_key_id,
+         )
+         new_ciphertext_blob, encrypting_arn = self.encrypt(
+             key_id=destination_key_id,
+diff --git a/moto/kms/responses.py b/moto/kms/responses.py
+index 8ec091b..c0611ca 100644
+--- a/moto/kms/responses.py
++++ b/moto/kms/responses.py
+@@ -443,9 +443,12 @@ class KmsResponse(BaseResponse):
+         """https://docs.aws.amazon.com/kms/latest/APIReference/API_Decrypt.html"""
+         ciphertext_blob = self._get_param("CiphertextBlob")
+         encryption_context = self._get_param("EncryptionContext", {})
++        key_id = self._get_param("KeyId")
+ 
+         plaintext, arn = self.kms_backend.decrypt(
+-            ciphertext_blob=ciphertext_blob, encryption_context=encryption_context
++            ciphertext_blob=ciphertext_blob,
++            encryption_context=encryption_context,
++            key_id=key_id,
+         )
+ 
+         plaintext_response = base64.b64encode(plaintext).decode("utf-8")
+@@ -456,6 +459,7 @@ class KmsResponse(BaseResponse):
+         """https://docs.aws.amazon.com/kms/latest/APIReference/API_ReEncrypt.html"""
+         ciphertext_blob = self._get_param("CiphertextBlob")
+         source_encryption_context = self._get_param("SourceEncryptionContext", {})
++        source_key_id = self._get_param("SourceKeyId")
+         destination_key_id = self._get_param("DestinationKeyId")
+         destination_encryption_context = self._get_param(
+             "DestinationEncryptionContext", {}
+@@ -472,6 +476,7 @@ class KmsResponse(BaseResponse):
+             source_encryption_context=source_encryption_context,
+             destination_key_id=destination_key_id,
+             destination_encryption_context=destination_encryption_context,
++            source_key_id=source_key_id,
+         )
+ 
+         response_ciphertext_blob = base64.b64encode(new_ciphertext_blob).decode("utf-8")
+diff --git a/tests/test_kms/test_kms_encrypt.py b/tests/test_kms/test_kms_encrypt.py
+index 529f57c..80d4ce3 100644
+--- a/tests/test_kms/test_kms_encrypt.py
++++ b/tests/test_kms/test_kms_encrypt.py
+@@ -1,5 +1,6 @@
+ import base64
+ import binascii
++from uuid import uuid4
+ 
+ import boto3
+ import pytest
+@@ -213,3 +214,60 @@ def test_re_encrypt_to_invalid_destination():
+             CiphertextBlob=encrypt_response["CiphertextBlob"],
+             DestinationKeyId="alias/DoesNotExist",
+         )
++
++
++@mock_aws
++def test_decrypt_with_mismatched_key_id_is_denied():
++    client = boto3.client("kms", region_name="us-east-1")
++    key_id = client.create_key()["KeyMetadata"]["KeyId"]
++    other_key_id = client.create_key()["KeyMetadata"]["KeyId"]
++    alias_name = "alias/decrypt-mismatch-test"
++    client.create_alias(AliasName=alias_name, TargetKeyId=other_key_id)
++    ciphertext = client.encrypt(KeyId=key_id, Plaintext=b"hello world")[
++        "CiphertextBlob"
++    ]
++
++    # Matching key id in each accepted form works
++    assert (
++        client.decrypt(CiphertextBlob=ciphertext, KeyId=key_id)["Plaintext"]
++        == b"hello world"
++    )
++    key_arn = client.describe_key(KeyId=key_id)["KeyMetadata"]["Arn"]
++    assert (
++        client.decrypt(CiphertextBlob=ciphertext, KeyId=key_arn)["Plaintext"]
++        == b"hello world"
++    )
++
++    # Unknown, alias and other-key ids are rejected
++    for bad_key_id in [str(uuid4()), other_key_id, alias_name]:
++        with pytest.raises(ClientError) as exc:
++            client.decrypt(CiphertextBlob=ciphertext, KeyId=bad_key_id)
++        assert exc.value.response["Error"]["Code"] == "AccessDeniedException"
++
++    # Without a key id, decryption is unchanged
++    assert client.decrypt(CiphertextBlob=ciphertext)["Plaintext"] == b"hello world"
++
++
++@mock_aws
++def test_re_encrypt_with_mismatched_source_key_id_is_denied():
++    client = boto3.client("kms", region_name="us-east-1")
++    src_key_id = client.create_key()["KeyMetadata"]["KeyId"]
++    dst_key_id = client.create_key()["KeyMetadata"]["KeyId"]
++    ciphertext = client.encrypt(KeyId=src_key_id, Plaintext=b"hello world")[
++        "CiphertextBlob"
++    ]
++
++    with pytest.raises(ClientError) as exc:
++        client.re_encrypt(
++            CiphertextBlob=ciphertext,
++            SourceKeyId=str(uuid4()),
++            DestinationKeyId=dst_key_id,
++        )
++    assert exc.value.response["Error"]["Code"] == "AccessDeniedException"
++
++    resp = client.re_encrypt(
++        CiphertextBlob=ciphertext,
++        SourceKeyId=src_key_id,
++        DestinationKeyId=dst_key_id,
++    )
++    assert resp["SourceKeyId"].endswith(src_key_id)

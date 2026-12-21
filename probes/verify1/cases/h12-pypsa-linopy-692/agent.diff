@@ -1,0 +1,291 @@
+diff --git a/linopy/model.py b/linopy/model.py
+index 250d65f..902823d 100644
+--- a/linopy/model.py
++++ b/linopy/model.py
+@@ -1304,14 +1304,13 @@ class Model:
+         """
+         Reject the model if any SOS variable has masked entries.
+ 
+-        The SOS plumbing (both direct-API solvers and the LP file writer) treats
+-        linopy variable labels as solver column indices / names, which breaks as
+-        soon as a label is ``-1`` (linopy's ``FILL_VALUE["labels"]`` for masked
+-        slots). The downstream symptoms are solver-specific — ``IndexError`` on
+-        gurobipy, ``?404 Invalid column number`` on xpress, parse errors on
+-        xpress/cplex LP readers, silent SOS-set corruption on gurobi's LP reader.
++        Used by the LP/MPS file writer, which still treats linopy variable
++        labels as solver column indices / names. That breaks as soon as a label
++        is ``-1`` (linopy's ``FILL_VALUE["labels"]`` for masked slots), with
++        solver-specific symptoms in the LP readers. The direct-API solvers map
++        labels to solver positions and do not need this check.
+ 
+-        Surface a single clear error until #688 lands the proper fix.
++        Surface a single clear error until the LP writer is fixed.
+         """
+         if not self.variables.sos:
+             return
+@@ -1323,9 +1322,8 @@ class Model:
+         if affected:
+             raise NotImplementedError(
+                 f"SOS constraints on masked variables are not yet supported "
+-                f"(affected: {affected}; "
+-                "see https://github.com/PyPSA/linopy/issues/688). "
+-                "Pass reformulate_sos=True as a workaround."
++                f"for LP/MPS file output (affected: {affected}). "
++                "Use a direct API solver or pass reformulate_sos=True as a workaround."
+             )
+ 
+     def remove_objective(self) -> None:
+diff --git a/linopy/solvers.py b/linopy/solvers.py
+index 44db983..03238b9 100644
+--- a/linopy/solvers.py
++++ b/linopy/solvers.py
+@@ -29,7 +29,6 @@ from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar
+ 
+ import numpy as np
+ import pandas as pd
+-import xarray as xr
+ from packaging.specifiers import SpecifierSet
+ from packaging.version import parse as parse_version
+ from scipy.sparse import tril, triu
+@@ -373,6 +372,40 @@ class LicenseStatus:
+         return self.ok
+ 
+ 
++def _sos_sets(model: Model) -> list[tuple[int, list[int], list[float]]]:
++    """
++    Prepare SOS sets for direct-API solvers.
++
++    Returns one ``(sos_type, positions, weights)`` tuple per SOS set, where
++    ``positions`` are solver column positions (indices into ``model.variables``'
++    compact active-variable array, i.e. ``label_index.vlabels``) and ``weights``
++    are the coordinate values along the SOS dimension. Masked entries (label
++    ``-1``) are dropped together with their weights, and sets that end up empty
++    are skipped.
++    """
++    label_to_pos = model.variables.label_index.label_to_pos
++    sets: list[tuple[int, list[int], list[float]]] = []
++    for var_name in model.variables.sos:
++        var = model.variables.sos[var_name]
++        sos_type: int = var.attrs[SOS_TYPE_ATTR]  # type: ignore[assignment]
++        sos_dim: str = var.attrs[SOS_DIM_ATTR]  # type: ignore[assignment]
++        labels = var.labels
++        if labels.size == 0:
++            continue
++        others = [dim for dim in labels.dims if dim != sos_dim]
++        n = labels.sizes[sos_dim]
++        rows = labels.transpose(*others, sos_dim).values.reshape(-1, n)
++        weights_all = labels.coords[sos_dim].values
++        for row in rows:
++            keep = row != -1
++            if not keep.any():
++                continue
++            indices = label_to_pos[row[keep]].tolist()
++            weights = weights_all[keep].tolist()
++            sets.append((sos_type, indices, weights))
++    return sets
++
++
+ @dataclass
+ class Solver(ABC, Generic[EnvType]):
+     """
+@@ -518,7 +551,6 @@ class Solver(ABC, Generic[EnvType]):
+         if self.model is None:
+             raise RuntimeError("Solver has no model attached; cannot build.")
+         self._validate_model()
+-        self.model._check_sos_unmasked()
+         if self.io_api == "direct":
+             self._build_direct(**build_kwargs)
+         else:
+@@ -1581,25 +1613,8 @@ class Gurobi(Solver["gurobipy.Env | dict[str, Any] | None"]):
+                 names = print_constraints(M.clabels)
+                 c.setAttr("ConstrName", names)
+ 
+-        if model.variables.sos:
+-            for var_name in model.variables.sos:
+-                var = model.variables.sos[var_name]
+-                sos_type: int = var.attrs[SOS_TYPE_ATTR]  # type: ignore[assignment]
+-                sos_dim: str = var.attrs[SOS_DIM_ATTR]  # type: ignore[assignment]
+-
+-                def add_sos(s: xr.DataArray, sos_type: int, sos_dim: str) -> None:
+-                    s = s.squeeze()
+-                    indices = s.values.flatten().tolist()
+-                    weights = s.coords[sos_dim].values.tolist()
+-                    gm.addSOS(sos_type, x[indices].tolist(), weights)
+-
+-                others = [dim for dim in var.labels.dims if dim != sos_dim]
+-                if not others:
+-                    add_sos(var.labels, sos_type, sos_dim)
+-                else:
+-                    stacked = var.labels.stack(_sos_group=others)
+-                    for _, s in stacked.groupby("_sos_group"):
+-                        add_sos(s.unstack("_sos_group"), sos_type, sos_dim)
++        for sos_type, indices, weights in _sos_sets(model):
++            gm.addSOS(sos_type, x[indices].tolist(), weights)
+ 
+         gm.update()
+         return gm
+@@ -2223,25 +2238,8 @@ class Xpress(Solver[None]):
+             if cnames:
+                 problem.addnames(xpress_Namespaces.ROW, cnames, 0, len(cnames) - 1)
+ 
+-        if model.variables.sos:
+-            for var_name in model.variables.sos:
+-                var = model.variables.sos[var_name]
+-                sos_type: int = var.attrs[SOS_TYPE_ATTR]  # type: ignore[assignment]
+-                sos_dim: str = var.attrs[SOS_DIM_ATTR]  # type: ignore[assignment]
+-
+-                def add_sos(s: xr.DataArray, sos_type: int, sos_dim: str) -> None:
+-                    s = s.squeeze()
+-                    indices = s.values.flatten().tolist()
+-                    weights = s.coords[sos_dim].values.tolist()
+-                    problem.addSOS(indices, weights, type=sos_type)
+-
+-                others = [dim for dim in var.labels.dims if dim != sos_dim]
+-                if not others:
+-                    add_sos(var.labels, sos_type, sos_dim)
+-                else:
+-                    stacked = var.labels.stack(_sos_group=others)
+-                    for _, s in stacked.groupby("_sos_group"):
+-                        add_sos(s.unstack("_sos_group"), sos_type, sos_dim)
++        for sos_type, indices, weights in _sos_sets(model):
++            problem.addSOS(indices, weights, type=sos_type)
+ 
+         return problem
+ 
+diff --git a/test/test_optimization.py b/test/test_optimization.py
+index a2912c6..34a37fe 100644
+--- a/test/test_optimization.py
++++ b/test/test_optimization.py
+@@ -962,6 +962,45 @@ def test_masked_variable_model(
+     assert_equal(x.add(y).solution, x.solution + y.solution.fillna(0))
+ 
+ 
++@pytest.mark.parametrize(
++    "solver",
++    [
++        pytest.param(
++            solver,
++            marks=pytest.mark.skipif(
++                solver not in licensed_solvers, reason=f"{solver} not installed"
++            ),
++        )
++        for solver in ("gurobi", "xpress")
++    ],
++)
++def test_masked_sos_variable_direct_api(solver: str) -> None:
++    # A masked entry in an unrelated variable makes linopy labels diverge from
++    # solver column positions; the SOS set must still map onto the right columns.
++    m = Model()
++    pad_coords = pd.Index([0, 1], name="j")
++    m.add_variables(
++        lower=0,
++        upper=1,
++        coords=[pad_coords],
++        mask=pd.Series([False, True], index=pad_coords),
++        name="pad",
++    )
++    coords = pd.Index([0, 1, 2, 3], name="i")
++    mask = pd.Series([True, True, False, True], index=coords)
++    x = m.add_variables(lower=0, upper=1, coords=[coords], mask=mask, name="x")
++    m.add_sos_constraints(x, sos_type=1, sos_dim="i")
++    m.add_objective(x * np.array([1.0, 2.0, 5.0, 3.0]), sense="max")
++
++    m.solve(solver, io_api="direct")
++
++    assert m.status == "ok"
++    assert m.objective.value is not None
++    assert np.isclose(m.objective.value, 3)
++    assert np.isclose(x.solution.values[[0, 1, 3]], [0, 0, 1]).all()
++    assert np.isnan(x.solution.values[2])
++
++
+ @pytest.mark.parametrize("solver,io_api,explicit_coordinate_names", params)
+ def test_masked_constraint_model(
+     masked_constraint_model: Model,
+diff --git a/test/test_sos_constraints.py b/test/test_sos_constraints.py
+index a9529dc..1467f46 100644
+--- a/test/test_sos_constraints.py
++++ b/test/test_sos_constraints.py
+@@ -8,20 +8,7 @@ import pytest
+ import xarray as xr
+ 
+ from linopy import Model, available_solvers
+-from linopy.solver_capabilities import (
+-    SolverFeature,
+-    get_available_solvers_with_feature,
+-    solver_supports,
+-)
+-
+-_direct_sos_solvers = [
+-    s
+-    for s in get_available_solvers_with_feature(
+-        SolverFeature.SOS_CONSTRAINTS, available_solvers
+-    )
+-    if solver_supports(s, SolverFeature.DIRECT_API)
+-]
+-
++from linopy.solvers import _sos_sets
+ 
+ def test_add_sos_constraints_registers_variable() -> None:
+     m = Model()
+@@ -221,12 +208,55 @@ def masked_sos_model() -> Model:
+     return m
+ 
+ 
+-@pytest.mark.parametrize("solver_name", _direct_sos_solvers)
+-def test_direct_api_raises_on_masked_sos(
+-    solver_name: str, masked_sos_model: Model
++def test_sos_sets_drop_masked_entries_and_map_to_positions() -> None:
++    m = Model()
++    pad_coords = pd.Index([0, 1], name="j")
++    m.add_variables(
++        lower=0,
++        upper=1,
++        coords=[pad_coords],
++        mask=pd.Series([False, True], index=pad_coords),
++        name="pad",
++    )
++    coords = pd.Index([0, 1, 2, 3], name="i")
++    mask = pd.Series([True, True, False, True], index=coords)
++    var = m.add_variables(lower=0, upper=1, coords=[coords], mask=mask, name="sos_var")
++    m.add_sos_constraints(var, sos_type=2, sos_dim="i")
++    m.add_objective(-var.sum())
++
++    # Active variables in solver column order: pad_0, sos_var_0, sos_var_1, sos_var_3
++    assert m.variables.label_index.n_active_vars == 4
++    sets = _sos_sets(m)
++    assert sets == [(2, [1, 2, 3], [0, 1, 3])]
++
++
++def test_sos_sets_grouped_with_masked_entries() -> None:
++    m = Model()
++    groups = pd.Index(["a", "b"], name="group")
++    segs = pd.Index([0, 1, 2], name="seg")
++    mask = pd.DataFrame(
++        [[True, True, False], [True, True, True]], index=groups, columns=segs
++    )
++    var = m.add_variables(
++        lower=0, upper=1, coords=[groups, segs], mask=mask, name="lam"
++    )
++    m.add_sos_constraints(var, sos_type=1, sos_dim="seg")
++    m.add_objective(var.sum())
++
++    # Row "a" has its last entry masked, so the set has two members.
++    sets = _sos_sets(m)
++    assert sets == [
++        (1, [0, 1], [0, 1]),
++        (1, [2, 3, 4], [0, 1, 2]),
++    ]
++
++
++@pytest.mark.skipif("gurobi" not in available_solvers, reason="Gurobi not installed")
++def test_gurobi_direct_builds_sos_on_masked_variable(
++    masked_sos_model: Model,
+ ) -> None:
+-    with pytest.raises(NotImplementedError, match="masked"):
+-        masked_sos_model.solve(solver_name=solver_name, io_api="direct")
++    gm = masked_sos_model.to_gurobipy()
++    assert gm.NumSOS == 1
+ 
+ 
+ def test_lp_writer_raises_on_masked_sos(

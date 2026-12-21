@@ -1,0 +1,98 @@
+diff --git a/test/core/test_dataset.py b/test/core/test_dataset.py
+index bf793d3..0466ad2 100644
+--- a/test/core/test_dataset.py
++++ b/test/core/test_dataset.py
+@@ -99,3 +99,31 @@ def test_sel_method_forwarded(gridpath, datasetpath):
+         nearest["time"].values,
+         np.array(uxds["time"].values[2], dtype="datetime64[ns]"),
+     )
++
++
++def test_uxdataset_init_from_xr_dataset_unpacks_variables(gridpath):
++    # xarray no longer accepts a Dataset as ``data_vars``; UxDataset must unpack it
++    xr_ds = xr.Dataset(
++        {"a": ("n_face", np.arange(4.0))},
++        coords={"c": ("n_face", np.arange(4))},
++        attrs={"title": "unit"},
++    )
++    uxgrid = ux.open_grid(gridpath("ugrid", "quad-hexagon", "grid.nc"))
++
++    uxds = UxDataset(xr_ds, uxgrid=uxgrid)
++    assert isinstance(uxds, UxDataset)
++    assert "a" in uxds.data_vars and "c" in uxds.coords
++    assert uxds.attrs == {"title": "unit"}
++
++    uxds_kw = UxDataset(data_vars=xr_ds, uxgrid=uxgrid)
++    assert "a" in uxds_kw.data_vars and "c" in uxds_kw.coords
++
++
++def test_to_xarray_returns_plain_xr_dataset(gridpath):
++    uxgrid = ux.open_grid(gridpath("ugrid", "quad-hexagon", "grid.nc"))
++    uxds = UxDataset(
++        {"a": ("n_face", np.arange(uxgrid.n_face, dtype=float))}, uxgrid=uxgrid
++    )
++    out = uxds.to_xarray()
++    assert type(out) is xr.Dataset
++    assert "a" in out.data_vars
+diff --git a/uxarray/core/dataset.py b/uxarray/core/dataset.py
+index 3dc1fef..2fcbdd8 100644
+--- a/uxarray/core/dataset.py
++++ b/uxarray/core/dataset.py
+@@ -24,6 +24,28 @@ from uxarray.plot.accessor import UxDatasetPlotAccessor
+ from uxarray.remap.accessor import RemapAccessor
+ 
+ 
++def _unpack_dataset_args(args: tuple, kwargs: dict) -> tuple[tuple, dict]:
++    """Replace an ``xr.Dataset`` passed as ``data_vars`` with its data variables,
++    taking coords and attrs from it unless they are given explicitly.
++
++    ``xr.Dataset`` no longer accepts a Dataset as ``data_vars``.
++    """
++    args = list(args)
++    if args and isinstance(args[0], xr.Dataset):
++        dataset = args[0]
++        args[0] = dict(dataset.data_vars)
++    else:
++        dataset = kwargs["data_vars"]
++        kwargs["data_vars"] = dict(dataset.data_vars)
++
++    # positional order after data_vars is (coords, attrs)
++    if len(args) < 2 and kwargs.get("coords") is None:
++        kwargs["coords"] = dataset.coords
++    if len(args) < 3 and kwargs.get("attrs") is None:
++        kwargs["attrs"] = dataset.attrs
++    return tuple(args), kwargs
++
++
+ class UxDataset(xr.Dataset):
+     """Grid informed ``xarray.Dataset`` with an attached ``Grid`` accessor and
+     grid-specific functionality.
+@@ -90,6 +112,12 @@ class UxDataset(xr.Dataset):
+         else:
+             self._uxgrid = uxgrid
+ 
++        # xarray no longer accepts a Dataset as ``data_vars``; unpack it instead
++        if (args and isinstance(args[0], xr.Dataset)) or isinstance(
++            kwargs.get("data_vars"), xr.Dataset
++        ):
++            args, kwargs = _unpack_dataset_args(args, kwargs)
++
+         super().__init__(*args, **kwargs)
+ 
+     # declare plotting accessor
+@@ -627,9 +655,13 @@ class UxDataset(xr.Dataset):
+         """
+         if grid_format == "HEALPix":
+             ds = self.rename_dims({"n_face": "cell"})
+-            return xr.Dataset(ds)
++            return xr.Dataset(
++                data_vars=ds.data_vars, coords=ds.coords, attrs=ds.attrs
++            )
+ 
+-        return xr.Dataset(self)
++        return xr.Dataset(
++            data_vars=self.data_vars, coords=self.coords, attrs=self.attrs
++        )
+ 
+     def get_dual(self):
+         """Compute the dual mesh for a dataset, returns a new dataset object.

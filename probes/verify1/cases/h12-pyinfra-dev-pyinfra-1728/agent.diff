@@ -1,0 +1,103 @@
+diff --git a/src/pyinfra_cli/cli.py b/src/pyinfra_cli/cli.py
+index bda0d1e..62f4d3a 100644
+--- a/src/pyinfra_cli/cli.py
++++ b/src/pyinfra_cli/cli.py
+@@ -117,6 +117,12 @@ CONTEXT_SETTINGS = dict(help_option_names=["-h", "--help"])
+     help="Whether to execute operations with sudo.",
+ )
+ @click.option("--sudo-user", help="Which user to sudo when sudoing.")
++@click.option(
++    "--use-sudo-login",
++    is_flag=True,
++    default=False,
++    help="Whether to execute sudo with a login shell.",
++)
+ @click.option(
+     "--same-sudo-password",
+     is_flag=True,
+@@ -321,6 +327,7 @@ def _main(
+     debug_facts: bool,
+     debug_operations: bool,
+     support: bool = False,
++    use_sudo_login: bool = False,
+ ):
+     # Setup working directory
+     #
+@@ -350,6 +357,7 @@ def _main(
+         sudo,
+         sudo_user,
+         use_sudo_password,
++        use_sudo_login,
+         same_sudo_password,
+         su_user,
+         dzdo,
+@@ -598,6 +606,7 @@ def _set_config(
+     sudo,
+     sudo_user,
+     use_sudo_password,
++    use_sudo_login,
+     same_sudo_password,
+     su_user,
+     dzdo,
+@@ -627,6 +636,9 @@ def _set_config(
+     if use_sudo_password:
+         config.USE_SUDO_PASSWORD = use_sudo_password
+ 
++    if use_sudo_login:
++        config.USE_SUDO_LOGIN = True
++
+     if same_sudo_password:
+         config.SUDO_PASSWORD = getpass("sudo password: ")
+ 
+diff --git a/tests/test_cli/test_cli.py b/tests/test_cli/test_cli.py
+index 11bb115..732d912 100644
+--- a/tests/test_cli/test_cli.py
++++ b/tests/test_cli/test_cli.py
+@@ -1,7 +1,9 @@
+ from os import path
+ from unittest import TestCase
+ 
+-from pyinfra_cli.cli import _main
++from pyinfra.api import Config, State
++from pyinfra.context import ctx_state
++from pyinfra_cli.cli import _main, _set_config
+ 
+ from ..paramiko_util import PatchSSHTestCase
+ from .util import run_cli
+@@ -197,3 +199,36 @@ class TestDirectMainExecution(PatchSSHTestCase):
+                 retry_delay=5,
+             )
+             assert e.args == (0,)
++
++
++class TestSudoLoginCliConfig(TestCase):
++    def _set_config_with(self, **overrides):
++        kwargs = dict(
++            sudo=False,
++            sudo_user=None,
++            use_sudo_password=False,
++            use_sudo_login=False,
++            same_sudo_password=False,
++            su_user=None,
++            dzdo=False,
++            dzdo_user=None,
++            parallel=None,
++            shell_executable=None,
++            fail_percent=None,
++            yes=True,
++            diff=False,
++            retry=None,
++            retry_delay=None,
++        )
++        kwargs.update(overrides)
++        config = Config()
++        with ctx_state.use(State()):
++            return _set_config(config, "does-not-exist.py", **kwargs)
++
++    def test_use_sudo_login_cli_flag_sets_config(self):
++        config = self._set_config_with(use_sudo_login=True)
++        assert config.USE_SUDO_LOGIN is True
++
++    def test_use_sudo_login_disabled_by_default(self):
++        config = self._set_config_with()
++        assert config.USE_SUDO_LOGIN is False

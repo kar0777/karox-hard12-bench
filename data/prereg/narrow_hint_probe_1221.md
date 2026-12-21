@@ -4,7 +4,7 @@ Idea: before a slow broad test run is repeated, KaroX offers a ready narrow comm
 Data: 327 shipped-prompt Haiku trials (duel89h, rt1 B, rt1r B, tc1h A). Script `broad_repeat_audit.py` (broad = suite,
 directory or > 5 files, >= 60 s; background waits included; regex-based).
 
-- 45 trials have such a repeat, 58 repeats, 3.88 h. After 54 of 58 the model did not edit source again (4 did).
+- 45 trials have such a repeat, 58 repeats, 3.88 h. After 49 of 58 the model did not edit source again (9 did; first published as 54, the edit detector dropped /testbed paths).
 - Ceiling if EVERY repeat were replaced by a narrow run: geo wall 0.919. At half compliance about 0.96. Compliance itself
   cannot be proven from recordings; four earlier hints failed and bc73h reached 0.55x stash time, 0.94x test time.
 - Test runs on the ORIGINAL code (`oldcode_audit.py`; commands are split into current-code and old-code parts by run

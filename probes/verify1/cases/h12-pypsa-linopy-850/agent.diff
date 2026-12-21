@@ -1,0 +1,64 @@
+diff --git a/linopy/expressions.py b/linopy/expressions.py
+index ecc1ebe..450a261 100644
+--- a/linopy/expressions.py
++++ b/linopy/expressions.py
+@@ -869,13 +869,13 @@ class BaseExpression(ABC):
+                             stacklevel=4,
+                         )
+                     return self.const, other.assign_coords(coords=self.coords), False
+-                warn_legacy(
+-                    _legacy_coord_mismatch_message(
+-                        "this operator's constant operand",
+-                        *(mismatch or (None, None, None)),
+-                    ),
+-                    stacklevel=4,
+-                )
++                if mismatch is not None:
++                    warn_legacy(
++                        _legacy_coord_mismatch_message(
++                            "this operator's constant operand", *mismatch
++                        ),
++                        stacklevel=4,
++                    )
+                 return (
+                     self.const,
+                     other.reindex_like(self.const, fill_value=fill_value),
+diff --git a/test/test_legacy_violations.py b/test/test_legacy_violations.py
+index 47951d0..30aa972 100644
+--- a/test/test_legacy_violations.py
++++ b/test/test_legacy_violations.py
+@@ -363,6 +363,34 @@ class TestUnlabeledPairing:
+             with contextlib.suppress(ValueError):
+                 (1 * xy) + np.arange(4.0)
+ 
++    @pytest.mark.legacy
++    def test_legacy_matmul_exactly_aligned_operand_is_silent(
++        self, xy: Variable, unsilenced: None
++    ) -> None:
++        # Shared dim "a" has identical labels and order on both operands; the
++        # operands differ in size overall. Nothing diverges, so no warning.
++        const = xr.DataArray(
++            np.ones((3, 2)),
++            dims=["a", "c"],
++            coords={"a": xy.indexes["a"]},
++        )
++        with warnings.catch_warnings():
++            warnings.simplefilter("error", LinopySemanticsWarning)
++            result = xy @ const
++        assert set(result.coord_dims) == {"b", "c"}
++
++    @pytest.mark.legacy
++    def test_legacy_matmul_reordered_operand_still_warns(
++        self, xy: Variable, unsilenced: None
++    ) -> None:
++        const = xr.DataArray(
++            np.ones((3, 2)),
++            dims=["a", "c"],
++            coords={"a": xy.indexes["a"][::-1]},
++        )
++        with pytest.warns(LinopySemanticsWarning, match=r"Coordinate order mismatch"):
++            (xy @ const)
++
+     @pytest.mark.legacy
+     def test_legacy_ambiguous_pairs_positionally_with_warning(
+         self, square: Variable, unsilenced: None
