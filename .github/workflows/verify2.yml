@@ -39,7 +39,7 @@ jobs:
           /opt/kx/bin/python -m pip install -q /wheels/karox6-6.0.0b8.dev10-py3-none-any.whl
           EOS
           docker run --name kx --entrypoint bash -v "$PWD/wheels:/wheels:ro" -v "$PWD/in.sh:/in.sh:ro" probe-task /in.sh
-          docker commit -q kx probe-kx
+          docker commit kx probe-kx >/dev/null
           run() { timeout 1500 docker run --rm --entrypoint "$1" -v "$PWD/probes/verify2:/probe:ro" -v "$PWD/probes/verify2/cases/$TASK:/case:ro" probe-kx "${@:2}" > out.txt 2>&1 || true
             grep '^RESULT ' out.txt | tail -1 | cut -c8- >> result.jsonl || { echo "$*:"; tail -15 out.txt; }; }
           run python3 /probe/serial.py serial

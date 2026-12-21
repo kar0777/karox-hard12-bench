@@ -19,3 +19,5 @@ in tasks where KaroX was already above; at most 1 task may flip;
 run): geo wall <= 0.75 at full use.
 Half use was a stand-in for unknown compliance; compliance is now to be measured. With (e) = f, adoption needs a use rate
 p with 1 - p(1 - f) <= 0.85.
+
+Run 50899102512 measured nothing (`docker commit -q` is not an option); relaunched unchanged otherwise.
