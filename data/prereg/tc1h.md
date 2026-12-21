@@ -14,3 +14,14 @@
 - ADOPT CANDIDATE if time upper bound < 1.0 and solves lower bound >= −5.
 - REJECT if time lower bound > 1.0 or solves upper bound < 0.
 - Otherwise INCONCLUSIVE. A/A noise for 85 Haiku tasks: time ±15% (twh), so only an effect of ~15%+ can pass.
+
+## Result (2026-12-21, run 50762131280) — INCONCLUSIVE
+
+- Valid 84/84, reasoning gate PASS, 0 usage-limit hits.
+- Solves B 54 vs A 56: diff -2, 95% CI [-6, +2].
+- Agent time geo 0.98 [0.84, 1.14] (totals 17.8k s vs 20.6k s).
+- Cost 1.07 [0.97, 1.17]; calls 1.08 [1.01, 1.15]; output tokens 1.09 [1.00, 1.20].
+- CPU 0.90, peak memory 0.91 (n=75).
+- Notes shown: test clock 18 times in 13/84 trials; syntax check 0 times.
+- Rule: time upper 1.14 >= 1.0 and lower 0.84 <= 1.0 -> INCONCLUSIVE. Not adopted.
+- Eval price ~$3.8 for both arms; real Haiku spend ~2x (~$7.5).
