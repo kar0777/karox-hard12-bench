@@ -1,0 +1,19 @@
+trials 328 tasks 164
+valid tasks 164 of 164
+
+Reasoning gate (mismatch=0, collisions=0, missing<=5% of checked replies)
+  karox6   {'match': 281685, 'mismatch': 0, 'missing': 0, 'none': 256976, 'unseen': 0} collisions=0 missing=0.00%  PASS
+  karox6b  {'match': 276040, 'mismatch': 0, 'missing': 0, 'none': 200220, 'unseen': 0} collisions=0 missing=0.00%  PASS
+  gate PASS
+
+karox6b (test kit) vs karox6: valid 164; karox6b 112, karox6 114; diff -2, 95% CI [-11, +7] -> tie
+  only karox6b: ['h12-conan-io-conan-19038', 'h12-conan-io-conan-19078', 'h12-conan-io-conan-20557', 'h12-getmoto-moto-10068', 'h12-mempalace-mempalace-3087', 'h12-microsoft-fabric-cicd-844', 'h12-pypsa-linopy-674', 'h12-python-wheel-build-fromager-775', 'h12-uxarray-uxarray-1492', 'h12-zauberzeug-nicegui-5253']
+  only karox6: ['h12-ag2ai-faststream-3365', 'h12-beeware-briefcase-2890', 'h12-databricks-dbt-databricks-1496', 'h12-getmoto-moto-9350', 'h12-idaholab-montepy-822', 'h12-pyinfra-dev-pyinfra-1751', 'h12-sqlfluff-sqlfluff-7168', 'h12-sqlfluff-sqlfluff-7928', 'h12-stfc-psyclone-3319', 'h12-sympy-sympy-29672', 'h12-zauberzeug-nicegui-5171', 'h12-zauberzeug-nicegui-6104']
+  agent time     karox6b/karox6 geo-mean 0.95 [0.85, 1.05]   totals 9.726e+04 vs 1.02e+05
+  cost           karox6b/karox6 geo-mean 0.95 [0.87, 1.05]   totals 19.8 vs 21.04
+  calls          karox6b/karox6 geo-mean 0.95 [0.90, 1.01]   totals 1.038e+04 vs 1.086e+04
+  output tokens  karox6b/karox6 geo-mean 1.01 [0.94, 1.09]   totals 4.42e+06 vs 4.244e+06
+
+CPU / peak memory of the main container (paired on valid tasks with stats)
+  karox6b/karox6 CPU-s    n=146 geo-mean 0.92  totals 54155 vs 56255
+  karox6b/karox6 peak MiB n=146 geo-mean 1.04  totals 118125 vs 110160

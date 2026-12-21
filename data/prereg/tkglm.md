@@ -19,3 +19,13 @@ Both flags were measured alone, underpowered: twh (Haiku, 85 tasks) time 0.93 [0
 **Smoke (run 50673315272, tasks 324,327).** Both arms 2/2, gate PASS, no errors; ~$0.03 per task per arm at GLM prices. Full run ~$11.
 
 **Cost correction (2026-12-20 22:1x UTC, after 4 chunks, before any decision).** Real GLM spend ~$0.11 per task per arm (smoke tasks were easy): full run ~$37. Continued; HeroGPU left afterwards ~$20. One job (c05) died on a GitHub runner shutdown: re-run its tasks after the run.
+
+## Result (2026-12-21, run 50675193078)
+
+- 164 of 169 valid; chunk c05 (ids 540 545 546 547 551) died twice on a GitHub runner shutdown (first run and the re-run): void for both arms. Reasoning gate PASS.
+- Solves B 112 vs A 114: −2 [−11, +7].
+- **Agent time 0.95 [0.85, 1.05]**; cost 0.95 [0.87, 1.05] (totals $19.80 vs $21.04 at HeroGPU GLM prices); calls 0.95; CPU 0.92; peak memory 1.04.
+- Mechanism works: stash test commands 223 -> 137, stash seconds 0.72 h -> 0.37 h, test commands 2172 -> 1850, test seconds 10.4 h -> 8.5 h (0.82x). Whole tool time only 0.95x (job_output waits ~7 h per arm dominate on GLM).
+
+**Verdict: INCONCLUSIVE** (time upper bound 1.05 is not < 1.0; no REJECT condition). No Haiku run. The test kit removes ~18% of test time, but tests are too small a share of wall time for that to move total time clearly.
+Spend: ~$41 + the c05 partial.
