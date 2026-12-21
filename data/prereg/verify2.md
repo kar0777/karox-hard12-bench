@@ -49,3 +49,9 @@ verify3 (dev11) and verify4 (dev12) were GO (23/24 and 20/22 equal; simulated 0.
 # verify6 — 6.0.0b8.dev15 (written 2026-12-22 before its run)
 24 fresh tasks (seed 1226) + the four above, rule (a)-(e) unchanged; scrapy-7259 is expected to differ for the reason given and counts
 as differing. dev15 also has the 180 s limit with partial results (the probe passes 900) and no TERM=dumb.
+
+**verify6 result (run 50920981320): GO, 24 of 25 equal** (3 void: serial suites over the time limit). Tool / longest run 1.08, CPU 0.94, no memory
+flips, work tree clean 50/50, simulated 0.692. The fresh tasks alone: 21 of 21; scrapy-7259 differs as announced.
+The evaluator as committed before the run printed 22/25 = NO-GO: it removed ".py" anywhere, so serial's `sdk.python.kfp` became `sdkthon.kfp`
+and never matched the tool's path names. Corrected to remove the suffix only. The corrected evaluator was run on verify2-6: no other
+row or verdict changes, and verify5 stays NO-GO with its real kubeflow defect still shown.

@@ -33,3 +33,8 @@ test fails or cannot run on the original code and other tests passed too). Hones
 14 of 24 in each arm were still reading or linting at the 8-step cap.
 Classifier corrections, made before the final count: (1) `grep ... pytest` was counted as a test run; (2) commands were split inside quotes and
 `tox.ini` was taken for tox, which had cut three A continuations short: those three were run again (2 of 3 then ran tests).
+
+## Stage 2 amendment (2026-12-22 01:10, before its start)
+Wheel dev16 in both arms (A no flags, B `--final-check`) instead of dev11: later fixes and the adopted sentence. Tasks, measures and
+GO / NO-GO rule unchanged. Chunks of 2 tasks, one arm per job, order alternating, parallel 1, FreeInference. About 10 hours, so it ends after
+the night: interim numbers may be reported as interim, but nothing is decided or changed before all 48 trials are in.
