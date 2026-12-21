@@ -1,0 +1,51 @@
+diff --git a/pyfakefs/fake_file.py b/pyfakefs/fake_file.py
+index 2cc3f1e..faef5c3 100644
+--- a/pyfakefs/fake_file.py
++++ b/pyfakefs/fake_file.py
+@@ -1210,6 +1210,16 @@ class FakeFileWrapper:
+ 
+         return getattr(self._io, name)
+ 
++    def readable(self) -> bool:
++        """Return whether the file was opened for reading."""
++        self._check_open_file()
++        return self.open_modes.can_read
++
++    def writable(self) -> bool:
++        """Return whether the file was opened for writing."""
++        self._check_open_file()
++        return self.open_modes.can_write
++
+     def _read_error(self) -> Callable:
+         def read_error(*args, **kwargs):
+             """Throw an error unless the argument is zero."""
+diff --git a/pyfakefs/tests/fake_open_test.py b/pyfakefs/tests/fake_open_test.py
+index 0a9b4c7..4ff5a12 100644
+--- a/pyfakefs/tests/fake_open_test.py
++++ b/pyfakefs/tests/fake_open_test.py
+@@ -312,6 +312,25 @@ class FakeFileOpenTest(FakeFileOpenTestBase):
+             self.assertTrue("new contents", fake_file.read())
+             self.assertEqual("w+", fake_file.mode)
+ 
++    def test_readable_writable_of_write_only_file(self):
++        file_path = self.make_path("rw_flags_file")
++        with self.open(file_path, "w") as fake_file:
++            self.assertFalse(fake_file.readable())
++            self.assertTrue(fake_file.writable())
++        with self.open(file_path, "r") as fake_file:
++            self.assertTrue(fake_file.readable())
++            self.assertFalse(fake_file.writable())
++
++    def test_text_wrapper_on_write_only_binary_file(self):
++        file_path = self.make_path("text_wrapper_file")
++        with self.open(file_path, mode="wb") as f:
++            handle = self.fake_io_module.TextIOWrapper(f, encoding="utf8")
++            handle.write("test")
++            handle.flush()
++            handle.detach()
++        with self.open(file_path, "rb") as f:
++            self.assertEqual(b"test", f.read())
++
+     def test_open_with_wplus_binary(self):
+         file_path = self.make_path("wplus_file_b")
+         self.create_file(file_path, contents=b"old contents")

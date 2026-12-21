@@ -1,0 +1,389 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index e309179..036cfe0 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
+   ([#4840](https://github.com/open-telemetry/opentelemetry-python/pull/4840))
+ - Add python 3.14 support
+   ([#4798](https://github.com/open-telemetry/opentelemetry-python/pull/4798))
++- `opentelemetry-sdk`: Use all installed resource detectors by default and remove the experimental `OTEL_EXPERIMENTAL_RESOURCE_DETECTORS` environment variable
+ - Silence events API warnings for internal users
+   ([#4847](https://github.com/open-telemetry/opentelemetry-python/pull/4847))
+ 
+diff --git a/opentelemetry-sdk/src/opentelemetry/sdk/environment_variables/__init__.py b/opentelemetry-sdk/src/opentelemetry/sdk/environment_variables/__init__.py
+index 5baf5fc..4e0b454 100644
+--- a/opentelemetry-sdk/src/opentelemetry/sdk/environment_variables/__init__.py
++++ b/opentelemetry-sdk/src/opentelemetry/sdk/environment_variables/__init__.py
+@@ -832,17 +832,6 @@ OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION = (
+ The :envvar:`OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION` is the default aggregation to use for histogram instruments.
+ """
+ 
+-OTEL_EXPERIMENTAL_RESOURCE_DETECTORS = "OTEL_EXPERIMENTAL_RESOURCE_DETECTORS"
+-"""
+-.. envvar:: OTEL_EXPERIMENTAL_RESOURCE_DETECTORS
+-
+-The :envvar:`OTEL_EXPERIMENTAL_RESOURCE_DETECTORS` is a comma-separated string
+-of names of resource detectors. These names must be the same as the names of
+-entry points for the ```opentelemetry_resource_detector``` entry point. This is an
+-experimental feature and the name of this variable and its behavior can change
+-in a non-backwards compatible way.
+-"""
+-
+ OTEL_EXPORTER_PROMETHEUS_HOST = "OTEL_EXPORTER_PROMETHEUS_HOST"
+ """
+ .. envvar:: OTEL_EXPORTER_PROMETHEUS_HOST
+diff --git a/opentelemetry-sdk/src/opentelemetry/sdk/resources/__init__.py b/opentelemetry-sdk/src/opentelemetry/sdk/resources/__init__.py
+index e0eabd3..fb574f4 100644
+--- a/opentelemetry-sdk/src/opentelemetry/sdk/resources/__init__.py
++++ b/opentelemetry-sdk/src/opentelemetry/sdk/resources/__init__.py
+@@ -75,7 +75,6 @@ from urllib import parse
+ 
+ from opentelemetry.attributes import BoundedAttributes
+ from opentelemetry.sdk.environment_variables import (
+-    OTEL_EXPERIMENTAL_RESOURCE_DETECTORS,
+     OTEL_RESOURCE_ATTRIBUTES,
+     OTEL_SERVICE_NAME,
+ )
+@@ -195,35 +194,17 @@ class Resource:
+         if not attributes:
+             attributes = {}
+ 
+-        otel_experimental_resource_detectors = {"otel"}.union(
+-            {
+-                otel_experimental_resource_detector.strip()
+-                for otel_experimental_resource_detector in environ.get(
+-                    OTEL_EXPERIMENTAL_RESOURCE_DETECTORS, ""
+-                ).split(",")
+-                if otel_experimental_resource_detector
+-            }
+-        )
+-
+         resource_detectors: List[ResourceDetector] = []
+ 
+-        resource_detector: str
+-        for resource_detector in otel_experimental_resource_detectors:
++        for entry_point in entry_points(  # type: ignore[reportUnknownVariableType]
++            group="opentelemetry_resource_detector"
++        ):
+             try:
+-                resource_detectors.append(
+-                    next(
+-                        iter(
+-                            entry_points(
+-                                group="opentelemetry_resource_detector",
+-                                name=resource_detector.strip(),
+-                            )  # type: ignore[reportUnknownArgumentType]
+-                        )
+-                    ).load()()
+-                )
++                resource_detectors.append(entry_point.load()())
+             except Exception:  # pylint: disable=broad-exception-caught
+                 logger.exception(
+                     "Failed to load resource detector '%s', skipping",
+-                    resource_detector,
++                    entry_point.name,
+                 )
+                 continue
+         resource = get_aggregated_resources(
+diff --git a/opentelemetry-sdk/tests/resources/test_resources.py b/opentelemetry-sdk/tests/resources/test_resources.py
+index b080519..7a88dc8 100644
+--- a/opentelemetry-sdk/tests/resources/test_resources.py
++++ b/opentelemetry-sdk/tests/resources/test_resources.py
+@@ -21,9 +21,6 @@ from os import environ
+ from unittest.mock import Mock, patch
+ from urllib import parse
+ 
+-from opentelemetry.sdk.environment_variables import (
+-    OTEL_EXPERIMENTAL_RESOURCE_DETECTORS,
+-)
+ from opentelemetry.sdk.resources import (
+     _DEFAULT_RESOURCE,
+     _EMPTY_RESOURCE,
+@@ -71,6 +68,14 @@ class TestResources(unittest.TestCase):
+     def tearDown(self) -> None:
+         environ.pop(OTEL_RESOURCE_ATTRIBUTES)
+ 
++    @patch(
++        "opentelemetry.sdk.resources.entry_points",
++        Mock(
++            return_value=[
++                Mock(**{"load.return_value": OTELResourceDetector})
++            ]
++        ),
++    )
+     def test_create(self):
+         attributes = {
+             "service": "ui",
+@@ -198,6 +203,14 @@ class TestResources(unittest.TestCase):
+             Resource({"service": "not-ui", "host": "service-host"}),
+         )
+ 
++    @patch(
++        "opentelemetry.sdk.resources.entry_points",
++        Mock(
++            return_value=[
++                Mock(**{"load.return_value": OTELResourceDetector})
++            ]
++        ),
++    )
+     def test_immutability(self):
+         attributes = {
+             "service": "ui",
+@@ -260,6 +273,14 @@ class TestResources(unittest.TestCase):
+         )
+         self.assertEqual(len(resource.attributes), 1)
+ 
++    @patch(
++        "opentelemetry.sdk.resources.entry_points",
++        Mock(
++            return_value=[
++                Mock(**{"load.return_value": OTELResourceDetector})
++            ]
++        ),
++    )
+     def test_aggregated_resources_no_detectors(self):
+         aggregated_resources = get_aggregated_resources([])
+         self.assertEqual(
+@@ -295,6 +316,14 @@ class TestResources(unittest.TestCase):
+             ),
+         )
+ 
++    @patch(
++        "opentelemetry.sdk.resources.entry_points",
++        Mock(
++            return_value=[
++                Mock(**{"load.return_value": OTELResourceDetector})
++            ]
++        ),
++    )
+     def test_aggregated_resources_multiple_detectors(self):
+         resource_detector1 = Mock(spec=ResourceDetector)
+         resource_detector1.detect.return_value = Resource({"key1": "value1"})
+@@ -329,6 +358,14 @@ class TestResources(unittest.TestCase):
+             ),
+         )
+ 
++    @patch(
++        "opentelemetry.sdk.resources.entry_points",
++        Mock(
++            return_value=[
++                Mock(**{"load.return_value": OTELResourceDetector})
++            ]
++        ),
++    )
+     def test_aggregated_resources_different_schema_urls(self):
+         resource_detector1 = Mock(spec=ResourceDetector)
+         resource_detector1.detect.return_value = Resource(
+@@ -407,6 +444,14 @@ class TestResources(unittest.TestCase):
+             self.assertIn("url1", log_entry.output[0])
+             self.assertIn("url2", log_entry.output[0])
+ 
++    @patch(
++        "opentelemetry.sdk.resources.entry_points",
++        Mock(
++            return_value=[
++                Mock(**{"load.return_value": OTELResourceDetector})
++            ]
++        ),
++    )
+     def test_resource_detector_ignore_error(self):
+         resource_detector = Mock(spec=ResourceDetector)
+         resource_detector.detect.side_effect = Exception()
+@@ -427,6 +472,14 @@ class TestResources(unittest.TestCase):
+             Exception, get_aggregated_resources, [resource_detector]
+         )
+ 
++    @patch(
++        "opentelemetry.sdk.resources.entry_points",
++        Mock(
++            return_value=[
++                Mock(**{"load.return_value": OTELResourceDetector})
++            ]
++        ),
++    )
+     @patch("opentelemetry.sdk.resources.logger")
+     def test_resource_detector_timeout(self, mock_logger):
+         resource_detector = Mock(spec=ResourceDetector)
+@@ -619,6 +672,9 @@ class TestOTELResourceDetector(unittest.TestCase):
+ 
+     def test_resource_detector_entry_points_default(self):
+         resource = Resource({}).create()
++        self.assertTrue(
++            resource.attributes["service.name"].startswith("unknown_service")
++        )
+ 
+         self.assertEqual(
+             resource.attributes["telemetry.sdk.language"], "python"
+@@ -626,8 +682,8 @@ class TestOTELResourceDetector(unittest.TestCase):
+         self.assertEqual(
+             resource.attributes["telemetry.sdk.name"], "opentelemetry"
+         )
+-        self.assertEqual(
+-            resource.attributes["service.name"], "unknown_service"
++        self.assertTrue(
++            resource.attributes["service.name"].startswith("unknown_service")
+         )
+         self.assertEqual(resource.schema_url, "")
+ 
+@@ -639,16 +695,13 @@ class TestOTELResourceDetector(unittest.TestCase):
+         self.assertEqual(
+             resource.attributes["telemetry.sdk.name"], "opentelemetry"
+         )
+-        self.assertEqual(
+-            resource.attributes["service.name"], "unknown_service"
++        self.assertTrue(
++            resource.attributes["service.name"].startswith("unknown_service")
+         )
+         self.assertEqual(resource.attributes["a"], "b")
+         self.assertEqual(resource.attributes["c"], "d")
+         self.assertEqual(resource.schema_url, "")
+ 
+-    @patch.dict(
+-        environ, {OTEL_EXPERIMENTAL_RESOURCE_DETECTORS: "mock"}, clear=True
+-    )
+     @patch(
+         "opentelemetry.sdk.resources.entry_points",
+         Mock(
+@@ -665,7 +718,7 @@ class TestOTELResourceDetector(unittest.TestCase):
+             ]
+         ),
+     )
+-    def test_resource_detector_entry_points_non_default(self):
++    def test_resource_detector_entry_points_installed(self):
+         resource = Resource({}).create()
+         self.assertEqual(
+             resource.attributes["telemetry.sdk.language"], "python"
+@@ -673,24 +726,13 @@ class TestOTELResourceDetector(unittest.TestCase):
+         self.assertEqual(
+             resource.attributes["telemetry.sdk.name"], "opentelemetry"
+         )
+-        self.assertEqual(
+-            resource.attributes["service.name"], "unknown_service"
++        self.assertTrue(
++            resource.attributes["service.name"].startswith("unknown_service")
+         )
+         self.assertEqual(resource.attributes["a"], "b")
+         self.assertEqual(resource.schema_url, "")
+ 
+-    @patch.dict(
+-        environ, {OTEL_EXPERIMENTAL_RESOURCE_DETECTORS: ""}, clear=True
+-    )
+-    def test_resource_detector_entry_points_empty(self):
+-        resource = Resource({}).create()
+-        self.assertEqual(
+-            resource.attributes["telemetry.sdk.language"], "python"
+-        )
+-
+-    @patch.dict(
+-        environ, {OTEL_EXPERIMENTAL_RESOURCE_DETECTORS: "os"}, clear=True
+-    )
++    @patch.dict(environ, {}, clear=True)
+     def test_resource_detector_entry_points_os(self):
+         resource = Resource({}).create()
+ 
+@@ -712,8 +754,10 @@ class TestOTELResourceDetector(unittest.TestCase):
+             self.assertEqual(
+                 resource.attributes["telemetry.sdk.name"], "opentelemetry"
+             )
+-            self.assertEqual(
+-                resource.attributes["service.name"], "unknown_service"
++            self.assertTrue(
++                resource.attributes["service.name"].startswith(
++                    "unknown_service"
++                )
+             )
+             self.assertEqual(resource.attributes["a"], "b")
+             self.assertEqual(resource.attributes["c"], "d")
+@@ -721,10 +765,7 @@ class TestOTELResourceDetector(unittest.TestCase):
+ 
+         with patch.dict(
+             environ,
+-            {
+-                OTEL_RESOURCE_ATTRIBUTES: "a=b,c=d",
+-                OTEL_EXPERIMENTAL_RESOURCE_DETECTORS: "process",
+-            },
++            {OTEL_RESOURCE_ATTRIBUTES: "a=b,c=d"},
+             clear=True,
+         ):
+             resource = Resource({}).create()
+@@ -793,22 +834,53 @@ class TestHostResourceDetector(unittest.TestCase):
+         self.assertEqual(resource.attributes[HOST_NAME], "foo")
+         self.assertEqual(resource.attributes[HOST_ARCH], "AMD64")
+ 
+-    @patch.dict(
+-        environ, {OTEL_EXPERIMENTAL_RESOURCE_DETECTORS: "host"}, clear=True
+-    )
++    @patch.dict(environ, {}, clear=True)
+     def test_resource_detector_entry_points_host(self):
+         resource = Resource({}).create()
+         self.assertIn(HOST_NAME, resource.attributes)
+         self.assertIn(HOST_ARCH, resource.attributes)
+ 
+-    @patch.dict(
+-        environ,
+-        {OTEL_EXPERIMENTAL_RESOURCE_DETECTORS: "doesnotexist,host"},
+-        clear=True,
++    @patch.dict(environ, {}, clear=True)
++    def test_resource_detector_all_installed_entry_points_loaded(self):
++        """
++        Every installed opentelemetry_resource_detector entry point is loaded
++        by default, without requiring any environment variable.
++        """
++        detector = Mock(**{"detect.return_value": Resource({"a": "b"})})
++        entry_point = Mock(**{"load.return_value": Mock(return_value=detector)})
++        with patch(
++            "opentelemetry.sdk.resources.entry_points",
++            Mock(return_value=[entry_point]),
++        ) as mock_entry_points:
++            resource = Resource({}).create()
++
++        mock_entry_points.assert_called_once_with(
++            group="opentelemetry_resource_detector"
++        )
++        entry_point.load.assert_called_once_with()
++        self.assertEqual(resource.attributes["a"], "b")
++
++    @patch.dict(environ, {}, clear=True)
++    @patch(
++        "opentelemetry.sdk.resources.entry_points",
++        Mock(
++            return_value=[
++                Mock(**{"load.side_effect": Exception("broken detector")}),
++                Mock(
++                    **{
++                        "load.return_value": Mock(
++                            return_value=Mock(
++                                **{"detect.return_value": Resource({"a": "b"})}
++                            )
++                        )
++                    }
++                ),
++            ]
++        ),
+     )
+-    def test_resource_detector_entry_points_tolerate_missing_detector(self):
++    def test_resource_detector_entry_points_tolerate_broken_detector(self):
+         resource = Resource({}).create()
+         self.assertEqual(
+             resource.attributes["telemetry.sdk.language"], "python"
+         )
+-        self.assertIn(HOST_NAME, resource.attributes)
++        self.assertEqual(resource.attributes["a"], "b")
+diff --git a/opentelemetry-sdk/tests/trace/test_trace.py b/opentelemetry-sdk/tests/trace/test_trace.py
+index b83b000..34f0c7c 100644
+--- a/opentelemetry-sdk/tests/trace/test_trace.py
++++ b/opentelemetry-sdk/tests/trace/test_trace.py
+@@ -587,9 +587,10 @@ class TestSpanCreation(unittest.TestCase):
+         span = tracer.start_span("root")
+         # pylint: disable=protected-access
+         self.assertIsInstance(span.resource, resources.Resource)
+-        self.assertEqual(
+-            span.resource.attributes.get(resources.SERVICE_NAME),
+-            "unknown_service",
++        self.assertTrue(
++            span.resource.attributes.get(resources.SERVICE_NAME, "").startswith(
++                "unknown_service"
++            )
+         )
+         self.assertEqual(
+             span.resource.attributes.get(resources.TELEMETRY_SDK_LANGUAGE),

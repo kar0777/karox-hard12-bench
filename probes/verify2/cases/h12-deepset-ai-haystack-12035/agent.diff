@@ -1,0 +1,112 @@
+diff --git a/haystack/components/query/query_expander.py b/haystack/components/query/query_expander.py
+index c8285c0..99f154a 100644
+--- a/haystack/components/query/query_expander.py
++++ b/haystack/components/query/query_expander.py
+@@ -217,6 +217,7 @@ class QueryExpander:
+ 
+             expanded_text = generator_result["replies"][0].text.strip()
+             expanded_queries = self._parse_expanded_queries(expanded_text)
++            expanded_queries = self._deduplicate_queries(expanded_queries)
+ 
+             # Limit the number of expanded queries to the requested amount
+             if len(expanded_queries) > expansion_count:
+@@ -228,7 +229,7 @@ class QueryExpander:
+                 )
+                 expanded_queries = expanded_queries[:expansion_count]
+ 
+-            # Add original query if requested and remove duplicates
++            # Add original query if requested and it is not already among the expanded queries
+             if self.include_original_query:
+                 expanded_queries_lower = [q.lower() for q in expanded_queries]
+                 if query.lower() not in expanded_queries_lower:
+@@ -286,6 +287,7 @@ class QueryExpander:
+ 
+             expanded_text = generator_result["replies"][0].text.strip()
+             expanded_queries = self._parse_expanded_queries(expanded_text)
++            expanded_queries = self._deduplicate_queries(expanded_queries)
+ 
+             # Limit the number of expanded queries to the requested amount
+             if len(expanded_queries) > expansion_count:
+@@ -297,7 +299,7 @@ class QueryExpander:
+                 )
+                 expanded_queries = expanded_queries[:expansion_count]
+ 
+-            # Add original query if requested and remove duplicates
++            # Add original query if requested and it is not already among the expanded queries
+             if self.include_original_query:
+                 expanded_queries_lower = [q.lower() for q in expanded_queries]
+                 if query.lower() not in expanded_queries_lower:
+@@ -343,6 +345,25 @@ class QueryExpander:
+         elif hasattr(self.chat_generator, "close"):
+             self.chat_generator.close()
+ 
++    @staticmethod
++    def _deduplicate_queries(queries: list[str]) -> list[str]:
++        """
++        Remove duplicate queries while preserving the order in which they were first seen.
++
++        Queries are compared case-insensitively, consistent with how the original query is compared.
++
++        :param queries: List of queries to deduplicate.
++        :return: List of unique queries.
++        """
++        seen: set[str] = set()
++        unique_queries = []
++        for query in queries:
++            key = query.lower()
++            if key not in seen:
++                seen.add(key)
++                unique_queries.append(query)
++        return unique_queries
++
+     @staticmethod
+     def _parse_expanded_queries(generator_response: str) -> list[str]:
+         """
+diff --git a/releasenotes/notes/fix-query-expander-duplicate-queries-3f1a9c2e7b5d4a10.yaml b/releasenotes/notes/fix-query-expander-duplicate-queries-3f1a9c2e7b5d4a10.yaml
+new file mode 100644
+index 0000000..6e1ea79
+--- /dev/null
++++ b/releasenotes/notes/fix-query-expander-duplicate-queries-3f1a9c2e7b5d4a10.yaml
+@@ -0,0 +1,6 @@
++---
++fixes:
++  - |
++    ``QueryExpander`` no longer returns duplicate generated queries. Duplicates among the expansions
++    returned by the chat generator are removed while preserving the first-seen order, in both ``run``
++    and ``run_async``. Duplicates no longer count towards ``n_expansions``.
+diff --git a/test/components/query/test_query_expander.py b/test/components/query/test_query_expander.py
+index 224988a..f8a585c 100644
+--- a/test/components/query/test_query_expander.py
++++ b/test/components/query/test_query_expander.py
+@@ -200,6 +200,31 @@ class TestQueryExpander:
+         assert result["queries"] == ["original query", "alt1", "alt2"]
+         assert len(result["queries"]) == 3
+ 
++    def test_run_removes_duplicate_generated_queries(self):
++        chat_generator = MockChatGenerator('{"queries": ["same query", "same query", "other query"]}')
++        expander = QueryExpander(chat_generator=chat_generator, n_expansions=3, include_original_query=False)
++        result = expander.run("topic")
++        assert result["queries"] == ["same query", "other query"]
++
++    def test_run_duplicates_do_not_consume_expansion_budget(self):
++        chat_generator = MockChatGenerator('{"queries": ["a", "A", "b", "c"]}')
++        expander = QueryExpander(chat_generator=chat_generator, n_expansions=3, include_original_query=True)
++        result = expander.run("original")
++        assert result["queries"] == ["a", "b", "c", "original"]
++
++    def test_run_deduplicates_generated_queries_with_original_query(self):
++        chat_generator = MockChatGenerator('{"queries": ["topic", "other", "other"]}')
++        expander = QueryExpander(chat_generator=chat_generator, n_expansions=3, include_original_query=True)
++        result = expander.run("topic")
++        assert result["queries"] == ["topic", "other"]
++
++    @pytest.mark.asyncio
++    async def test_run_async_removes_duplicate_generated_queries(self):
++        chat_generator = MockChatGenerator('{"queries": ["same query", "same query", "other query"]}')
++        expander = QueryExpander(chat_generator=chat_generator, n_expansions=3, include_original_query=False)
++        result = await expander.run_async("topic")
++        assert result["queries"] == ["same query", "other query"]
++
+     def test_run_truncates_excess_queries(self, caplog):
+         chat_generator = MockChatGenerator('{"queries": ["q1", "q2", "q3", "q4", "q5"]}')
+         expander = QueryExpander(chat_generator=chat_generator, n_expansions=3, include_original_query=False)

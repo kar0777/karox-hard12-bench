@@ -1,0 +1,232 @@
+diff --git a/changelog/+mjcf-jointinparent-3e7a9c41.fixed.md b/changelog/+mjcf-jointinparent-3e7a9c41.fixed.md
+new file mode 100644
+index 0000000..e5d9a75
+--- /dev/null
++++ b/changelog/+mjcf-jointinparent-3e7a9c41.fixed.md
+@@ -0,0 +1 @@
++Support MJCF ``jointinparent`` actuator transmission, which expresses the gear in the parent frame for ball and free joints. Such actuators are now imported as ``JOINT_IN_PARENT`` direct-control actuators instead of being silently dropped by :meth:`~newton.ModelBuilder.add_mjcf`.
+diff --git a/newton/_src/solvers/mujoco/solver_mujoco.py b/newton/_src/solvers/mujoco/solver_mujoco.py
+index 775473a..a7ec459 100644
+--- a/newton/_src/solvers/mujoco/solver_mujoco.py
++++ b/newton/_src/solvers/mujoco/solver_mujoco.py
+@@ -3186,7 +3186,7 @@ class SolverMuJoCo(SolverBase, CouplingInterface):
+                 )
+                 continue
+ 
+-            if trntype == int(SolverMuJoCo.TrnType.JOINT):
++            if trntype in (int(SolverMuJoCo.TrnType.JOINT), int(SolverMuJoCo.TrnType.JOINT_IN_PARENT)):
+                 # For CTRL_DIRECT joint actuators, actuator_trnid stores a DOF index
+                 # (not a Newton joint index). This allows us to find the specific MuJoCo
+                 # joint when Newton has combined multiple MJCF joints into one.
+@@ -3260,7 +3260,6 @@ class SolverMuJoCo(SolverBase, CouplingInterface):
+                         )
+                     continue
+             else:
+-                # TODO: Support jointinparent transmission types
+                 if wp.config.log_level <= wp.LOG_DEBUG:
+                     print(f"Warning: MuJoCo actuator {mujoco_act_idx} has unsupported trntype {trntype}")
+                 continue
+diff --git a/newton/_src/utils/import_mjcf.py b/newton/_src/utils/import_mjcf.py
+index feec509..e6675a1 100644
+--- a/newton/_src/utils/import_mjcf.py
++++ b/newton/_src/utils/import_mjcf.py
+@@ -3102,6 +3102,7 @@ def parse_mjcf(
+             merged_attrib = resolve_element_attrib(actuator_elem, actuator_type)
+ 
+             joint_name = merged_attrib.get("joint")
++            jointinparent_name = merged_attrib.get("jointinparent")
+             body_name = merged_attrib.get("body")
+             tendon_name = merged_attrib.get("tendon")
+             site_name = merged_attrib.get("site")
+@@ -3112,6 +3113,8 @@ def parse_mjcf(
+             # Sanitize names to match how they were stored in the builder
+             if joint_name:
+                 joint_name = sanitize_name(joint_name)
++            if jointinparent_name:
++                jointinparent_name = sanitize_name(jointinparent_name)
+             if body_name:
+                 body_name = sanitize_name(body_name)
+             if tendon_name:
+@@ -3126,7 +3129,7 @@ def parse_mjcf(
+                 refsite_name = sanitize_name(refsite_name)
+ 
+             # Determine transmission type and target
+-            trntype = 0  # Default: joint
++            trntype = int(SolverMuJoCo.TrnType.JOINT)  # Default: joint
+             target_name_for_log = ""
+             target_idx_alt = 0
+             crank_length = None
+@@ -3164,15 +3167,20 @@ def parse_mjcf(
+                 target_idx_alt = slider_site_idx
+                 target_name_for_log = crank_site_name
+                 trntype = int(SolverMuJoCo.TrnType.SLIDERCRANK)
+-            elif joint_name:
+-                # Joint transmission (trntype=0)
++            elif joint_name or jointinparent_name:
++                # Joint transmission (TrnType.JOINT), or JOINT_IN_PARENT when the
++                # target is given via "jointinparent" (gear expressed in the parent frame).
++                if not joint_name:
++                    joint_name = jointinparent_name
++                    trntype = int(SolverMuJoCo.TrnType.JOINT_IN_PARENT)
++                else:
++                    trntype = int(SolverMuJoCo.TrnType.JOINT)
+                 # First check per-MJCF-joint mapping (for targeting specific DOFs in combined joints)
+                 if joint_name in mjcf_joint_name_to_dof:
+                     qd_start = mjcf_joint_name_to_dof[joint_name]
+                     total_dofs = 1  # Individual MJCF joints always map to exactly 1 DOF
+                     target_idx = qd_start  # DOF index for joint actuators
+                     target_name_for_log = joint_name
+-                    trntype = 0  # TrnType.JOINT
+                 elif joint_name in joint_name_to_idx:
+                     # Fallback: combined Newton joint (applies to all DOFs)
+                     joint_idx = joint_name_to_idx[joint_name]
+@@ -3181,7 +3189,6 @@ def parse_mjcf(
+                     total_dofs = lin_dofs + ang_dofs
+                     target_idx = qd_start  # DOF index for joint actuators
+                     target_name_for_log = joint_name
+-                    trntype = 0  # TrnType.JOINT
+                 else:
+                     if verbose:
+                         print(f"Warning: {actuator_type} actuator references unknown joint '{joint_name}'")
+@@ -3264,7 +3271,7 @@ def parse_mjcf(
+                         merged_attrib["ctrlrange"] = f"{mean - radius} {mean + radius}"
+                         merged_attrib["ctrllimited"] = "true"
+                 # Non-joint actuators (body, tendon, etc.) must use CTRL_DIRECT
+-                if trntype != 0 or total_dofs == 0 or ctrl_direct:
++                if trntype != int(SolverMuJoCo.TrnType.JOINT) or total_dofs == 0 or ctrl_direct:
+                     ctrl_source_val = SolverMuJoCo.CtrlSource.CTRL_DIRECT
+                 else:
+                     ctrl_source_val = SolverMuJoCo.CtrlSource.JOINT_TARGET
+@@ -3288,7 +3295,7 @@ def parse_mjcf(
+                 gainprm = vec10(kv, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+                 biasprm = vec10(0.0, 0.0, -kv, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+                 # Non-joint actuators (body, tendon, etc.) must use CTRL_DIRECT
+-                if trntype != 0 or total_dofs == 0 or ctrl_direct:
++                if trntype != int(SolverMuJoCo.TrnType.JOINT) or total_dofs == 0 or ctrl_direct:
+                     ctrl_source_val = SolverMuJoCo.CtrlSource.CTRL_DIRECT
+                 else:
+                     ctrl_source_val = SolverMuJoCo.CtrlSource.JOINT_TARGET
+@@ -3378,7 +3385,14 @@ def parse_mjcf(
+                 source_name = (
+                     "CTRL_DIRECT" if ctrl_source_val == SolverMuJoCo.CtrlSource.CTRL_DIRECT else "JOINT_TARGET"
+                 )
+-                trn_name = {0: "joint", 2: "tendon", 3: "site", 4: "body", 5: "slidercrank"}.get(trntype, "unknown")
++                trn_name = {
++                    int(SolverMuJoCo.TrnType.JOINT): "joint",
++                    int(SolverMuJoCo.TrnType.JOINT_IN_PARENT): "jointinparent",
++                    int(SolverMuJoCo.TrnType.TENDON): "tendon",
++                    int(SolverMuJoCo.TrnType.SITE): "site",
++                    int(SolverMuJoCo.TrnType.BODY): "body",
++                    int(SolverMuJoCo.TrnType.SLIDERCRANK): "slidercrank",
++                }.get(trntype, "unknown")
+                 print(
+                     f"{actuator_type.capitalize()} actuator '{act_name}' on {trn_name} '{target_name_for_log}': "
+                     f"trntype={trntype}, source={source_name}"
+diff --git a/newton/tests/test_import_mjcf.py b/newton/tests/test_import_mjcf.py
+index 71063c9..00e2749 100644
+--- a/newton/tests/test_import_mjcf.py
++++ b/newton/tests/test_import_mjcf.py
+@@ -10455,5 +10455,47 @@ class TestMjcfPrimitiveColors(unittest.TestCase):
+         np.testing.assert_allclose(builder.shape_color[0], [0.0, 1.0, 0.0], atol=1.0e-6)
+ 
+ 
++class TestImportMjcfJointInParentActuator(unittest.TestCase):
++    """Verify MJCF jointinparent actuators are imported as JOINT_IN_PARENT direct-control actuators."""
++
++    def test_jointinparent_actuator_import(self):
++        """jointinparent resolves to the same DOF as joint and keeps JOINT_IN_PARENT transmission type."""
++        mjcf = """<?xml version="1.0" ?>
++        <mujoco>
++            <worldbody>
++                <body name="link">
++                    <joint name="ball" type="ball"/>
++                    <geom type="sphere" size="0.1" mass="1"/>
++                </body>
++            </worldbody>
++            <actuator>
++                <general name="jip" jointinparent="ball" gear="1 0.5 0 0 0 0"/>
++                <general name="jt" joint="ball" gear="1 0 0 0 0 0"/>
++                <motor name="jip_motor" jointinparent="ball" gear="0 1 0 0 0 0"/>
++                <position name="jip_pos" jointinparent="ball" kp="10"/>
++            </actuator>
++        </mujoco>"""
++        builder = newton.ModelBuilder()
++        builder.add_mjcf(mjcf)
++        model = builder.finalize()
++        m = model.mujoco
++
++        self.assertEqual(model.custom_frequency_counts.get("mujoco:actuator"), 4)
++        trntype = m.actuator_trntype.numpy()
++        self.assertEqual(trntype[0], int(SolverMuJoCo.TrnType.JOINT_IN_PARENT))
++        self.assertEqual(trntype[1], int(SolverMuJoCo.TrnType.JOINT))
++        self.assertEqual(trntype[2], int(SolverMuJoCo.TrnType.JOINT_IN_PARENT))
++        self.assertEqual(trntype[3], int(SolverMuJoCo.TrnType.JOINT_IN_PARENT))
++
++        # Every jointinparent actuator is direct-control, never joint-target driven.
++        ctrl_source = m.ctrl_source.numpy()
++        self.assertTrue(np.all(ctrl_source == int(SolverMuJoCo.CtrlSource.CTRL_DIRECT)))
++
++        # All four actuators resolve to the same ball-joint DOF start.
++        trnid = m.actuator_trnid.numpy()
++        self.assertEqual(trnid[0, 0], trnid[1, 0])
++        np.testing.assert_allclose(m.actuator_gear.numpy()[0, :2], [1.0, 0.5], atol=1e-6)
++
++
+ if __name__ == "__main__":
+     unittest.main(verbosity=2)
+diff --git a/newton/tests/test_mujoco_solver.py b/newton/tests/test_mujoco_solver.py
+index 5bcf234..e42097c 100644
+--- a/newton/tests/test_mujoco_solver.py
++++ b/newton/tests/test_mujoco_solver.py
+@@ -8528,6 +8528,51 @@ class TestMuJoCoArticulationConversion(unittest.TestCase):
+                 self.assertLess(err, 1e-5, f"got={tau_newton}, expected={expected}, err={err:.2e}")
+ 
+ 
++class TestMuJoCoSolverJointInParentActuatorMoment(unittest.TestCase):
++    """Verify jointinparent actuator moments match native MuJoCo for a rotated ball joint."""
++
++    MJCF = """<?xml version="1.0" ?>
++    <mujoco>
++        <worldbody>
++            <body name="link">
++                <joint name="ball" type="ball"/>
++                <geom type="sphere" size="0.1" mass="1"/>
++            </body>
++        </worldbody>
++        <actuator>
++            <general name="jip" jointinparent="ball" gear="1 0.5 0 0 0 0"/>
++        </actuator>
++    </mujoco>"""
++
++    def test_jointinparent_actuator_moment_matches_native_at_rotated_pose(self):
++        """Newton's jointinparent actuator moment equals native MuJoCo's at a rotated ball-joint pose."""
++        import mujoco
++
++        builder = newton.ModelBuilder()
++        builder.add_mjcf(self.MJCF)
++        model = builder.finalize()
++        solver = SolverMuJoCo(model)
++
++        self.assertEqual(int(solver.mj_model.actuator_trntype[0]), int(mujoco.mjtTrn.mjTRN_JOINTINPARENT))
++
++        native_model = mujoco.MjModel.from_xml_string(self.MJCF)
++        native_data = mujoco.MjData(native_model)
++        solver_data = mujoco.MjData(solver.mj_model)
++
++        # MuJoCo ball joints use a unit quaternion in (w, x, y, z) order.
++        quat = np.array([0.6, 0.3, -0.2, 0.7])
++        quat /= np.linalg.norm(quat)
++        qpos = np.array([quat[3], quat[0], quat[1], quat[2]])
++        native_data.qpos[:] = qpos
++        solver_data.qpos[:] = qpos
++        mujoco.mj_forward(native_model, native_data)
++        mujoco.mj_forward(solver.mj_model, solver_data)
++
++        np.testing.assert_allclose(solver_data.actuator_moment[0], native_data.actuator_moment[0], atol=1e-6)
++        # Guard against a trivially matching zero moment at this pose.
++        self.assertGreater(float(np.linalg.norm(native_data.actuator_moment[0])), 1e-3)
++
++
+ class TestMuJoCoSolverPairProperties(unittest.TestCase):
+     """Test contact pair property conversion and runtime updates across multiple worlds."""
+ 

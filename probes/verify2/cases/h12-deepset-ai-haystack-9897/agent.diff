@@ -1,0 +1,200 @@
+diff --git a/haystack/components/retrievers/auto_merging_retriever.py b/haystack/components/retrievers/auto_merging_retriever.py
+index 86e4638..12f7b59 100644
+--- a/haystack/components/retrievers/auto_merging_retriever.py
++++ b/haystack/components/retrievers/auto_merging_retriever.py
+@@ -112,6 +112,31 @@ class AutoMergingRetriever:
+         if not all(doc.meta.get("__block_size") for doc in matched_leaf_documents):
+             raise ValueError("The matched leaf documents do not have the required meta field '__block_size'")
+ 
++    @staticmethod
++    def _get_parent_doc_from_results(parent_id: str, parent_docs: list[Document]) -> Document:
++        if len(parent_docs) != 1:
++            raise ValueError(f"Expected 1 parent document with id {parent_id}, found {len(parent_docs)}")
++
++        parent_doc = parent_docs[0]
++        if not parent_doc.meta.get("__children_ids"):
++            raise ValueError(f"Parent document with id {parent_id} does not have any children.")
++
++        return parent_doc
++
++    @staticmethod
++    def _group_docs_by_parent(
++        docs_to_merge: list[Document], docs_to_return: list[Document]
++    ) -> dict[str, list[Document]]:
++        parent_doc_id_to_child_docs: dict[str, list[Document]] = defaultdict(list)  # to group documents by parent
++
++        for doc in docs_to_merge:
++            if doc.meta.get("__parent_id"):  # only docs that have parents
++                parent_doc_id_to_child_docs[doc.meta["__parent_id"]].append(doc)
++            else:
++                docs_to_return.append(doc)  # keep docs that have no parents
++
++        return parent_doc_id_to_child_docs
++
+     @component.output_types(documents=list[Document])
+     def run(self, documents: list[Document]):
+         """
+@@ -129,23 +154,10 @@ class AutoMergingRetriever:
+ 
+         def _get_parent_doc(parent_id: str) -> Document:
+             parent_docs = self.document_store.filter_documents({"field": "id", "operator": "==", "value": parent_id})
+-            if len(parent_docs) != 1:
+-                raise ValueError(f"Expected 1 parent document with id {parent_id}, found {len(parent_docs)}")
+-
+-            parent_doc = parent_docs[0]
+-            if not parent_doc.meta.get("__children_ids"):
+-                raise ValueError(f"Parent document with id {parent_id} does not have any children.")
+-
+-            return parent_doc
++            return AutoMergingRetriever._get_parent_doc_from_results(parent_id, parent_docs)
+ 
+         def _try_merge_level(docs_to_merge: list[Document], docs_to_return: list[Document]) -> list[Document]:
+-            parent_doc_id_to_child_docs: dict[str, list[Document]] = defaultdict(list)  # to group documents by parent
+-
+-            for doc in docs_to_merge:
+-                if doc.meta.get("__parent_id"):  # only docs that have parents
+-                    parent_doc_id_to_child_docs[doc.meta["__parent_id"]].append(doc)
+-                else:
+-                    docs_to_return.append(doc)  # keep docs that have no parents
++            parent_doc_id_to_child_docs = AutoMergingRetriever._group_docs_by_parent(docs_to_merge, docs_to_return)
+ 
+             # Process each parent group
+             merged_docs = []
+@@ -167,3 +179,49 @@ class AutoMergingRetriever:
+             return _try_merge_level(merged_docs, docs_to_return)
+ 
+         return {"documents": _try_merge_level(documents, [])}
++
++    @component.output_types(documents=list[Document])
++    async def run_async(self, documents: list[Document]):
++        """
++        Asynchronously run the AutoMergingRetriever.
++
++        Recursively groups documents by their parents and merges them if they meet the threshold,
++        continuing up the hierarchy until no more merges are possible.
++
++        :param documents: List of leaf documents that were matched by a retriever
++        :returns:
++            List of documents (could be a mix of different hierarchy levels)
++        """
++
++        AutoMergingRetriever._check_valid_documents(documents)
++
++        async def _get_parent_doc(parent_id: str) -> Document:
++            # Ignoring type error because DocumentStore protocol doesn't define filter_documents_async
++            parent_docs = await self.document_store.filter_documents_async(  # type: ignore[attr-defined]
++                {"field": "id", "operator": "==", "value": parent_id}
++            )
++            return AutoMergingRetriever._get_parent_doc_from_results(parent_id, parent_docs)
++
++        async def _try_merge_level(docs_to_merge: list[Document], docs_to_return: list[Document]) -> list[Document]:
++            parent_doc_id_to_child_docs = AutoMergingRetriever._group_docs_by_parent(docs_to_merge, docs_to_return)
++
++            # Process each parent group
++            merged_docs = []
++            for parent_doc_id, child_docs in parent_doc_id_to_child_docs.items():
++                parent_doc = await _get_parent_doc(parent_doc_id)
++
++                # Calculate merge score
++                score = len(child_docs) / len(parent_doc.meta["__children_ids"])
++                if score > self.threshold:
++                    merged_docs.append(parent_doc)  # Merge into parent
++                else:
++                    docs_to_return.extend(child_docs)  # Keep children separate
++
++            # if no new merges were made, we're done
++            if not merged_docs:
++                return merged_docs + docs_to_return
++
++            # Recursively try to merge the next level
++            return await _try_merge_level(merged_docs, docs_to_return)
++
++        return {"documents": await _try_merge_level(documents, [])}
+diff --git a/haystack/components/retrievers/filter_retriever.py b/haystack/components/retrievers/filter_retriever.py
+index b0f31aa..8d8bc18 100644
+--- a/haystack/components/retrievers/filter_retriever.py
++++ b/haystack/components/retrievers/filter_retriever.py
+@@ -92,3 +92,20 @@ class FilterRetriever:
+             A list of retrieved documents.
+         """
+         return {"documents": self.document_store.filter_documents(filters=filters or self.filters)}
++
++    @component.output_types(documents=list[Document])
++    async def run_async(self, filters: Optional[dict[str, Any]] = None):
++        """
++        Asynchronously run the FilterRetriever on the given input data.
++
++        :param filters:
++            A dictionary with filters to narrow down the search space.
++            If not specified, the FilterRetriever uses the values provided at initialization.
++        :returns:
++            A list of retrieved documents.
++        """
++        # Ignoring type error because DocumentStore protocol doesn't define filter_documents_async
++        documents = await self.document_store.filter_documents_async(  # type: ignore[attr-defined]
++            filters=filters or self.filters
++        )
++        return {"documents": documents}
+diff --git a/test/components/retrievers/test_auto_merging_retriever.py b/test/components/retrievers/test_auto_merging_retriever.py
+index 4981f19..1fb7c9d 100644
+--- a/test/components/retrievers/test_auto_merging_retriever.py
++++ b/test/components/retrievers/test_auto_merging_retriever.py
+@@ -260,3 +260,39 @@ class TestAutoMergingRetriever:
+ 
+         assert len(result["documents"]) == 1
+         assert result["documents"][0].meta["__level"] == 0  # hit root document
++
++    @pytest.mark.asyncio
++    async def test_run_async_return_parent_document(self):
++        text = "The sun rose early in the morning. It cast a warm glow over the trees. Birds began to sing."
++        builder = HierarchicalDocumentSplitter(block_sizes={10, 3}, split_overlap=0, split_by="word")
++        docs = builder.run([Document(content=text)])
++
++        doc_store_parents = InMemoryDocumentStore()
++        for doc in docs["documents"]:
++            if doc.meta["__children_ids"]:
++                doc_store_parents.write_documents([doc])
++        retriever = AutoMergingRetriever(doc_store_parents, threshold=0.5)
++
++        leaf_docs = [doc for doc in docs["documents"] if not doc.meta["__children_ids"]]
++        result = await retriever.run_async(leaf_docs[4:6])
++        assert len(result["documents"]) == 1
++        assert result["documents"][0].content == "warm glow over the trees. Birds began to sing."
++        assert len(result["documents"][0].meta["__children_ids"]) == 3
++
++    @pytest.mark.asyncio
++    async def test_run_async_keeps_leaf_documents_below_threshold(self):
++        text = "The sun rose early in the morning. It cast a warm glow over the trees. Birds began to sing."
++        builder = HierarchicalDocumentSplitter(block_sizes={10, 3}, split_overlap=0, split_by="word")
++        docs = builder.run([Document(content=text)])
++
++        doc_store_parents = InMemoryDocumentStore()
++        for doc in docs["documents"]:
++            if doc.meta["__children_ids"]:
++                doc_store_parents.write_documents([doc])
++        retriever = AutoMergingRetriever(doc_store_parents, threshold=0.5)
++
++        leaf_docs = [doc for doc in docs["documents"] if not doc.meta["__children_ids"]]
++        sync_result = retriever.run(leaf_docs[4:5])
++        async_result = await retriever.run_async(leaf_docs[4:5])
++        assert [d.id for d in async_result["documents"]] == [d.id for d in sync_result["documents"]]
++        assert [d.id for d in async_result["documents"]] == [leaf_docs[4].id]
+diff --git a/test/components/retrievers/test_filter_retriever.py b/test/components/retrievers/test_filter_retriever.py
+index f2de208..e3bcdf7 100644
+--- a/test/components/retrievers/test_filter_retriever.py
++++ b/test/components/retrievers/test_filter_retriever.py
+@@ -144,3 +144,14 @@ class TestFilterRetriever:
+         results_docs = result["retriever"]["documents"]
+         assert results_docs
+         assert TestFilterRetriever._documents_equal(results_docs, sample_docs["en_docs"])
++
++    @pytest.mark.asyncio
++    async def test_run_async_with_init_and_runtime_filters(self, sample_document_store, sample_docs):
++        retriever = FilterRetriever(
++            sample_document_store, filters={"field": "lang", "operator": "==", "value": "de"}
++        )
++        result = await retriever.run_async()
++        assert TestFilterRetriever._documents_equal(result["documents"], sample_docs["de_docs"])
++
++        result = await retriever.run_async(filters={"field": "lang", "operator": "==", "value": "en"})
++        assert TestFilterRetriever._documents_equal(result["documents"], sample_docs["en_docs"])

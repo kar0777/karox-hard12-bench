@@ -1,0 +1,50 @@
+diff --git a/markdown/htmlparser.py b/markdown/htmlparser.py
+index 697f84f..5b0a976 100644
+--- a/markdown/htmlparser.py
++++ b/markdown/htmlparser.py
+@@ -312,7 +312,7 @@ class HTMLExtractor(htmlparser.HTMLParser):
+     if not hasattr(htmlparser, 'commentabruptclose'):
+         # Internal -- parse comment, return length or -1 if not terminated
+         # see https://html.spec.whatwg.org/multipage/parsing.html#comment-start-state
+-        def parse_comment(self, i, report=True):
++        def _parse_comment(self, i, report=True):
+             rawdata = self.rawdata
+             assert rawdata.startswith('<!--', i), 'unexpected call to parse_comment()'
+             match = commentclose.search(rawdata, i+4)
+@@ -325,6 +325,18 @@ class HTMLExtractor(htmlparser.HTMLParser):
+                 self.handle_comment(rawdata[i+4: j])
+             return match.end()
+ 
++    def parse_comment(self, i, report=True):
++        if hasattr(htmlparser, 'commentabruptclose'):
++            result = super().parse_comment(i, report)
++        else:  # pragma: no cover
++            result = self._parse_comment(i, report)
++        if result == -1:
++            # An unclosed comment is not a raw block. Treat the `<` as plain text and
++            # continue parsing after it so that any tags which follow are still handled.
++            self.handle_data('<')
++            return i + 1
++        return result
++
+     def parse_html_declaration(self, i: int) -> int:
+         if self.at_line_start() or self.intail:
+             if self.rawdata[i:i+3] == '<![' and not self.rawdata[i:i+9] == '<![CDATA[':
+diff --git a/tests/test_syntax/inline/test_raw_html.py b/tests/test_syntax/inline/test_raw_html.py
+index 79d49a5..b895828 100644
+--- a/tests/test_syntax/inline/test_raw_html.py
++++ b/tests/test_syntax/inline/test_raw_html.py
+@@ -40,3 +40,13 @@ class TestRawHtml(TestCase):
+             'Example: <!-- [**Bold link**](http://example.com) -->',
+             '<p>Example: <!-- <a href="http://example.com"><strong>Bold link</strong></a> --></p>'
+         )
++
++    def test_unclosed_comment_inline_is_text(self):
++        self.assertMarkdownRenders(
++            'specifically `<!--[if mso]>` and `<!--[if !mso]>`',
++            '<p>specifically <code>&lt;!--[if mso]&gt;</code> and <code>&lt;!--[if !mso]&gt;</code></p>'
++        )
++        self.assertMarkdownRenders('a <!--[if mso]> b', '<p>a &lt;!--[if mso]&gt; b</p>')
++        self.assertMarkdownRenders('a <!-- x <b>bold</b>', '<p>a &lt;!-- x <b>bold</b></p>')
++        self.assertMarkdownRenders('a <!--', '<p>a &lt;!--</p>')
++        self.assertMarkdownRenders('a <!-- b -', '<p>a &lt;!-- b -</p>')

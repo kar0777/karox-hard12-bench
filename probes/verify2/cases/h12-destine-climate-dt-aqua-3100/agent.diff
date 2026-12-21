@@ -1,0 +1,211 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index af33d93..977075a 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -13,6 +13,7 @@ ClimateDT workflow modifications:
+   The most relevant change in terms of API is that `-w, --workers` become `-w, --nworkers`.
+ 
+ Complete list:
++- Fix z3fdb engine: `config_fdb` is now an explicit FDB backend parameter (no longer dropped as an unknown kwarg) and MARS requests are passed to `SimpleStoreBuilder.add_part()` as dictionaries for z3fdb >= 5.23, keeping compatibility with older versions
+ - Simplify `lumi_install.sh` so that specific environment file is no longer necessary (#3130)
+ - Allow `compact: null` to disable monthly-to-yearly concatenation for Zarr DROP output. (#3125)
+ - Update GSV paths and container name logic for `load-aqua-container.sh` bash script (#3123)
+diff --git a/aqua/core/backend/backend_factory.py b/aqua/core/backend/backend_factory.py
+index 334a606..698ad9a 100644
+--- a/aqua/core/backend/backend_factory.py
++++ b/aqua/core/backend/backend_factory.py
+@@ -43,6 +43,7 @@ class BackendFactory:
+             "datamodel",
+             "engine",
+             "databridge",
++            "config_fdb",
+             "loglevel",
+         },
+         "netcdf": {
+diff --git a/aqua/core/backend/backend_intake_fdb.py b/aqua/core/backend/backend_intake_fdb.py
+index 352dd26..e781c63 100644
+--- a/aqua/core/backend/backend_intake_fdb.py
++++ b/aqua/core/backend/backend_intake_fdb.py
+@@ -48,6 +48,7 @@ class BackendIntakeFDB(Backend, CatalogMixin):
+         datamodel: DataModel = None,
+         engine: str = "gsv",
+         databridge: str = None,
++        config_fdb: str = None,
+         loglevel: str = "WARNING",
+         **kwargs,
+     ):
+@@ -66,6 +67,8 @@ class BackendIntakeFDB(Backend, CatalogMixin):
+             datamodel (DataModel, optional): An instance of DataModel to standardize coordinates. Defaults to None.
+             engine (str, optional): Engine used for GSV retrieval, 'gsv' or 'polytope'. Defaults to 'gsv'.
+             databridge (str, optional): Only for the polytope engine: 'lumi' or 'mn5'. Defaults to None.
++            config_fdb (str, optional): FDB configuration YAML or FDB root directory override, used by the
++                'gsv' and 'z3fdb' engines. Defaults to None.
+             loglevel (str, optional): Logging level. Defaults to 'WARNING'.
+             kwargs: Additional intake parameters forwarded to the catalog source entry.
+         """
+@@ -73,6 +76,7 @@ class BackendIntakeFDB(Backend, CatalogMixin):
+         self.loglevel = loglevel
+         self.engine = engine
+         self.databridge = databridge
++        self.config_fdb = config_fdb
+ 
+         self.setup_catalog(model, exp, source, configurer_catalog, catalog, chunks, **kwargs)
+ 
+@@ -103,9 +107,9 @@ class BackendIntakeFDB(Backend, CatalogMixin):
+             self.kwargs["databridge"] = effective_databridge
+             self.logger.debug("Adding databridge=%s to filtered kwargs", effective_databridge)
+             needs_rebuild = True
+-        if (engine == "z3fdb" or engine == "gsv") and "config_fdb" not in self.kwargs and "config_fdb" in kwargs:
+-            self.kwargs["config_fdb"] = kwargs["config_fdb"]
+-            self.logger.debug("Adding config_fdb=%s to filtered kwargs", kwargs["config_fdb"])
++        if (engine == "z3fdb" or engine == "gsv") and config_fdb is not None and "config_fdb" not in self.kwargs:
++            self.kwargs["config_fdb"] = config_fdb
++            self.logger.debug("Adding config_fdb=%s to filtered kwargs", config_fdb)
+             needs_rebuild = True
+ 
+         if needs_rebuild:
+diff --git a/aqua/core/intake_drivers/fdb/openers/z3fdb_opener.py b/aqua/core/intake_drivers/fdb/openers/z3fdb_opener.py
+index 60f398b..b326bfe 100644
+--- a/aqua/core/intake_drivers/fdb/openers/z3fdb_opener.py
++++ b/aqua/core/intake_drivers/fdb/openers/z3fdb_opener.py
+@@ -31,6 +31,33 @@ except ImportError:
+ # the store on the Dask workers.
+ 
+ 
++def _mars_str_to_dict(mars):
++    """Convert a comma-separated MARS request string (key=value,...) into a dict."""
++    request = {}
++    for item in mars.split(","):
++        key, _, value = item.partition("=")
++        request[key.strip()] = value.strip()
++    return request
++
++
++def _add_mars_part(builder, mars, axes, extractor_type):
++    """Add a MARS request to a SimpleStoreBuilder, supporting both z3fdb APIs.
++
++    Newer z3fdb versions (>= 5.23) expect the request as a dictionary, older ones as a string.
++    The dictionary form is tried first and the original string is used as fallback.
++
++    Args:
++        builder (SimpleStoreBuilder): The store builder to add the request to.
++        mars (str): MARS request as a comma-separated key=value string.
++        axes (list): List of AxisDefinition objects.
++        extractor_type (ExtractorType): Extractor type, e.g. ExtractorType.GRIB.
++    """
++    try:
++        builder.add_part(_mars_str_to_dict(mars), axes, extractor_type)
++    except TypeError:
++        builder.add_part(mars, axes, extractor_type)
++
++
+ def rebuild_fdb_zarr_store(config, mars, serialized_axes, extractor_type_str):
+     """Rebuild an FdbZarrStore from serialized parameters. Used for pickling/Dask serialization."""
+ 
+@@ -49,11 +76,11 @@ def rebuild_fdb_zarr_store(config, mars, serialized_axes, extractor_type_str):
+     extractor_type = getattr(ExtractorType, extractor_type_str)
+     if isinstance(mars, list):
+         for m in mars:
+-            builder.add_part(m, axes, extractor_type)
++            _add_mars_part(builder, m, axes, extractor_type)
+         if len(mars) > 1:
+             builder.extend_on_axis(0)
+     else:
+-        builder.add_part(mars, axes, extractor_type)
++        _add_mars_part(builder, mars, axes, extractor_type)
+     store = builder.build()
+ 
+     # Attach serialization attributes to the rebuilt store as well
+@@ -495,7 +522,7 @@ def open_z3fdb(
+ 
+     builder = SimpleStoreBuilder(fdb_config_file)
+     for mars in mars_list:
+-        builder.add_part(mars, axes, ExtractorType.GRIB)
++        _add_mars_part(builder, mars, axes, ExtractorType.GRIB)
+     if len(mars_list) > 1:
+         builder.extend_on_axis(0)
+     store = builder.build()
+diff --git a/tests/test_z3fdb_opener.py b/tests/test_z3fdb_opener.py
+index 02b19bf..059f779 100644
+--- a/tests/test_z3fdb_opener.py
++++ b/tests/test_z3fdb_opener.py
+@@ -263,3 +263,79 @@ def test_z3fdb_lonlat_mismatch_aborts() -> None:
+     ds = xr.Dataset(coords={"cell": np.arange(5)})
+     ds_out = add_lonlat_coordinates(ds)
+     assert ds_out.equals(ds)
++
++
++def test_z3fdb_mars_str_to_dict_parsing() -> None:
++    """Test that a MARS key=value string is converted into the dict expected by newer z3fdb."""
++    from aqua.core.intake_drivers.fdb.openers.z3fdb_opener import _mars_str_to_dict
++
++    result = _mars_str_to_dict(CMIP6_MARS_REQ)
++    assert result["class"] == "d1"
++    assert result["param"] == "164"
++    assert result["levtype"] == "sfc"
++    assert result["date"] == "19900101"
++    assert len(result) == len(CMIP6_MARS_REQ.split(","))
++
++
++def test_z3fdb_add_mars_part_dict_then_string_fallback() -> None:
++    """Test that _add_mars_part passes a dict and falls back to the string for older z3fdb APIs."""
++    from aqua.core.intake_drivers.fdb.openers.z3fdb_opener import _add_mars_part
++
++    class DictApiBuilder:
++        def __init__(self):
++            self.calls = []
++
++        def add_part(self, request, axes, extractor_type):
++            self.calls.append(request)
++
++    class StrApiBuilder:
++        def __init__(self):
++            self.calls = []
++
++        def add_part(self, request, axes, extractor_type):
++            if not isinstance(request, str):
++                raise TypeError("add_part(): incompatible function arguments")
++            self.calls.append(request)
++
++    dict_builder = DictApiBuilder()
++    _add_mars_part(dict_builder, CMIP6_MARS_REQ, [], None)
++    assert isinstance(dict_builder.calls[0], dict)
++    assert dict_builder.calls[0]["param"] == "164"
++
++    str_builder = StrApiBuilder()
++    _add_mars_part(str_builder, CMIP6_MARS_REQ, [], None)
++    assert str_builder.calls == [CMIP6_MARS_REQ]
++
++
++@pytest.mark.parametrize("engine", ["z3fdb", "gsv"])
++def test_fdb_backend_config_fdb_is_explicit(monkeypatch, engine) -> None:
++    """Test that config_fdb is not treated as an unknown intake kwarg by the FDB backend."""
++    from unittest.mock import MagicMock
++
++    from aqua.core.backend import backend_intake_fdb
++    from aqua.core.backend.backend_intake_fdb import BackendIntakeFDB
++
++    received = {}
++
++    def fake_setup_catalog(self, model, exp, source, configurer_catalog, catalog=None, chunks=None, **kwargs):
++        received.update(kwargs)
++        self.model, self.exp, self.source, self.chunks = model, exp, source, chunks
++        self.machine = "lumi"
++        self.expcat = MagicMock(metadata={"machine": "lumi"})
++        self.esmcat = MagicMock(metadata={"variables": []})
++        self.kwargs = {}
++
++    monkeypatch.setattr(backend_intake_fdb.CatalogMixin, "setup_catalog", fake_setup_catalog)
++
++    backend = BackendIntakeFDB(
++        model="IFS",
++        exp="test-fdb",
++        source="fdb",
++        configurer_catalog=MagicMock(),
++        engine=engine,
++        config_fdb="/users/jdoe/config.yaml",
++    )
++    assert "config_fdb" not in received
++    assert backend.config_fdb == "/users/jdoe/config.yaml"
++    assert backend.kwargs["config_fdb"] == "/users/jdoe/config.yaml"
++    assert backend.kwargs["engine"] == engine

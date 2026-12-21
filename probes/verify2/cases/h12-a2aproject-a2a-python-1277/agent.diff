@@ -1,0 +1,164 @@
+diff --git a/src/a2a/compat/v0_3/proto_utils.py b/src/a2a/compat/v0_3/proto_utils.py
+index d9c5688..b23fb78 100644
+--- a/src/a2a/compat/v0_3/proto_utils.py
++++ b/src/a2a/compat/v0_3/proto_utils.py
+@@ -211,10 +211,15 @@ class ToProto:
+ 
+     @classmethod
+     def task_status(cls, status: types.TaskStatus) -> a2a_pb2.TaskStatus:
+-        return a2a_pb2.TaskStatus(
++        pb_status = a2a_pb2.TaskStatus(
+             state=cls.task_state(status.state),
+             update=cls.message(status.message),
+         )
++        if status.timestamp:
++            pb_status.timestamp.FromJsonString(
++                str(status.timestamp).replace('+00:00', 'Z')
++            )
++        return pb_status
+ 
+     @classmethod
+     def task_state(cls, state: types.TaskState) -> a2a_pb2.TaskState:
+@@ -385,6 +390,7 @@ class ToProto:
+             default_output_modes=list(card.default_output_modes),
+             description=card.description,
+             documentation_url=card.documentation_url,
++            icon_url=card.icon_url,
+             name=card.name,
+             provider=cls.provider(card.provider),
+             security=cls.security(card.security),
+@@ -515,6 +521,7 @@ class ToProto:
+                 oauth2_security_scheme=a2a_pb2.OAuth2SecurityScheme(
+                     description=scheme.root.description,
+                     flows=cls.oauth2_flows(scheme.root.flows),
++                    oauth2_metadata_url=scheme.root.oauth2_metadata_url,
+                 )
+             )
+         if isinstance(scheme.root, types.MutualTLSSecurityScheme):
+@@ -577,6 +584,7 @@ class ToProto:
+             examples=skill.examples,
+             input_modes=skill.input_modes,
+             output_modes=skill.output_modes,
++            security=cls.security(skill.security),
+         )
+ 
+     @classmethod
+@@ -689,6 +697,9 @@ class FromProto:
+         return types.TaskStatus(
+             state=cls.task_state(status.state),
+             message=cls.message(status.update),
++            timestamp=status.timestamp.ToJsonString()
++            if status.HasField('timestamp')
++            else None,
+         )
+ 
+     @classmethod
+@@ -858,6 +869,7 @@ class FromProto:
+             default_output_modes=list(card.default_output_modes),
+             description=card.description,
+             documentation_url=card.documentation_url,
++            icon_url=card.icon_url or None,
+             name=card.name,
+             provider=cls.provider(card.provider),
+             security=cls.security(list(card.security)),
+@@ -992,6 +1004,8 @@ class FromProto:
+                 root=types.OAuth2SecurityScheme(
+                     description=scheme.oauth2_security_scheme.description,
+                     flows=cls.oauth2_flows(scheme.oauth2_security_scheme.flows),
++                    oauth2_metadata_url=scheme.oauth2_security_scheme.oauth2_metadata_url
++                    or None,
+                 )
+             )
+         if scheme.HasField('mtls_security_scheme'):
+@@ -1086,6 +1100,7 @@ class FromProto:
+             examples=list(skill.examples),
+             input_modes=list(skill.input_modes),
+             output_modes=list(skill.output_modes),
++            security=cls.security(list(skill.security)),
+         )
+ 
+     @classmethod
+diff --git a/tests/compat/v0_3/test_proto_utils.py b/tests/compat/v0_3/test_proto_utils.py
+index 00e2b0b..a4802eb 100644
+--- a/tests/compat/v0_3/test_proto_utils.py
++++ b/tests/compat/v0_3/test_proto_utils.py
+@@ -729,3 +729,79 @@ class TestProtoUtils:
+             roundtrip_msg.parts[0].root.file.bytes
+             == message.parts[0].root.file.bytes
+         )
++
++
++class TestProtoUtilsCompatFieldRoundTrip:
++    def test_task_status_timestamp_roundtrip(self):
++        """Task status timestamp survives the v0.3 gRPC proto round trip."""
++        status = types.TaskStatus(
++            state=types.TaskState.working,
++            timestamp='2026-03-15T10:30:00Z',
++        )
++        proto_status = proto_utils.ToProto.task_status(status)
++        assert proto_status.timestamp.ToJsonString() == '2026-03-15T10:30:00Z'
++        assert (
++            proto_utils.FromProto.task_status(proto_status).timestamp
++            == '2026-03-15T10:30:00Z'
++        )
++
++    def test_task_status_without_timestamp_roundtrip(self):
++        """A task status without timestamp keeps it unset after the round trip."""
++        status = types.TaskStatus(state=types.TaskState.working)
++        proto_status = proto_utils.ToProto.task_status(status)
++        assert not proto_status.HasField('timestamp')
++        assert proto_utils.FromProto.task_status(proto_status).timestamp is None
++
++    def test_agent_card_icon_url_roundtrip(
++        self, sample_agent_card: types.AgentCard
++    ):
++        """Agent card icon_url survives the round trip."""
++        card = sample_agent_card.model_copy(
++            update={'icon_url': 'http://x/icon.png'}
++        )
++        proto_card = proto_utils.ToProto.agent_card(card)
++        assert proto_card.icon_url == 'http://x/icon.png'
++        assert (
++            proto_utils.FromProto.agent_card(proto_card).icon_url
++            == 'http://x/icon.png'
++        )
++
++    def test_skill_security_roundtrip(self):
++        """Skill security requirements survive the round trip."""
++        skill = types.AgentSkill(
++            id='skill-1',
++            name='Skill',
++            description='A skill',
++            tags=[],
++            security=[{'oauth': ['read']}],
++        )
++        proto_skill = proto_utils.ToProto.skill(skill)
++        assert len(proto_skill.security) == 1
++        assert proto_utils.FromProto.skill(proto_skill).security == [
++            {'oauth': ['read']}
++        ]
++
++    def test_oauth2_metadata_url_roundtrip(self):
++        """OAuth2 oauth2_metadata_url survives the round trip."""
++        scheme = types.SecurityScheme(
++            root=types.OAuth2SecurityScheme(
++                flows=types.OAuthFlows(
++                    implicit=types.ImplicitOAuthFlow(
++                        authorization_url='https://x/authorize',
++                        scopes={'read': 'Read access'},
++                    )
++                ),
++                oauth2_metadata_url='https://x/.well-known/oauth-authorization-server',
++            )
++        )
++        proto_scheme = proto_utils.ToProto.security_scheme(scheme)
++        assert (
++            proto_scheme.oauth2_security_scheme.oauth2_metadata_url
++            == 'https://x/.well-known/oauth-authorization-server'
++        )
++        roundtrip = proto_utils.FromProto.security_scheme(proto_scheme)
++        assert isinstance(roundtrip.root, types.OAuth2SecurityScheme)
++        assert (
++            roundtrip.root.oauth2_metadata_url
++            == 'https://x/.well-known/oauth-authorization-server'
++        )

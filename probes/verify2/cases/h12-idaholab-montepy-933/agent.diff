@@ -1,0 +1,56 @@
+diff --git a/montepy/cell.py b/montepy/cell.py
+index 18b4f9f..5bcf32e 100644
+--- a/montepy/cell.py
++++ b/montepy/cell.py
+@@ -255,10 +255,14 @@ class Cell(Numbered_MCNP_Object):
+ 
+     @universe.setter
+     def universe(self, value):
+-        if not isinstance(value, Universe):
+-            raise TypeError("universe must be set to a Universe")
++        if not isinstance(value, (Universe, type(None))):
++            raise TypeError("universe must be set to a Universe or None")
+         self._universe.universe = value
+ 
++    @universe.deleter
++    def universe(self):
++        self.universe = None
++
+     @property
+     def fill(self):
+         """the Fill object representing how this cell is filled.
+diff --git a/montepy/data_inputs/universe_input.py b/montepy/data_inputs/universe_input.py
+index 4146039..69af6d4 100644
+--- a/montepy/data_inputs/universe_input.py
++++ b/montepy/data_inputs/universe_input.py
+@@ -103,7 +103,7 @@ class UniverseInput(CellModifierInput):
+         if self.in_cell_block:
+             return self.universe is not None and self.universe.number != 0
+ 
+-    @make_prop_pointer("_universe", Universe)
++    @make_prop_pointer("_universe", (Universe, type(None)))
+     def universe(self):
+         if self.in_cell_block:
+             return self._universe
+diff --git a/tests/test_edge_cases.py b/tests/test_edge_cases.py
+index 909b296..cb7f836 100644
+--- a/tests/test_edge_cases.py
++++ b/tests/test_edge_cases.py
+@@ -254,3 +254,17 @@ def test_expanding_new_line():
+     fill.universes = np.array([[universes]])
+     with io.StringIO() as fh, pytest.warns(LineExpansionWarning):
+         problem.write_problem(fh)
++
++
++def test_cell_universe_can_be_nullified():
++    cell = montepy.Cell("1 0 +1 imp:p=0")
++    uni = montepy.Universe(5)
++    cell.universe = uni
++    assert cell.universe == uni
++    cell.universe = None
++    assert cell.universe is None
++    cell.universe = uni
++    del cell.universe
++    assert cell.universe is None
++    with pytest.raises(TypeError):
++        cell.universe = 5

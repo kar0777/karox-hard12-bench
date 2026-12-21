@@ -1,0 +1,54 @@
+diff --git a/src/fromager/commands/lint_requirements.py b/src/fromager/commands/lint_requirements.py
+index 61d7fb5..bc78ca1 100644
+--- a/src/fromager/commands/lint_requirements.py
++++ b/src/fromager/commands/lint_requirements.py
+@@ -65,12 +65,12 @@ def lint_requirements(
+                 marker_key = str(requirement.marker) if requirement.marker else ""
+                 unique_key = (requirement.name, marker_key)
+ 
+-                if unique_key in unique_entries:
+-                    raise InvalidRequirement(
+-                        f"Duplicate entry, first found: {unique_entries[unique_key]}"
+-                    )
+-                unique_entries[unique_key] = requirement
+                 if is_constraints:
++                    if unique_key in unique_entries:
++                        raise InvalidRequirement(
++                            f"Duplicate entry, first found: {unique_entries[unique_key]}"
++                        )
++                    unique_entries[unique_key] = requirement
+                     if requirement.extras:
+                         raise InvalidRequirement(
+                             f"{requirement.name}: Constraints files cannot contain extra dependencies"
+diff --git a/tests/test_lint_requirements.py b/tests/test_lint_requirements.py
+new file mode 100644
+index 0000000..bfa4ec2
+--- /dev/null
++++ b/tests/test_lint_requirements.py
+@@ -0,0 +1,26 @@
++import pathlib
++
++from click.testing import CliRunner
++
++from fromager.__main__ import main as fromager
++
++
++def test_lint_requirements_allows_duplicate_requirements_entries(
++    tmp_path: pathlib.Path, cli_runner: CliRunner
++) -> None:
++    reqs = tmp_path / "requirements.txt"
++    reqs.write_text("foo==1.0\nfoo==2.0\n")
++
++    result = cli_runner.invoke(fromager, ["lint-requirements", str(reqs)])
++    assert result.exit_code == 0, result.output
++
++
++def test_lint_requirements_rejects_duplicate_constraints_entries(
++    tmp_path: pathlib.Path, cli_runner: CliRunner
++) -> None:
++    constraints = tmp_path / "constraints.txt"
++    constraints.write_text("foo==1.0\nfoo==2.0\n")
++
++    result = cli_runner.invoke(fromager, ["lint-requirements", str(constraints)])
++    assert result.exit_code == 1
++    assert "Duplicate entry" in result.output

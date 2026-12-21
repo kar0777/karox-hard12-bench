@@ -1,0 +1,66 @@
+diff --git a/src/a2a/server/events/event_queue.py b/src/a2a/server/events/event_queue.py
+index d216d7e..7c7fd4d 100644
+--- a/src/a2a/server/events/event_queue.py
++++ b/src/a2a/server/events/event_queue.py
+@@ -2,6 +2,10 @@ import asyncio
+ import logging
+ import sys
+ 
++from types import TracebackType
++
++from typing_extensions import Self
++
+ from a2a.types.a2a_pb2 import (
+     Message,
+     Task,
+@@ -29,6 +33,19 @@ class EventQueue:
+     to create child queues that receive the same events.
+     """
+ 
++    async def __aenter__(self) -> Self:
++        """Enters the async context manager, returning the queue itself."""
++        return self
++
++    async def __aexit__(
++        self,
++        exc_type: type[BaseException] | None,
++        exc_val: BaseException | None,
++        exc_tb: TracebackType | None,
++    ) -> None:
++        """Exits the async context manager, gracefully closing the queue."""
++        await self.close()
++
+     def __init__(self, max_queue_size: int = DEFAULT_MAX_QUEUE_SIZE) -> None:
+         """Initializes the EventQueue."""
+         # Make sure the `asyncio.Queue` is bounded.
+diff --git a/tests/server/events/test_event_queue.py b/tests/server/events/test_event_queue.py
+index 686a90b..6ff73eb 100644
+--- a/tests/server/events/test_event_queue.py
++++ b/tests/server/events/test_event_queue.py
+@@ -511,3 +511,26 @@ async def test_clear_events_closed_queue(event_queue: EventQueue) -> None:
+ 
+     # Verify queue is now empty
+     assert event_queue.queue.empty()
++
++
++@pytest.mark.asyncio
++async def test_event_queue_async_context_manager_closes_on_exit() -> None:
++    """`async with EventQueue()` closes the queue gracefully on exit."""
++    async with EventQueue() as queue:
++        assert not queue.is_closed()
++        await queue.enqueue_event(create_sample_message())
++        child = queue.tap()
++        await queue.dequeue_event()
++        queue.task_done()
++    assert queue.is_closed()
++    assert child.is_closed()
++
++
++@pytest.mark.asyncio
++async def test_event_queue_async_context_manager_closes_on_exception() -> None:
++    """The queue is closed even when the body of the `async with` raises."""
++    queue = EventQueue()
++    with pytest.raises(RuntimeError):
++        async with queue:
++            raise RuntimeError('boom')
++    assert queue.is_closed()

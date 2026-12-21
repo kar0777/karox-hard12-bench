@@ -1,0 +1,85 @@
+diff --git a/src/mutmut/runners/harness.py b/src/mutmut/runners/harness.py
+index 6e550af..eaf8035 100644
+--- a/src/mutmut/runners/harness.py
++++ b/src/mutmut/runners/harness.py
+@@ -60,7 +60,7 @@ class ListAllTestsResult:
+         self.ids = ids
+ 
+     def clear_out_obsolete_test_names(self) -> None:
+-        count_before = sum(len(x) for x in state().tests_by_mangled_function_name)
++        count_before = sum(len(x) for x in state().tests_by_mangled_function_name.values())
+         state().tests_by_mangled_function_name = defaultdict(
+             set,
+             **{
+@@ -68,8 +68,11 @@ class ListAllTestsResult:
+                 for k, test_names in state().tests_by_mangled_function_name.items()
+             },
+         )
+-        count_after = sum(len(x) for x in state().tests_by_mangled_function_name)
+-        if count_before != count_after:
++        count_after = sum(len(x) for x in state().tests_by_mangled_function_name.values())
++        obsolete_durations = [k for k in state().duration_by_test if k not in self.ids]
++        for k in obsolete_durations:
++            del state().duration_by_test[k]
++        if count_before != count_after or obsolete_durations:
+             print(f"Removed {count_before - count_after} obsolete test names")
+             save_stats()
+ 
+diff --git a/tests/test_clear_obsolete_test_names.py b/tests/test_clear_obsolete_test_names.py
+new file mode 100644
+index 0000000..b3ec4dc
+--- /dev/null
++++ b/tests/test_clear_obsolete_test_names.py
+@@ -0,0 +1,52 @@
++"""Tests that obsolete test names are pruned from the stats and persisted."""
++
++from collections import defaultdict
++
++import pytest
++
++from mutmut.runners import harness
++from mutmut.runners.harness import ListAllTestsResult
++from mutmut.state import state
++
++
++@pytest.fixture(autouse=True)
++def restore_stats_state():
++    saved_tests = state().tests_by_mangled_function_name
++    saved_durations = state().duration_by_test
++    state().tests_by_mangled_function_name = defaultdict(set)
++    state().duration_by_test = defaultdict(float)
++    yield
++    state().tests_by_mangled_function_name = saved_tests
++    state().duration_by_test = saved_durations
++
++
++@pytest.fixture
++def save_calls(monkeypatch):
++    calls = []
++    monkeypatch.setattr(harness, "save_stats", lambda: calls.append(1))
++    return calls
++
++
++def test_clear_out_obsolete_test_names_removes_and_persists(save_calls, capsys):
++    state().tests_by_mangled_function_name["pkg.foo.x_add"] = {"tests/test_a.py::test_1", "tests/test_gone.py::test_2"}
++    state().tests_by_mangled_function_name["pkg.foo.x_sub"] = {"tests/test_gone.py::test_2"}
++    state().duration_by_test["tests/test_a.py::test_1"] = 0.1
++    state().duration_by_test["tests/test_gone.py::test_2"] = 0.2
++
++    ListAllTestsResult(ids={"tests/test_a.py::test_1"}).clear_out_obsolete_test_names()
++
++    assert state().tests_by_mangled_function_name["pkg.foo.x_add"] == {"tests/test_a.py::test_1"}
++    assert state().tests_by_mangled_function_name["pkg.foo.x_sub"] == set()
++    assert dict(state().duration_by_test) == {"tests/test_a.py::test_1": 0.1}
++    assert save_calls == [1]
++    assert "Removed 2 obsolete test names" in capsys.readouterr().out
++
++
++def test_clear_out_obsolete_test_names_noop_when_nothing_obsolete(save_calls, capsys):
++    state().tests_by_mangled_function_name["pkg.foo.x_add"] = {"tests/test_a.py::test_1"}
++    state().duration_by_test["tests/test_a.py::test_1"] = 0.1
++
++    ListAllTestsResult(ids={"tests/test_a.py::test_1"}).clear_out_obsolete_test_names()
++
++    assert save_calls == []
++    assert "Removed" not in capsys.readouterr().out

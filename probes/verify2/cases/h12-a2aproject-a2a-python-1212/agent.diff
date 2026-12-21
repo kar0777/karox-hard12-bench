@@ -1,0 +1,197 @@
+diff --git a/src/a2a/server/routes/jsonrpc_dispatcher.py b/src/a2a/server/routes/jsonrpc_dispatcher.py
+index b59ed75..cfebf71 100644
+--- a/src/a2a/server/routes/jsonrpc_dispatcher.py
++++ b/src/a2a/server/routes/jsonrpc_dispatcher.py
+@@ -431,10 +431,8 @@ class JsonRpcDispatcher:
+         tasks_response = await self.request_handler.on_list_tasks(
+             request_obj, context
+         )
+-        return MessageToDict(
+-            tasks_response,
+-            preserving_proto_field_name=False,
+-            always_print_fields_with_no_presence=True,
++        return proto_utils.list_tasks_response_to_dict(
++            tasks_response, include_artifacts=request_obj.include_artifacts
+         )
+ 
+     async def _handle_create_task_push_notification_config(
+diff --git a/src/a2a/server/routes/rest_dispatcher.py b/src/a2a/server/routes/rest_dispatcher.py
+index 06c73c5..72de422 100644
+--- a/src/a2a/server/routes/rest_dispatcher.py
++++ b/src/a2a/server/routes/rest_dispatcher.py
+@@ -331,17 +331,16 @@ class RestDispatcher:
+         @validate_version(constants.PROTOCOL_VERSION_1_0)
+         async def _handler(
+             context: ServerCallContext,
+-        ) -> a2a_pb2.ListTasksResponse:
++        ) -> dict[str, Any]:
+             params = a2a_pb2.ListTasksRequest()
+             proto_utils.parse_params(request.query_params, params)
+-            return await self.request_handler.on_list_tasks(params, context)
+-
+-        response = await self._handle_non_streaming(request, _handler)
+-        return JSONResponse(
+-            content=MessageToDict(
+-                response, always_print_fields_with_no_presence=True
++            response = await self.request_handler.on_list_tasks(params, context)
++            return proto_utils.list_tasks_response_to_dict(
++                response, include_artifacts=params.include_artifacts
+             )
+-        )
++
++        content = await self._handle_non_streaming(request, _handler)
++        return JSONResponse(content=content)
+ 
+     @rest_error_handler
+     async def handle_authenticated_agent_card(
+diff --git a/src/a2a/utils/proto_utils.py b/src/a2a/utils/proto_utils.py
+index b191f98..e82f8ec 100644
+--- a/src/a2a/utils/proto_utils.py
++++ b/src/a2a/utils/proto_utils.py
+@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any, TypedDict
+ 
+ from google.api.field_behavior_pb2 import FieldBehavior, field_behavior
+ from google.protobuf.descriptor import FieldDescriptor
+-from google.protobuf.json_format import ParseDict
++from google.protobuf.json_format import MessageToDict, ParseDict
+ from google.protobuf.message import Message as ProtobufMessage
+ from google.rpc import error_details_pb2
+ 
+@@ -37,6 +37,7 @@ else:
+         QueryParams = Any
+ 
+ from a2a.types.a2a_pb2 import (
++    ListTasksResponse,
+     Message,
+     StreamResponse,
+     Task,
+@@ -150,6 +151,26 @@ def parse_string_integers_in_dict(value: Any, max_safe_digits: int = 15) -> Any:
+     return value
+ 
+ 
++def list_tasks_response_to_dict(
++    response: ListTasksResponse, include_artifacts: bool
++) -> dict[str, Any]:
++    """Serializes a ListTasksResponse to a JSON-compatible dict.
++
++    Fields without presence are always printed so that the response shape
++    is stable, but per the spec the ``artifacts`` field MUST be omitted from
++    each Task when ``includeArtifacts`` is false.
++    """
++    data: dict[str, Any] = MessageToDict(
++        response,
++        preserving_proto_field_name=False,
++        always_print_fields_with_no_presence=True,
++    )
++    if not include_artifacts:
++        for task in data.get('tasks', []):
++            task.pop('artifacts', None)
++    return data
++
++
+ def parse_params(params: QueryParams, message: ProtobufMessage) -> None:
+     """Converts REST query parameters back into a Protobuf message.
+ 
+diff --git a/tests/server/routes/test_rest_dispatcher.py b/tests/server/routes/test_rest_dispatcher.py
+index 00cc45f..dfbb0d6 100644
+--- a/tests/server/routes/test_rest_dispatcher.py
++++ b/tests/server/routes/test_rest_dispatcher.py
+@@ -11,6 +11,7 @@ from a2a.server.routes import rest_dispatcher
+ from a2a.server.routes.rest_dispatcher import (
+     RestDispatcher,
+ )
++from a2a.types import a2a_pb2
+ from a2a.types.a2a_pb2 import (
+     AgentCapabilities,
+     AgentCard,
+@@ -23,6 +24,7 @@ from a2a.types.a2a_pb2 import (
+ from a2a.utils.errors import (
+     UnsupportedOperationError,
+ )
++from starlette.datastructures import QueryParams
+ from starlette.requests import Request
+ from starlette.responses import JSONResponse
+ 
+@@ -216,6 +218,33 @@ class TestRestDispatcherEndpoints:
+         response = await rest_dispatcher_instance.list_tasks(req)
+         assert response.status_code == 200
+ 
++    async def test_list_tasks_omits_artifacts_unless_included(
++        self, rest_dispatcher_instance, mock_handler
++    ):
++        task = a2a_pb2.Task(
++            id='task-1',
++            context_id='context-1',
++            status=a2a_pb2.TaskStatus(
++                state=a2a_pb2.TaskState.TASK_STATE_WORKING
++            ),
++        )
++        task.ClearField('artifacts')
++        mock_handler.on_list_tasks.return_value = a2a_pb2.ListTasksResponse(
++            tasks=[task]
++        )
++
++        req = make_mock_request(method='GET')
++        response = await rest_dispatcher_instance.list_tasks(req)
++        data = json.loads(response.body)
++        assert 'artifacts' not in data['tasks'][0]
++
++        req = make_mock_request(
++            method='GET', query_params=QueryParams({'includeArtifacts': 'true'})
++        )
++        response = await rest_dispatcher_instance.list_tasks(req)
++        data = json.loads(response.body)
++        assert data['tasks'][0]['artifacts'] == []
++
+     async def test_get_push_notification(
+         self, rest_dispatcher_instance, mock_handler
+     ):
+diff --git a/tests/utils/test_proto_utils.py b/tests/utils/test_proto_utils.py
+index db49dbf..c3ce1f0 100644
+--- a/tests/utils/test_proto_utils.py
++++ b/tests/utils/test_proto_utils.py
+@@ -9,6 +9,7 @@ import pytest
+ from a2a.types.a2a_pb2 import (
+     AgentSkill,
+     ListTasksRequest,
++    ListTasksResponse,
+     Message,
+     Part,
+     Role,
+@@ -276,3 +277,36 @@ class TestValidateProtoRequiredFields:
+ 
+         fields = [e['field'] for e in errors]
+         assert 'status.state' in fields
++
++
++def test_list_tasks_response_to_dict_omits_artifacts_when_not_included():
++    task = Task(
++        id='task-1',
++        context_id='context-1',
++        status=TaskStatus(state=TaskState.TASK_STATE_WORKING),
++    )
++    task.ClearField('artifacts')
++    response = ListTasksResponse(tasks=[task])
++
++    data = proto_utils.list_tasks_response_to_dict(
++        response, include_artifacts=False
++    )
++
++    assert 'artifacts' not in data['tasks'][0]
++    assert data['tasks'][0]['id'] == 'task-1'
++    assert 'nextPageToken' in data
++
++
++def test_list_tasks_response_to_dict_keeps_artifacts_when_included():
++    task = Task(
++        id='task-1',
++        context_id='context-1',
++        status=TaskStatus(state=TaskState.TASK_STATE_WORKING),
++    )
++    response = ListTasksResponse(tasks=[task])
++
++    data = proto_utils.list_tasks_response_to_dict(
++        response, include_artifacts=True
++    )
++
++    assert data['tasks'][0]['artifacts'] == []

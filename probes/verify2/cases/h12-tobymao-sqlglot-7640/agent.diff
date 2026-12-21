@@ -1,0 +1,29 @@
+diff --git a/sqlglot/parser.py b/sqlglot/parser.py
+index ec98ea5..a640d7b 100644
+--- a/sqlglot/parser.py
++++ b/sqlglot/parser.py
+@@ -781,7 +781,7 @@ class Parser:
+         TokenType.WINDOW,
+     }
+ 
+-    ALIAS_TOKENS: t.ClassVar = ID_VAR_TOKENS
++    ALIAS_TOKENS: t.ClassVar = ID_VAR_TOKENS - {TokenType.WINDOW}
+ 
+     COLON_PLACEHOLDER_TOKENS: t.ClassVar = ID_VAR_TOKENS
+ 
+diff --git a/tests/dialects/test_sqlite.py b/tests/dialects/test_sqlite.py
+index 3c09024..051ffdc 100644
+--- a/tests/dialects/test_sqlite.py
++++ b/tests/dialects/test_sqlite.py
+@@ -378,3 +378,11 @@ class TestSQLite(Validator):
+             "CREATE TRIGGER view_insert INSTEAD OF INSERT ON employee_view BEGIN INSERT INTO employees (id, name, department) VALUES (NEW.id, NEW.name, NEW.department) END",
+             check_command_warning=True,
+         )
++
++    def test_window_clause_without_from(self):
++        self.validate_identity(
++            "SELECT 1 WINDOW a AS (PARTITION BY fake_column)",
++        )
++        self.validate_identity(
++            "SELECT 1 WINDOW a AS (PARTITION BY x ORDER BY y), b AS (ORDER BY z)",
++        )

@@ -1,0 +1,71 @@
+diff --git a/newton/_src/viewer/viewer_file.py b/newton/_src/viewer/viewer_file.py
+index 1cd62d6..f395e4d 100644
+--- a/newton/_src/viewer/viewer_file.py
++++ b/newton/_src/viewer/viewer_file.py
+@@ -1120,6 +1120,16 @@ class ViewerFile(ViewerBase):
+ 
+         self._frame_count = 0
+         self._model_recorded = False
++        self._closed = False
++
++    @override
++    def is_running(self) -> bool:
++        """Report whether the viewer should keep running.
++
++        Returns:
++            bool: False once :meth:`close` has been called, True otherwise.
++        """
++        return not self._closed
+ 
+     @override
+     def set_model(self, model: Model | None):
+@@ -1424,6 +1434,7 @@ class ViewerFile(ViewerBase):
+     @override
+     def close(self):
+         """Save final recording and cleanup."""
++        self._closed = True
+         if self._frame_count > 0:
+             self._save_recording()
+         print(f"ViewerFile closed. Total frames recorded: {self._frame_count}")
+diff --git a/newton/tests/test_recorder.py b/newton/tests/test_recorder.py
+index b397379..6754e9c 100644
+--- a/newton/tests/test_recorder.py
++++ b/newton/tests/test_recorder.py
+@@ -737,5 +737,37 @@ add_function_test(
+ )
+ 
+ 
++def test_viewer_file_is_running_until_closed(test: TestRecorder, device):
++    """ViewerFile.is_running() must return False once close() has been called."""
++    builder = newton.ModelBuilder()
++    body = builder.add_body()
++    builder.add_shape_capsule(body)
++    model = builder.finalize(device=device)
++
++    with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tmp:
++        file_path = tmp.name
++
++    try:
++        viewer = ViewerFile(file_path, auto_save=False)
++        viewer.set_model(model)
++        test.assertTrue(viewer.is_running())
++        viewer.log_state(model.state())
++        test.assertTrue(viewer.is_running())
++        viewer.close()
++        test.assertFalse(viewer.is_running())
++    finally:
++        if os.path.exists(file_path):
++            os.remove(file_path)
++
++
++add_function_test(
++    TestRecorder,
++    "test_viewer_file_is_running_until_closed",
++    test_viewer_file_is_running_until_closed,
++    devices=devices,
++    check_output=False,
++)
++
++
+ if __name__ == "__main__":
+     unittest.main(verbosity=2)

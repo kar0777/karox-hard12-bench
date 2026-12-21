@@ -1,0 +1,75 @@
+diff --git a/pypsa/optimization/constraints.py b/pypsa/optimization/constraints.py
+index e835378..785fe53 100644
+--- a/pypsa/optimization/constraints.py
++++ b/pypsa/optimization/constraints.py
+@@ -314,6 +314,16 @@ def _status_history(
+     up = c.da.up_time_before.sel(name=idx)
+     down = c.da.down_time_before.sel(name=idx)
+     before = where(down > 0, rel > down, rel <= up).astype(float)
++    # Fixed modular committables count their installed modules when on
++    fixed_mod = DataArray(
++        idx.isin(c.modulars) & ~idx.isin(c.extendables), coords=[idx]
++    )
++    if fixed_mod.any():
++        nom_mod_attr = c._operational_attrs["nom_mod"]
++        modules = c.da[c._operational_attrs["nom"]].sel(name=idx) / c.da[
++            nom_mod_attr
++        ].sel(name=idx)
++        before = before * modules.where(fixed_mod, 1.0)
+     before = before.assign_coords(lag=rel + solved)
+     parts = [before]
+     if solved:
+@@ -1149,12 +1159,6 @@ def define_ramp_limit_constraints(
+     s_init = _status_history(n, c, idx, sns, 1).squeeze("lag", drop=True)
+     p_init = _dispatch_before(n, c, idx, sns, s_init)
+     mask.loc[{"snapshot": sns[0]}] = p_init.notnull()
+-    is_com_fix_mod = is_com_mod & ~is_ext
+-    if is_com_fix_mod.any() and (not _window_start(n, sns) or c.dynamic.status.empty):
+-        # Before n.snapshots the status is a 0/1 flag, so a unit that was on
+-        # counts all its installed modules as on
+-        modules = c.da[nom_attr].sel(name=idx) / c.da[nom_mod_attr].sel(name=idx)
+-        s_init = s_init.where(~is_com_fix_mod, s_init * modules)
+ 
+     # skip starts of periods except the first where p_init is used
+     boundary = window.period_start_mask()
+diff --git a/test/test_lopf_modularity.py b/test/test_lopf_modularity.py
+index eee5dfb..467074d 100644
+--- a/test/test_lopf_modularity.py
++++ b/test/test_lopf_modularity.py
+@@ -208,3 +208,36 @@ def test_modular_fixed_committable_start_up_ramp_limits():
+     # 5 modules of 10 MW may ramp by 0.2 * 10 * 5 = 10 MW in total
+     equal(dispatch[False], [0, 10, 20])
+     equal(dispatch[True], [0, 10, 20])
++
++
++def test_modular_fixed_committable_status_before_horizon_counts_modules():
++    """Status before the horizon counts all installed modules of a fixed unit."""
++
++    def network(**unit):
++        n = pypsa.Network(snapshots=range(3))
++        n.add("Bus", "bus")
++        n.add("Load", "load", bus="bus", p_set=40)
++        n.add("Generator", "backup", bus="bus", p_nom=100, marginal_cost=100)
++        n.add(
++            "Generator",
++            "unit",
++            bus="bus",
++            p_nom=40,
++            p_nom_mod=10,
++            committable=True,
++            marginal_cost=1,
++            **unit,
++        )
++        status, _ = n.optimize(solver_name="highs")
++        assert status == "ok"
++        return n
++
++    # running with all 4 modules before the horizon: no start-up needed
++    n = network(start_up_cost=100, up_time_before=1)
++    equal(n.c.generators.dynamic.start_up["unit"], [0, 0, 0], decimal=6)
++    assert np.isclose(n.objective, 120)
++
++    # stopped right before the horizon: all modules stay off during min_down_time
++    n = network(min_down_time=3, up_time_before=0, down_time_before=1)
++    equal(n.c.generators.dynamic.status["unit"], [0, 0, 4], decimal=6)
++    assert np.isclose(n.objective, 8040)

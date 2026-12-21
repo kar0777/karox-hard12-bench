@@ -1,0 +1,51 @@
+diff --git a/moto/route53/models.py b/moto/route53/models.py
+index 9ab37c2..4b88203 100644
+--- a/moto/route53/models.py
++++ b/moto/route53/models.py
+@@ -673,9 +673,9 @@ class Route53Backend(BaseBackend):
+             if "Key" in tags:
+                 if isinstance(tags["Key"], list):
+                     for key in tags["Key"]:
+-                        del self.resource_tags[resource_id][key]
++                        self.resource_tags[resource_id].pop(key, None)
+                 else:
+-                    del self.resource_tags[resource_id][tags["Key"]]
++                    self.resource_tags[resource_id].pop(tags["Key"], None)
+ 
+     def list_tags_for_resource(self, resource_id: str) -> dict[str, str]:
+         if resource_id in self.resource_tags:
+diff --git a/tests/test_route53/test_route53.py b/tests/test_route53/test_route53.py
+index 96f6ec4..f41c9ae 100644
+--- a/tests/test_route53/test_route53.py
++++ b/tests/test_route53/test_route53.py
+@@ -1882,3 +1882,30 @@ def test_create_hosted_zone_with_custom_id(
+     hosted_zone = conn.create_hosted_zone(**payload)
+ 
+     assert hosted_zone["HostedZone"]["Id"] == f"/hostedzone/{static_hosted_zone_id}"
++
++
++@mock_aws
++def test_remove_non_existent_tag_key_is_ignored():
++    conn = boto3.client("route53", region_name="us-east-1")
++    zone_id = conn.create_hosted_zone(
++        Name="removetag.com.", CallerReference="removetag"
++    )["HostedZone"]["Id"].split("/")[-1]
++    conn.change_tags_for_resource(
++        ResourceType="hostedzone",
++        ResourceId=zone_id,
++        AddTags=[{"Key": "owner", "Value": "me"}],
++    )
++    conn.change_tags_for_resource(
++        ResourceType="hostedzone",
++        ResourceId=zone_id,
++        RemoveTagKeys=["does-not-exist"],
++    )
++    conn.change_tags_for_resource(
++        ResourceType="hostedzone",
++        ResourceId=zone_id,
++        RemoveTagKeys=["does-not-exist", "owner", "also-missing"],
++    )
++    tags = conn.list_tags_for_resource(
++        ResourceType="hostedzone", ResourceId=zone_id
++    )["ResourceTagSet"]["Tags"]
++    assert tags == []

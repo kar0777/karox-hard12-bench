@@ -1,0 +1,52 @@
+diff --git a/faststream/_internal/cli/utils/imports.py b/faststream/_internal/cli/utils/imports.py
+index bbbfaeb..556ae3b 100644
+--- a/faststream/_internal/cli/utils/imports.py
++++ b/faststream/_internal/cli/utils/imports.py
+@@ -42,7 +42,13 @@ def _import_object_or_factory(import_str: str) -> tuple[Path, object]:
+             module_str,
+         )
+ 
+-    except ModuleNotFoundError:
++    except ModuleNotFoundError as e:
++        # Only fall back to file-based import when the requested module
++        # itself (or one of its parent packages) is missing. Errors raised
++        # from inside the module must be preserved.
++        if not _is_missing_target(module_str, e.name):
++            raise
++
+         module_path, import_obj_name = _get_obj_path(import_str)
+         instance = _try_import_app(module_path, import_obj_name)
+ 
+@@ -68,6 +74,13 @@ def _import_object_or_factory(import_str: str) -> tuple[Path, object]:
+     return module_path, instance
+ 
+ 
++def _is_missing_target(module_str: str, missing_name: str | None) -> bool:
++    """Check whether the missing module is the target module or one of its parents."""
++    if missing_name is None:
++        return False
++    return module_str == missing_name or module_str.startswith(f"{missing_name}.")
++
++
+ def _try_import_app(module: Path, app: str) -> object:
+     """Tries to import a FastStream app from a module."""
+     try:
+diff --git a/tests/cli/utils/test_imports.py b/tests/cli/utils/test_imports.py
+index 11263bc..01821ee 100644
+--- a/tests/cli/utils/test_imports.py
++++ b/tests/cli/utils/test_imports.py
+@@ -100,3 +100,14 @@ def test_import_module(test_input: str, exp_module: str) -> None:
+ def test_import_from_string_wrong() -> None:
+     with pytest.raises(BadParameter):
+         import_from_string("module.app")
++
++
++def test_import_from_string_preserves_nested_module_not_found(tmp_path, monkeypatch) -> None:
++    (tmp_path / "nested_missing_app_module.py").write_text(
++        "import missing_dependency_for_test_xyz\n"
++        "from faststream.app import FastStream\n"
++        "app = FastStream()\n",
++    )
++    monkeypatch.syspath_prepend(str(tmp_path))
++    with pytest.raises(ModuleNotFoundError, match="missing_dependency_for_test_xyz"):
++        import_from_string("nested_missing_app_module:app")

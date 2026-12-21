@@ -1,0 +1,70 @@
+diff --git a/moto/cloudfront/responses.py b/moto/cloudfront/responses.py
+index e8435d4..99ae494 100644
+--- a/moto/cloudfront/responses.py
++++ b/moto/cloudfront/responses.py
+@@ -1,3 +1,5 @@
++from typing import Any
++
+ from moto.core.responses import ActionResult, BaseResponse, EmptyResult
+ 
+ from .models import CloudFrontBackend, cloudfront_backends
+@@ -52,11 +54,29 @@ class CloudFrontResponse(BaseResponse):
+                 "MaxItems": 100,
+                 "IsTruncated": False,
+                 "Quantity": len(distributions),
+-                "Items": distributions if distributions else None,
++                "Items": [self._distribution_summary(d) for d in distributions]
++                if distributions
++                else None,
+             }
+         }
+         return ActionResult(result)
+ 
++    @staticmethod
++    def _distribution_summary(dist: Any) -> dict[str, Any]:
++        """
++        A DistributionSummary exposes the DistributionConfig members at the top level,
++        alongside the Distribution-level fields.
++        """
++        return {
++            **vars(dist.distribution_config),
++            "Id": dist.id,
++            "ARN": dist.arn,
++            "Status": dist.status,
++            "LastModifiedTime": dist.last_modified_time,
++            "DomainName": dist.domain_name,
++            "AliasICPRecordals": dist.alias_icp_recordals,
++        }
++
+     def delete_distribution(self) -> ActionResult:
+         distribution_id = self._get_param("Id")
+         if_match = self._get_param("IfMatch")
+diff --git a/tests/test_cloudfront/test_cloudfront_distributions.py b/tests/test_cloudfront/test_cloudfront_distributions.py
+index 9bc83a5..bf9d88e 100644
+--- a/tests/test_cloudfront/test_cloudfront_distributions.py
++++ b/tests/test_cloudfront/test_cloudfront_distributions.py
+@@ -512,6 +512,24 @@ def test_list_distributions():
+     assert item2["Status"] == "Deployed"
+ 
+ 
++@mock_aws
++def test_list_distributions_config_fields():
++    client = boto3.client("cloudfront", region_name="us-east-1")
++
++    client.create_distribution(
++        DistributionConfig=scaffold.example_distribution_config(ref="ref1")
++    )
++
++    item = client.list_distributions()["DistributionList"]["Items"][0]
++    assert item["Origins"]["Quantity"] == 1
++    assert item["DefaultCacheBehavior"]["TargetOriginId"]
++    assert item["Enabled"] is False
++    assert item["PriceClass"] == "PriceClass_All"
++    assert item["Status"] == "Deployed"
++    assert "DistributionConfig" not in item
++    assert "CallerReference" not in item
++
++
+ @mock_aws
+ def test_get_distribution():
+     client = boto3.client("cloudfront", region_name="us-east-1")
