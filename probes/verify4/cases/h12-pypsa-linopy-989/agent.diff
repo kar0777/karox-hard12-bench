@@ -1,0 +1,171 @@
+diff --git a/linopy/model.py b/linopy/model.py
+index 1e4f005..5acbdf3 100644
+--- a/linopy/model.py
++++ b/linopy/model.py
+@@ -2468,44 +2468,86 @@ class Model:
+ 
+     def _check_coord_consistency(self) -> None:
+         """
+-        Raise if containers carry incompatible labels on a shared dimension.
++        Raise if combined containers carry incompatible labels on a shared dimension.
+ 
+         v1-only guard: under v1 semantics (convention §8) shared dimensions
+-        must carry identical labels, and models can only diverge through
+-        internal-state corruption. Under legacy, non-aligned containers are
+-        documented positional behavior and the check is a no-op.
+-
+-        Allowed are label sets that nest by inclusion (a container may hold a
+-        subset of the dimension, like a piecewise commitment gate); what
+-        cannot be aligned by subset — same-length relabelings, disjoint or
+-        partially overlapping labels — raises. Internal dims
+-        (underscore-prefixed, like ``_term`` or ``_breakpoint_piece``) are
+-        exempt: they are per-container bookkeeping which the piecewise
+-        machinery labels differently on purpose.
++        must carry identical labels for containers that are combined. A
++        constraint or expression combines the variables its terms reference,
++        so each such pair is checked on every shared dimension. Containers
++        that never meet in an operation are independent: they may share a
++        dimension name with disjoint labels (e.g. PyPSA's ``name`` dimension
++        for each component type) and are not compared. Under legacy the
++        check is a no-op.
++
++        Within a combined pair, allowed are label sets that nest by inclusion
++        (a container may hold a subset of the dimension, like a piecewise
++        commitment gate); what cannot be aligned by subset — same-length
++        relabelings, disjoint or partially overlapping labels — raises.
++        Internal dims (underscore-prefixed, like ``_term`` or
++        ``_breakpoint_piece``) are exempt: they are per-container bookkeeping
++        which the piecewise machinery labels differently on purpose.
+         """
+         if not is_v1():
+             return
+-        indexes_by_dim: dict[Hashable, list[tuple[str, pd.Index]]] = {}
+-        for item in self._coordinate_carriers():
+-            for dim, index in item.indexes.items():
+-                if str(dim).startswith("_"):
+-                    continue
+-                indexes_by_dim.setdefault(dim, []).append((str(item.name), index))
+ 
+-        for dim, entries in indexes_by_dim.items():
+-            master_name, master_index = max(entries, key=lambda e: len(e[1]))
+-            for other_name, other_index in entries:
+-                if other_index.isin(master_index).all():
+-                    continue
+-                raise ValueError(
+-                    f"Coordinates for dimension '{dim}' are incompatible "
+-                    f"across the model: '{other_name}' carries labels not "
+-                    f"contained in the largest carrier '{master_name}', so "
+-                    "they are neither equal nor subsets of a shared index. "
+-                    "Use Model.assign_coords to relabel the model, or align "
+-                    "the containers with `.sel`."
++        # label ranges of the variables, sorted by start, to map term labels
++        # back to the variable that owns them
++        ranges = sorted(
++            (var.range[0], var.range[1], name)
++            for name, var in self.variables.data.items()
++            if var.range[1] > var.range[0]
++        )
++        if not ranges:
++            return
++        starts = np.array([r[0] for r in ranges], dtype=int)
++        stops = np.array([r[1] for r in ranges], dtype=int)
++
++        for carrier in [
++            *self.constraints.data.values(),
++            *self.expressions.data.values(),
++        ]:
++            labels = np.unique(np.asarray(carrier.data["vars"].values).ravel())
++            labels = labels[labels >= 0]
++            positions = np.searchsorted(starts, labels, side="right") - 1
++            owned = (positions >= 0) & (labels < stops[np.maximum(positions, 0)])
++            for pos in np.unique(positions[owned]):
++                var_name = ranges[pos][2]
++                self._check_pair_coords(
++                    str(carrier.name),
++                    carrier.indexes,
++                    var_name,
++                    self.variables[var_name].indexes,
+                 )
+ 
++    @staticmethod
++    def _check_pair_coords(
++        carrier_name: str,
++        carrier_indexes: Mapping[Hashable, pd.Index],
++        var_name: str,
++        var_indexes: Mapping[Hashable, pd.Index],
++    ) -> None:
++        """Raise if a combined carrier and variable disagree on a shared dim."""
++        for dim, carrier_index in carrier_indexes.items():
++            if str(dim).startswith("_") or dim not in var_indexes:
++                continue
++            var_index = var_indexes[dim]
++            if len(var_index) >= len(carrier_index):
++                master, other = var_index, carrier_index
++                master_name, other_name = var_name, carrier_name
++            else:
++                master, other = carrier_index, var_index
++                master_name, other_name = carrier_name, var_name
++            if other.isin(master).all():
++                continue
++            raise ValueError(
++                f"Coordinates for dimension '{dim}' are incompatible "
++                f"across the model: '{other_name}' carries labels not "
++                f"contained in the largest carrier '{master_name}' among the "
++                "containers it is combined with, so they are neither equal "
++                "nor subsets of a shared index. Use Model.assign_coords to "
++                "relabel the model, or align the containers with `.sel`."
++            )
++
+     def assign_result(
+         self,
+         result: Result,
+diff --git a/test/test_assign_coords.py b/test/test_assign_coords.py
+index 2204561..3356874 100644
+--- a/test/test_assign_coords.py
++++ b/test/test_assign_coords.py
+@@ -388,14 +388,42 @@ def test_check_coord_consistency_allows_subset_labels(m: Model) -> None:
+ 
+ @pytest.mark.v1
+ def test_check_coord_consistency_rejects_partial_overlap(m: Model) -> None:
+-    """Labels neither equal nor nested (partial overlap) raise under v1."""
+-    m.add_variables(coords=[pd.Index(["a", "c"], name="gen")], name="u")
+-    m.add_variables(coords=[pd.Index(["b", "c"], name="gen")], name="v")
++    """
++    Combined containers with labels neither equal nor nested raise under v1.
++
++    A constraint on ``w`` combines it with its variable; relabelling ``w`` to
++    a partially overlapping index (same length, one label moved) must raise.
++    """
++    w = m.add_variables(coords=[pd.Index(["a", "c"], name="gen")], name="w")
++    m.add_constraints(w >= 0, name="w_c")
++    w._assign_coords(gen=pd.Index(["b", "c"], name="gen"))
+ 
+     with pytest.raises(ValueError, match="incompatible"):
+         m._check_coord_consistency()
+ 
+ 
++@pytest.mark.v1
++def test_check_coord_consistency_independent_label_sets_pass() -> None:
++    """
++    Independent containers sharing a dim name with disjoint labels pass.
++
++    PyPSA uses one ``name`` dimension for every component type; containers
++    that are never combined need not share labels, so the guard must not
++    compare them. The model also solves.
++    """
++    model = Model()
++    gen = model.add_variables(
++        lower=0, coords=[pd.Index(["gen1", "gen2"], name="name")], name="Generator-p"
++    )
++    store = model.add_variables(
++        lower=0, coords=[pd.Index(["store1"], name="name")], name="Store-e"
++    )
++    model.add_constraints(gen.sum() + store.sum() >= 1, name="balance")
++    model.add_objective(gen.sum() + store.sum())
++
++    model._check_coord_consistency()
++
++
+ @pytest.mark.v1
+ def test_check_coord_consistency_subset_order_independent() -> None:
+     """

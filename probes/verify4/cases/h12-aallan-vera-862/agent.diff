@@ -1,0 +1,101 @@
+diff --git a/tests/test_int_nat_binop_promotion.py b/tests/test_int_nat_binop_promotion.py
+new file mode 100644
+index 0000000..36ea245
+--- /dev/null
++++ b/tests/test_int_nat_binop_promotion.py
+@@ -0,0 +1,46 @@
++"""Regression tests: `Int <op> Nat` types as `Int`, not `Nat`.
++
++A non-negative literal is typed `Nat`, and the arithmetic rule used to promote
++any `Int <op> Nat` result to `Nat` (so `@Int.0 - 2` was `Nat`, though it can be
++negative).  The result is `Nat` only when both operands are `Nat`.
++"""
++
++from __future__ import annotations
++
++import pytest
++
++from vera.checker import typecheck_with_artifacts
++from vera.parser import parse_to_ast
++
++
++def _binop_type(expr_src: str, operands_first: bool = True) -> str:
++    src = f"""private fn f(@Int -> @Int)
++  requires(true) ensures(true) effects(pure)
++{{ {expr_src} }}
++"""
++    ast = parse_to_ast(src)
++    diags, arts = typecheck_with_artifacts(ast, src)
++    assert not [d for d in diags if d.severity == "error"], diags
++    # The binary expression is the outermost expression on the body line.
++    body_spans = [k for k in arts.expr_types if k[0] == 3]
++    outer = max(body_spans, key=lambda k: (k[3] - k[1]))
++    return arts.expr_types[outer]
++
++
++@pytest.mark.parametrize("op", ["+", "-", "*", "/", "%"])
++@pytest.mark.parametrize("form", ["@Int.0 {op} 2", "2 {op} @Int.0"])
++def test_int_op_nat_literal_is_int(op: str, form: str) -> None:
++    assert _binop_type(form.format(op=op)) == "Int"
++
++
++@pytest.mark.parametrize("op", ["+", "-", "*"])
++def test_nat_op_nat_stays_nat(op: str) -> None:
++    src = f"""private fn f(@Nat -> @Nat)
++  requires(true) ensures(true) effects(pure)
++{{ @Nat.0 {op} 2 }}
++"""
++    ast = parse_to_ast(src)
++    _diags, arts = typecheck_with_artifacts(ast, src)
++    outer = max((k for k in arts.expr_types if k[0] == 3),
++                key=lambda k: (k[3] - k[1]))
++    assert arts.expr_types[outer] == "Nat"
+diff --git a/tests/test_int_overflow_differential.py b/tests/test_int_overflow_differential.py
+index c52622b..c6b88c8 100644
+--- a/tests/test_int_overflow_differential.py
++++ b/tests/test_int_overflow_differential.py
+@@ -296,11 +296,12 @@ class TestVerifierCodegenOverflowDifferential798:
+     def test_narrowed_result_classified_at_i64_not_result_type(self) -> None:
+         """An @Int add narrowed into a @Nat slot is i64 arithmetic (#798).
+ 
+-        ``@Int.0 + 1`` stored as @Nat resolves the *expression* to @Nat, but the
+-        addition runs at i64 (both operands @Int) — classifying on the result
+-        would mis-range it to u64 and drop an i64 overflow.  The operands' common
+-        type (@Int) is the correct width.  This pins the shape a result-type
+-        classifier silently gets wrong.
++        ``@Int.0 + 1`` stored as @Nat keeps the *expression* typed @Int (an
++        Int-op-Nat-literal is Int), with only the binding-site target narrowed
++        to @Nat, but the addition runs at i64 (both operands @Int) — classifying
++        on the result would mis-range it to u64 and drop an i64 overflow.  The
++        operands' common type (@Int) is the correct width.  This pins the shape
++        a result-type classifier silently gets wrong.
+         """
+         source = """
+ public fn f(@Int -> @Nat)
+@@ -316,8 +317,9 @@ public fn f(@Int -> @Nat)
+             expr_target_types=arts.expr_target_types,
+         )
+         site = _binary_sites(program)[0]
+-        # Result resolves to @Nat (narrowed); the *arithmetic* width is @Int.
+-        assert verifier._overflow_int_type(site) == "Nat"     # the result type
++        # Result synthesizes to @Int (narrowed to @Nat at the slot); the
++        # *arithmetic* width is @Int.
++        assert verifier._overflow_int_type(site) == "Int"     # the result type
+         assert verifier._overflow_arith_type(site) == "Int"   # the i64 width
+ 
+ 
+diff --git a/vera/checker/expressions.py b/vera/checker/expressions.py
+index da517b9..188642a 100644
+--- a/vera/checker/expressions.py
++++ b/vera/checker/expressions.py
+@@ -403,6 +403,10 @@ class ExpressionsMixin:
+                     error_code="E140",
+                 )
+                 return UnknownType()
++            # A mixed Int/Nat pair is Int: the result is only Nat when both
++            # operands carry Nat provenance (Int - Nat can be negative).
++            if {left_base, right_base} == {NAT, INT}:
++                return INT
+             # Allow Nat+Int => Int, etc. Result is the more general type.
+             if is_subtype(left_base, right_base):
+                 return right_base

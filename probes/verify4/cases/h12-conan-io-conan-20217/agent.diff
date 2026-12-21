@@ -1,0 +1,152 @@
+diff --git a/conan/internal/api/export.py b/conan/internal/api/export.py
+index d8d4e3a..a8efde5 100644
+--- a/conan/internal/api/export.py
++++ b/conan/internal/api/export.py
+@@ -159,8 +159,8 @@ def _export_source(conanfile, destination_source_folder):
+         conanfile.exports_sources = (conanfile.exports_sources,)
+ 
+     included_sources, excluded_sources = _classify_patterns(conanfile.exports_sources)
+-    for pattern in included_sources:
+-        copy(conanfile, pattern, src=conanfile.recipe_folder,
++    if included_sources:
++        copy(conanfile, included_sources, src=conanfile.recipe_folder,
+              dst=destination_source_folder, excludes=excluded_sources)
+ 
+     conanfile.folders.set_base_export_sources(destination_source_folder)
+diff --git a/conan/tools/files/copy_pattern.py b/conan/tools/files/copy_pattern.py
+index f164026..017dc7a 100644
+--- a/conan/tools/files/copy_pattern.py
++++ b/conan/tools/files/copy_pattern.py
+@@ -13,8 +13,9 @@ def copy(conanfile, pattern, src, dst, keep_path=True, excludes=None,
+     Copy the files matching the pattern (fnmatch) at the src folder to a dst folder.
+ 
+     :param conanfile: The current recipe object. Always use ``self``.
+-    :param pattern: (Required) An fnmatch file pattern of the files that should be copied.
+-           It must not start with ``..`` relative path or an exception will be raised.
++    :param pattern: (Required) An fnmatch file pattern, or a tuple/list of them, of the files
++           that should be copied. Patterns must not start with ``..`` relative path or an
++           exception will be raised. When a list is given, the source folder is walked only once.
+     :param src: (Required) Source folder in which those files will be searched. This folder
+            will be stripped from the dst parameter. E.g., lib/Debug/x86.
+     :param dst: (Required) Destination local folder. It must be different from src value or an
+@@ -33,36 +34,39 @@ def copy(conanfile, pattern, src, dst, keep_path=True, excludes=None,
+     """
+     if src == dst:
+         raise ConanException("copy() 'src' and 'dst' arguments must have different values")
+-    if pattern.startswith(".."):
+-        raise ConanException("copy() it is not possible to use relative patterns starting with '..'")
++    patterns = list(pattern) if isinstance(pattern, (tuple, list)) else [pattern]
++    for p in patterns:
++        if p.startswith(".."):
++            raise ConanException("copy() it is not possible to use relative patterns starting "
++                                 "with '..'")
+     if src is None:
+         raise ConanException("copy() received 'src=None' argument")
+ 
+     # This is necessary to add the trailing / so it is not reported as symlink
+     src = os.path.join(src, "")
+     excluded_folder = dst
+-    files_to_copy, files_symlinked_to_folders = _filter_files(src, pattern, excludes, ignore_case,
++    files_to_copy, files_symlinked_to_folders = _filter_files(src, patterns, excludes, ignore_case,
+                                                               excluded_folder)
+ 
+     copied_files = _copy_files(files_to_copy, src, dst, keep_path, overwrite_equal)
+     copied_files.extend(_copy_files_symlinked_to_folders(files_symlinked_to_folders, src, dst))
+     if conanfile:  # Some usages still pass None
+         copied = '\n    '.join(files_to_copy)
+-        conanfile.output.debug(f"copy(pattern={pattern}) copied {len(copied_files)} files\n"
++        conanfile.output.debug(f"copy(pattern={patterns}) copied {len(copied_files)} files\n"
+                                f"  from {src}\n"
+                                f"  to {dst}\n"
+                                f"  Files:\n    {copied}")
+     return copied_files
+ 
+ 
+-def _filter_files(src, pattern, excludes, ignore_case, excluded_folder):
+-    """ return a list of the files matching the patterns
++def _filter_files(src, patterns, excludes, ignore_case, excluded_folder):
++    """ return a list of the files matching any of the patterns
+     The list will be relative path names wrt to the root src folder
+     """
+     filenames = []
+     files_symlinked_to_folders = []
+ 
+-    pattern = pattern.lower() if ignore_case else pattern
++    patterns = [p.lower() for p in patterns] if ignore_case else list(patterns)
+     if excludes:
+         if not isinstance(excludes, (tuple, list)):
+             excludes = (excludes, )
+@@ -81,7 +85,8 @@ def _filter_files(src, pattern, excludes, ignore_case, excluded_folder):
+             if os.path.islink(os.path.join(root, subfolder)):
+                 relative_path = os.path.relpath(os.path.join(root, subfolder), src)
+                 compare_relative_path = relative_path.lower() if ignore_case else relative_path
+-                if fnmatch.fnmatch(os.path.normpath(compare_relative_path), pattern):
++                if any(fnmatch.fnmatch(os.path.normpath(compare_relative_path), pattern)
++                       for pattern in patterns):
+                     files_symlinked_to_folders.append(relative_path)
+ 
+         relative_path = os.path.relpath(root, src)
+@@ -98,11 +103,13 @@ def _filter_files(src, pattern, excludes, ignore_case, excluded_folder):
+             filenames.append(relative_name)
+ 
+     if ignore_case:
+-        files_to_copy = [n for n in filenames if fnmatch.fnmatch(os.path.normpath(n.lower()),
+-                                                                 pattern)]
++        files_to_copy = [n for n in filenames
++                         if any(fnmatch.fnmatch(os.path.normpath(n.lower()), pattern)
++                                for pattern in patterns)]
+     else:
+-        files_to_copy = [n for n in filenames if fnmatch.fnmatchcase(os.path.normpath(n),
+-                                                                     pattern)]
++        files_to_copy = [n for n in filenames
++                         if any(fnmatch.fnmatchcase(os.path.normpath(n), pattern)
++                                for pattern in patterns)]
+ 
+     for exclude in excludes:
+         if ignore_case:
+diff --git a/test/unittests/tools/files/test_tool_copy.py b/test/unittests/tools/files/test_tool_copy.py
+index 7c93359..b70a7fe 100644
+--- a/test/unittests/tools/files/test_tool_copy.py
++++ b/test/unittests/tools/files/test_tool_copy.py
+@@ -3,6 +3,7 @@ import os
+ import platform
+ import pytest
+ 
++from conan.errors import ConanException
+ from conan.tools.files import copy
+ from conan.test.utils.test_files import temp_folder
+ from conan.internal.util.files import load, save, mkdir, save_files, chdir
+@@ -336,3 +337,33 @@ class TestToolCopy:
+         copy(None, "*.txt", folder1, folder2, keep_path=False)
+         for file_number in range(1, 8):
+             assert load(os.path.join(folder2, f"file{file_number}.txt")) == f"file{file_number}"
++
++
++class TestToolCopyMultiplePatterns:
++
++    def test_list_of_patterns_copies_each_file_once(self):
++        src = temp_folder()
++        save(os.path.join(src, "a.txt"), "a")
++        save(os.path.join(src, "b.c"), "b")
++        save(os.path.join(src, "sub", "c.txt"), "c")
++        save(os.path.join(src, "sub", "d.h"), "d")
++        save(os.path.join(src, ".git", "config"), "git")
++        dst = temp_folder()
++        copied = copy(None, ["*.txt", "*.txt", "*.c"], src, dst, excludes=["sub/*"])
++        assert sorted(os.path.relpath(f, dst) for f in copied) == ["a.txt", "b.c"]
++        assert load(os.path.join(dst, "a.txt")) == "a"
++        assert not os.path.exists(os.path.join(dst, "sub"))
++
++    def test_list_of_patterns_with_excludes(self):
++        src = temp_folder()
++        save(os.path.join(src, "x.h"), "x")
++        save(os.path.join(src, "y.cpp"), "y")
++        save(os.path.join(src, "z.txt"), "z")
++        dst = temp_folder()
++        copy(None, ("*.h", "*.cpp"), src, dst, excludes=["y.*"])
++        assert os.listdir(dst) == ["x.h"]
++
++    def test_list_of_patterns_rejects_relative_pattern(self):
++        src = temp_folder()
++        with pytest.raises(ConanException):
++            copy(None, ["*.txt", "../*.txt"], src, temp_folder())

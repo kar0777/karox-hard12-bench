@@ -1,0 +1,158 @@
+diff --git a/src/sqlfluff/cli/commands.py b/src/sqlfluff/cli/commands.py
+index 6d5aafb..23c5cfc 100644
+--- a/src/sqlfluff/cli/commands.py
++++ b/src/sqlfluff/cli/commands.py
+@@ -34,6 +34,7 @@ from sqlfluff.core import (
+ )
+ from sqlfluff.core.config import progress_bar_configuration
+ from sqlfluff.core.linter import LintingResult
++from sqlfluff.core.linter.discovery import is_path_ignored
+ from sqlfluff.core.plugin.host import get_plugin_manager
+ from sqlfluff.core.types import Color, FormatType
+ 
+@@ -645,7 +646,11 @@ def lint(
+                 lnt.config = lnt.config.make_child_from_path(
+                     stdin_filename, require_dialect=False
+                 )
+-            result = lnt.lint_string_wrapped(sys.stdin.read(), fname="stdin")
++            if _stdin_filename_ignored(stdin_filename, disregard_sqlfluffignores):
++                # The file is ignored, so don't lint the stdin contents.
++                result = LintingResult()
++            else:
++                result = lnt.lint_string_wrapped(sys.stdin.read(), fname="stdin")
+         else:
+             result = lnt.lint_paths(
+                 paths,
+@@ -835,13 +840,32 @@ def _handle_unparsable(
+     return EXIT_FAIL if num_filtered_errors else EXIT_SUCCESS
+ 
+ 
++def _stdin_filename_ignored(
++    stdin_filename: Optional[str], disregard_sqlfluffignores: bool
++) -> bool:
++    """Check whether the `--stdin-filename` is ignored by any ignore files."""
++    if not stdin_filename or disregard_sqlfluffignores:
++        return False
++    return is_path_ignored(stdin_filename)
++
++
+ def _stdin_fix(
+-    linter: Linter, formatter: OutputStreamFormatter, fix_even_unparsable: bool
++    linter: Linter,
++    formatter: OutputStreamFormatter,
++    fix_even_unparsable: bool,
++    ignored: bool = False,
+ ) -> None:
+-    """Handle fixing from stdin."""
++    """Handle fixing from stdin.
++
++    If `ignored` is True, the stdin contents are passed through unchanged.
++    """
+     exit_code = EXIT_SUCCESS
+     stdin = sys.stdin.read()
+ 
++    if ignored:
++        click.echo(stdin, nl=False)
++        sys.exit(EXIT_SUCCESS)
++
+     result = linter.lint_string_wrapped(stdin, fname="stdin", fix=True)
+     templater_error = result.num_violations(types=SQLTemplaterError) > 0
+     unfixable_error = result.num_violations(types=SQLLintError, fixable=False) > 0
+@@ -1132,7 +1156,14 @@ def fix(
+                 lnt.config = lnt.config.make_child_from_path(
+                     stdin_filename, require_dialect=False
+                 )
+-            _stdin_fix(lnt, formatter, fix_even_unparsable)
++            _stdin_fix(
++                lnt,
++                formatter,
++                fix_even_unparsable,
++                ignored=_stdin_filename_ignored(
++                    stdin_filename, disregard_sqlfluffignores
++                ),
++            )
+         else:
+             _paths_fix(
+                 lnt,
+@@ -1238,7 +1269,14 @@ def cli_format(
+                 lnt.config = lnt.config.make_child_from_path(
+                     stdin_filename, require_dialect=False
+                 )
+-            _stdin_fix(lnt, formatter, fix_even_unparsable=False)
++            _stdin_fix(
++                lnt,
++                formatter,
++                fix_even_unparsable=False,
++                ignored=_stdin_filename_ignored(
++                    stdin_filename, disregard_sqlfluffignores
++                ),
++            )
+         else:
+             _paths_fix(
+                 lnt,
+diff --git a/src/sqlfluff/core/linter/discovery.py b/src/sqlfluff/core/linter/discovery.py
+index 62f2a5d..042a77c 100644
+--- a/src/sqlfluff/core/linter/discovery.py
++++ b/src/sqlfluff/core/linter/discovery.py
+@@ -233,6 +233,31 @@ def _iter_files_in_path(
+             yield os.path.normpath(relative_path)
+ 
+ 
++def is_path_ignored(
++    path: str,
++    working_path: Optional[str] = None,
++) -> bool:
++    """Check whether a (possibly non-existent) file path is matched by ignore files.
++
++    This applies the same ignore files which would apply to the file if it were
++    found by `paths_from_path`, i.e. those between the working path and the file
++    (including the file's own directory). It does not require the file to exist,
++    which makes it suitable for checking the `--stdin-filename` of stdin input.
++    """
++    if working_path is None:
++        working_path = os.getcwd()
++    abs_path = os.path.abspath(path)
++    ignore_specs: IgnoreSpecRecords = []
++    for ignore_path, ignore_file in _iter_config_files(
++        Path(abs_path),
++        Path(working_path),
++    ):
++        ignore_spec = ignore_file_loaders[ignore_file](ignore_path, ignore_file)
++        if ignore_spec:
++            ignore_specs.append(ignore_spec)
++    return _check_ignore_specs(abs_path, ignore_specs) is not None
++
++
+ def paths_from_path(
+     path: str,
+     ignore_non_existent_files: bool = False,
+diff --git a/test/cli/commands_test.py b/test/cli/commands_test.py
+index aba2bb4..12ac197 100644
+--- a/test/cli/commands_test.py
++++ b/test/cli/commands_test.py
+@@ -2488,3 +2488,25 @@ def test__cli__render_pass():
+         ],
+         assert_stdout_contains="SELECT 56 FROM sch1.tbl2",
+     )
++
++
++@pytest.mark.parametrize("command", [lint, fix, cli_format])
++def test__cli__command_stdin_filename_ignored_by_sqlfluffignore(
++    command, tmp_path, monkeypatch
++):
++    """Stdin with an ignored --stdin-filename is not linted or fixed."""
++    monkeypatch.chdir(tmp_path)
++    (tmp_path / "pkg" / "database").mkdir(parents=True)
++    (tmp_path / ".sqlfluffignore").write_text("pkg/database/schema.sql\n")
++    sql = "SELECT col_a a FROM foo;\n"
++    runner = CliRunner()
++    result = runner.invoke(
++        command,
++        ["--stdin-filename", "pkg/database/schema.sql", "-"],
++        input=sql,
++    )
++    assert result.exit_code == 0
++    if command is lint:
++        assert "AL02" not in result.output
++    else:
++        assert result.output == sql

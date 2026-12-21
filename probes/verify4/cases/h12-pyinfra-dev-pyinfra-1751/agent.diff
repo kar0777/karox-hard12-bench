@@ -1,0 +1,103 @@
+diff --git a/src/pyinfra/api/host.py b/src/pyinfra/api/host.py
+index a83b738..2c4f11e 100644
+--- a/src/pyinfra/api/host.py
++++ b/src/pyinfra/api/host.py
+@@ -18,6 +18,7 @@ from pyinfra import logger
+ from pyinfra.api.output import format_text
+ from pyinfra.connectors.base import BaseConnector
+ from pyinfra.connectors.util import CommandOutput, remove_any_sudo_askpass_file
++from pyinfra.context import ctx_config
+ 
+ from .connectors import get_execution_connector
+ from .exceptions import ConnectError
+@@ -297,9 +298,16 @@ class Host:
+                 old_deploy_data,
+             )
+ 
++    def _get_effective_config(self):
++        # Deploy files run with a copy of the state config in the context (see
++        # `_parallel_load_hosts`), so changes they make to `config` are only visible there.
++        if ctx_config.isset():
++            return ctx_config.get()
++        return self.state.config
++
+     @memoize
+     def _get_temp_directory(self):
+-        temp_directory = self.state.config.TEMP_DIR
++        temp_directory = self._get_effective_config().TEMP_DIR
+ 
+         if temp_directory is None:
+             # Unfortunate, but very hard to avoid, circular dependency, this method is memoized so
+@@ -309,12 +317,13 @@ class Host:
+             temp_directory = self.get_fact(TmpDir)
+ 
+         if not temp_directory:
+-            temp_directory = self.state.config.DEFAULT_TEMP_DIR
++            temp_directory = self._get_effective_config().DEFAULT_TEMP_DIR
+ 
+         return temp_directory
+ 
+     def get_temp_dir_config(self):
+-        return self.state.config.TEMP_DIR or self.state.config.DEFAULT_TEMP_DIR
++        config = self._get_effective_config()
++        return config.TEMP_DIR or config.DEFAULT_TEMP_DIR
+ 
+     def get_temp_filename(
+         self,
+diff --git a/tests/test_api/test_api_host.py b/tests/test_api/test_api_host.py
+index b7dbf42..0aafefe 100644
+--- a/tests/test_api/test_api_host.py
++++ b/tests/test_api/test_api_host.py
+@@ -2,6 +2,7 @@ from unittest import TestCase
+ 
+ from pyinfra.api import Config, State
+ from pyinfra.api.host import HostData
++from pyinfra.context import ctx_config
+ 
+ from ..util import make_inventory
+ 
+@@ -74,3 +75,21 @@ class TestHostDeployContext(TestCase):
+             assert host.current_deploy_name == "outer"
+ 
+         assert host.current_deploy_name is None
++
++
++class TestHostTempDirContextConfig(TestCase):
++    def _make_host(self):
++        state = State(make_inventory(hosts=("temp-dir-context-host",)), Config())
++        host = state.inventory.get_host("temp-dir-context-host")
++        host.init(state)
++        return host
++
++    def test_deploy_file_temp_dir_is_used_for_temp_dir_config(self):
++        host = self._make_host()
++        deploy_config = host.state.config.copy()
++        deploy_config.TEMP_DIR = "/home/user/tmp"
++
++        with ctx_config.use(deploy_config):
++            assert host.get_temp_dir_config() == "/home/user/tmp"
++
++        assert host.get_temp_dir_config() == "/tmp"
+diff --git a/tests/test_connectors/test_util.py b/tests/test_connectors/test_util.py
+index 590c7f8..422dbc9 100644
+--- a/tests/test_connectors/test_util.py
++++ b/tests/test_connectors/test_util.py
+@@ -10,6 +10,7 @@ from pyinfra.connectors.util import (
+     make_unix_command_for_host,
+     remove_any_sudo_askpass_file,
+ )
++from pyinfra.context import ctx_config
+ 
+ from ..util import make_inventory
+ 
+@@ -313,6 +314,10 @@ class TestEnsureAskpassTempDir(TestCase):
+ 
+     _counter = 0
+ 
++    def setUp(self):
++        # Earlier CLI tests leave a context config set; temp dir resolution reads it.
++        ctx_config.reset()
++
+     @classmethod
+     def _next_host(cls):
+         cls._counter += 1

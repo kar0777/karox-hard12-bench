@@ -5,7 +5,7 @@ sp=importlib.util.spec_from_file_location('mem_audit','mem_audit.py');M=importli
 K={};C={}
 for r in('duel1012h_run','duel13h_run','duel89h_run'):K.update(M.load(r,'karox6'));C.update(M.load(r,'claude-code'))
 eq=[];ratio=[];wr=[];flips=[];clean=[];void={};cpu=[];tog=[];n=0
-for f in sorted(glob.glob(d+'/verify[23]-*/result.jsonl')):
+for f in sorted(glob.glob(d+'/verify[234]-*/result.jsonl')):
   t=os.path.basename(os.path.dirname(f))[8:];R=[json.loads(l) for l in open(f,encoding='utf8') if l.strip()]
   S=[x for x in R if x['mode']=='serial' and 'wall' in x];T=[x for x in R if x['mode']=='tool' and 'wall' in x]
   if len(S)<2 or len(T)<2 or any(124 in x['rc'] for x in S) or any(z['code'] is None and not z['stopped'] for x in T for z in x['runs']):
@@ -17,12 +17,14 @@ for f in sorted(glob.glob(d+'/verify[23]-*/result.jsonl')):
     add=max(0,max(x['peak_mb'] for x in T)-min(x['peak_mb'] for x in S))
     if K[t][0]<=C[t][0]<K[t][0]+add:flips.append((t,round(K[t][0]),add,round(C[t][0])))
   if S[0]['bad']==S[1]['bad']:
+    sb=[None if b is None else sorted(b) for b in S[0]['bad']]
     def view(x):
+      if 'verify4-' in f:  # all tests on the change share one run
+        now=[z for z in x['runs'] if z['where']=='now'][0]['bad'];return [sb[0],x.get('old_bad'),now]
       r=x['runs'];a=r[0]['bad'];old=[z for z in r if z['where']=='old' and not z['stopped']];now=[z for z in r[1:] if z['where']=='now']
       return [a,x.get('old_bad',old[0]['bad'] if old else None),now[0]['bad'] if now else None]
-    sb=[None if b is None else sorted(b) for b in S[0]['bad']]
     # a failing first run ends the tool's check: only that part is comparable
-    ok=all((v:=view(x))[0]==sb[0] and (bool(sb[0]) or (v[1]==sb[1] and v[2]==sb[2])) for x in T);eq.append(ok)
+    ok=all((v:=view(x))[0]==sb[0] and (bool(sb[0]) or (v[1]==sb[1] and v[2]==sb[2])) for x in T) if 'verify4-' not in f else all(view(x)[1:]==[sb[1],sorted(set(sb[0])|set(sb[2]))] for x in T);eq.append(ok)
     if not ok:print('DIFFERS',t,'serial',[b and (len(b),b[:2]) for b in sb],'tool',[[b if b is None else (len(b),b[:2]) for b in view(x)] for x in T])
 q=lambda x:'median %.2f [%.2f, %.2f]'%(st.median(x),min(x),max(x))
 print('counted',n,'void',void);print('equal',sum(eq),'/',len(eq),'| tree clean',sum(clean),'/',len(clean),'| side by side in',sum(tog));print('tool wall / longest serial run',q(ratio),'\ntool wall / serial wall',q(wr),'\nCPU',q(cpu),'\nmemory flips above CC',flips)

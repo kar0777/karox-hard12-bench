@@ -1,0 +1,69 @@
+diff --git a/toqito/state_props/renyi_entropy.py b/toqito/state_props/renyi_entropy.py
+index 92d28cf..688ffb6 100644
+--- a/toqito/state_props/renyi_entropy.py
++++ b/toqito/state_props/renyi_entropy.py
+@@ -2,8 +2,7 @@
+ 
+ import numpy as np
+ 
+-from toqito.matrix_props import is_density
+-from toqito.state_props import von_neumann_entropy
++from toqito.matrix_props import is_hermitian
+ 
+ 
+ def renyi_entropy(rho: np.ndarray, alpha: float) -> float:
+@@ -92,18 +91,22 @@ def renyi_entropy(rho: np.ndarray, alpha: float) -> float:
+         ```
+ 
+     """
+-    if not is_density(rho):
++    if not is_hermitian(rho) or not np.isclose(np.trace(rho), 1):
++        raise ValueError("Rényi entropy is only defined for density operators.")
++    # Factor `rho` once and validate positive semidefiniteness from the spectrum, using the same tolerance as
++    # `is_positive_semidefinite`.
++    eigs = np.linalg.eigvalsh(rho)
++    if np.min(eigs) < -(1e-8 + 1e-5 * max(1.0, np.max(np.abs(eigs)))):
+         raise ValueError("Rényi entropy is only defined for density operators.")
+     if alpha < 0:
+         raise ValueError("Rényi entropy is only defined for positive orders.")
+     if alpha == 0:
+-        return np.log2(np.linalg.matrix_rank(rho))
+-    if alpha == 1:
+-        return von_neumann_entropy(rho)
++        tol = np.max(np.abs(eigs)) * rho.shape[0] * np.finfo(eigs.dtype).eps
++        return np.log2(np.sum(np.abs(eigs) > tol))
+ 
+-    eigs = np.linalg.eigvalsh(rho)
+     eigs = eigs[eigs > 0]
+-
++    if alpha == 1:
++        return float(-np.sum(eigs * np.log2(eigs)))
+     if alpha == float("inf"):
+         return -np.log2(eigs.max())
+ 
+diff --git a/toqito/state_props/tests/test_renyi_entropy.py b/toqito/state_props/tests/test_renyi_entropy.py
+index 070735e..9b6b6fd 100644
+--- a/toqito/state_props/tests/test_renyi_entropy.py
++++ b/toqito/state_props/tests/test_renyi_entropy.py
+@@ -44,3 +44,21 @@ def test_renyi_invalid_input(rho, alpha):
+     """Test function works as expected for an invalid input."""
+     with np.testing.assert_raises(ValueError):
+         renyi_entropy(rho, alpha)
++
++
++@pytest.mark.parametrize("alpha", [0.0, 0.5, 1.0, 2.0, float("inf")])
++def test_renyi_entropy_factors_spectrum_once(monkeypatch, alpha):
++    """The spectrum is computed exactly once for every order, even when the Cholesky fast path cannot decide."""
++    # A tiny negative eigenvalue within the PSD tolerance makes the Cholesky fast path fail, so any
++    # additional validation step would have to fall back to a spectral decomposition.
++    rho = np.diag([1.0, -2e-8])
++    calls = []
++    original_eigvalsh = np.linalg.eigvalsh
++
++    def counting_eigvalsh(mat, *args, **kwargs):
++        calls.append(1)
++        return original_eigvalsh(mat, *args, **kwargs)
++
++    monkeypatch.setattr(np.linalg, "eigvalsh", counting_eigvalsh)
++    renyi_entropy(rho, alpha)
++    assert len(calls) == 1

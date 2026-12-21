@@ -1,0 +1,98 @@
+diff --git a/mitmproxy/addons/browser.py b/mitmproxy/addons/browser.py
+index ccc9209..380b631 100644
+--- a/mitmproxy/addons/browser.py
++++ b/mitmproxy/addons/browser.py
+@@ -45,6 +45,8 @@ class Browser:
+             self.launch_chrome()
+         elif browser == "firefox":
+             self.launch_firefox()
++        elif browser == "edge":
++            self.launch_edge()
+         else:
+             logging.log(ALERT, "Invalid browser name.")
+ 
+@@ -100,6 +102,50 @@ class Browser:
+             )
+         )
+ 
++    def launch_edge(self) -> None:
++        """
++        Start an isolated instance of Microsoft Edge that points to the currently
++        running proxy.
++        """
++        cmd = find_executable_cmd(
++            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
++            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
++            r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
++            # Linux binary names from Python's webbrowser module.
++            "microsoft-edge",
++            "microsoft-edge-stable",
++            "microsoft-edge-beta",
++            "microsoft-edge-dev",
++        ) or find_flatpak_cmd("com.microsoft.Edge")
++
++        if not cmd:
++            logging.log(
++                ALERT, "Your platform is not supported yet - please submit a patch."
++            )
++            return
++
++        tdir = tempfile.TemporaryDirectory()
++        self.tdir.append(tdir)
++        self.browser.append(
++            subprocess.Popen(
++                [
++                    *cmd,
++                    "--user-data-dir=%s" % str(tdir.name),
++                    "--proxy-server={}:{}".format(
++                        ctx.options.listen_host or "127.0.0.1",
++                        ctx.options.listen_port or "8080",
++                    ),
++                    "--disable-fre",
++                    "--no-default-browser-check",
++                    "--no-first-run",
++                    "--disable-extensions",
++                    "about:blank",
++                ],
++                stdout=subprocess.DEVNULL,
++                stderr=subprocess.DEVNULL,
++            )
++        )
++
+     def launch_firefox(self) -> None:
+         """
+         Start an isolated instance of Firefox that points to the currently
+diff --git a/test/mitmproxy/addons/test_browser.py b/test/mitmproxy/addons/test_browser.py
+index d5bd38c..395cdb6 100644
+--- a/test/mitmproxy/addons/test_browser.py
++++ b/test/mitmproxy/addons/test_browser.py
+@@ -95,3 +95,29 @@ async def test_browser_start_firefox_not_found(caplog):
+         which.return_value = False
+         browser.Browser().start("firefox")
+         assert "platform is not supported" in caplog.text
++
++
++async def test_browser_start_edge():
++    with (
++        mock.patch("shutil.which") as which,
++        mock.patch("subprocess.Popen") as po,
++        taddons.context(),
++    ):
++        which.side_effect = lambda cmd: cmd == "microsoft-edge"
++        b = browser.Browser()
++        b.start("edge")
++        assert po.called
++        assert po.call_args.args[0][0] == "microsoft-edge"
++        b.done()
++
++
++async def test_browser_start_edge_not_found(caplog):
++    caplog.set_level("INFO")
++    with (
++        mock.patch("shutil.which") as which,
++        mock.patch("subprocess.Popen") as po,
++    ):
++        which.return_value = False
++        browser.Browser().start("edge")
++        assert "platform is not supported" in caplog.text
++        assert not po.called

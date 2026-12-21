@@ -1,0 +1,149 @@
+diff --git a/src/pyqasm/modules/base.py b/src/pyqasm/modules/base.py
+index 52bb232..384b4ef 100644
+--- a/src/pyqasm/modules/base.py
++++ b/src/pyqasm/modules/base.py
+@@ -43,8 +43,10 @@ def iter_quantum_statements(
+ ) -> Iterator[qasm3_ast.Statement]:
+     """Yield the quantum statements in a statement list, nested ones included.
+ 
+-    ``box`` and ``if`` blocks survive unrolling with their bodies intact, so a pass that
+-    rewrites qubit operands has to reach the statements inside them too.
++    ``box`` and ``if`` blocks survive unrolling with their bodies intact, and before
++    ``unroll()`` runs the module's statements still hold ``for``, ``while`` and ``switch``
++    bodies, so a pass that inspects or rewrites qubit operands has to reach the
++    statements inside all of them.
+ 
+     Args:
+         statements (Sequence[qasm3_ast.QASMNode]): The statements to walk.
+@@ -53,20 +55,42 @@ def iter_quantum_statements(
+         qasm3_ast.Statement: Each quantum statement, in program order.
+     """
+     for stmt in statements:
+-        if isinstance(stmt, qasm3_ast.Box):
+-            yield from iter_quantum_statements(stmt.body)
+-        elif isinstance(stmt, BranchingStatement):
+-            yield from iter_quantum_statements(stmt.if_block)
+-            yield from iter_quantum_statements(stmt.else_block)
+-        elif isinstance(stmt, QUANTUM_STATEMENTS):
++        if isinstance(stmt, QUANTUM_STATEMENTS):
+             yield stmt
++            continue
++        for body in _nested_bodies(stmt):
++            yield from iter_quantum_statements(body)
++
++
++def _nested_bodies(stmt: qasm3_ast.QASMNode) -> list[list[qasm3_ast.Statement]]:
++    """Return the statement lists nested directly inside a statement.
++
++    Args:
++        stmt (qasm3_ast.QASMNode): The statement to inspect.
++
++    Returns:
++        list[list[qasm3_ast.Statement]]: The nested bodies, empty if the statement has none.
++    """
++    if isinstance(stmt, qasm3_ast.Box):
++        return [stmt.body]
++    if isinstance(stmt, BranchingStatement):
++        return [stmt.if_block, stmt.else_block]
++    if isinstance(stmt, (qasm3_ast.ForInLoop, qasm3_ast.WhileLoop)):
++        return [stmt.block]
++    if isinstance(stmt, qasm3_ast.SwitchStatement):
++        bodies = [case_body.statements for _, case_body in stmt.cases]
++        if stmt.default is not None:
++            bodies.append(stmt.default.statements)
++        return bodies
++    return []
+ 
+ 
+ def drop_statements(statements: list[StatementT], unwanted: type) -> list[StatementT]:
+     """Return the statements without those of the unwanted type, nested ones included.
+ 
+-    Bodies of ``box`` and ``if`` blocks are filtered in place. A box left with an empty
+-    body is dropped, since pyqasm rejects a box that holds no statement.
++    Bodies of ``box``, ``if``, ``for``, ``while`` and ``switch`` statements are filtered
++    in place. A box left with an empty body is dropped, since pyqasm rejects a box that
++    holds no statement.
+ 
+     Args:
+         statements (list[StatementT]): The statements to filter.
+@@ -84,12 +108,31 @@ def drop_statements(statements: list[StatementT], unwanted: type) -> list[Statem
+         elif isinstance(stmt, BranchingStatement):
+             stmt.if_block = drop_statements(stmt.if_block, unwanted)
+             stmt.else_block = drop_statements(stmt.else_block, unwanted)
++        elif isinstance(stmt, (qasm3_ast.ForInLoop, qasm3_ast.WhileLoop)):
++            stmt.block = drop_statements(stmt.block, unwanted)
++        elif isinstance(stmt, qasm3_ast.SwitchStatement):
++            stmt.cases = [
++                (values, _with_body(case_body, drop_statements(case_body.statements, unwanted)))
++                for values, case_body in stmt.cases
++            ]
++            if stmt.default is not None:
++                stmt.default = _with_body(
++                    stmt.default, drop_statements(stmt.default.statements, unwanted)
++                )
+         elif isinstance(stmt, unwanted):
+             continue
+         kept.append(stmt)
+     return kept
+ 
+ 
++def _with_body(
++    block: qasm3_ast.CompoundStatement, statements: list[qasm3_ast.Statement]
++) -> qasm3_ast.CompoundStatement:
++    """Set the statements of a switch case body in place and return the body."""
++    block.statements = statements
++    return block
++
++
+ F = TypeVar("F", bound=Callable[..., Any])
+ 
+ 
+diff --git a/tests/qasm3/test_barrier.py b/tests/qasm3/test_barrier.py
+index 293e76f..9925030 100644
+--- a/tests/qasm3/test_barrier.py
++++ b/tests/qasm3/test_barrier.py
+@@ -229,3 +229,19 @@ def test_incorrect_barrier(caplog):
+ 
+     assert "Error at line 6, column 4" in caplog.text
+     assert "barrier q1[:4];" in caplog.text
++
++
++def test_has_and_remove_barriers_before_unroll_inside_loops_and_switch():
++    qasm_str = """
++    OPENQASM 3.0;
++    include "stdgates.inc";
++    qubit[2] q;
++    int k = 1;
++    for int i in [0:1] { barrier q; }
++    while (k < 2) { barrier q; k += 1; }
++    switch (k) { case 1 { barrier q; } default { x q[0]; } }
++    """
++    module = loads(qasm_str)
++    assert module.has_barriers()
++    module.remove_barriers()
++    assert not module.has_barriers()
+diff --git a/tests/qasm3/test_measurement.py b/tests/qasm3/test_measurement.py
+index 6a4f514..36d36de 100644
+--- a/tests/qasm3/test_measurement.py
++++ b/tests/qasm3/test_measurement.py
+@@ -368,3 +368,20 @@ def test_incorrect_measure(qasm3_code, error_message, line_num, col_num, err_lin
+ 
+     assert f"Error at line {line_num}, column {col_num}" in caplog.text
+     assert err_line in caplog.text
++
++
++def test_has_and_remove_measurements_before_unroll_inside_loops_and_switch():
++    qasm_str = """
++    OPENQASM 3.0;
++    include "stdgates.inc";
++    qubit[2] q;
++    bit[2] c;
++    int k = 1;
++    for int i in [0:1] { c[i] = measure q[i]; }
++    while (k < 2) { c[0] = measure q[0]; k += 1; }
++    switch (k) { case 1 { c[1] = measure q[1]; } default { x q[0]; } }
++    """
++    module = loads(qasm_str)
++    assert module.has_measurements()
++    module.remove_measurements()
++    assert not module.has_measurements()

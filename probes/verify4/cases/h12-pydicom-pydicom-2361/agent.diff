@@ -1,0 +1,115 @@
+diff --git a/src/pydicom/pixels/encoders/base.py b/src/pydicom/pixels/encoders/base.py
+index 73f6b48..de8b378 100644
+--- a/src/pydicom/pixels/encoders/base.py
++++ b/src/pydicom/pixels/encoders/base.py
+@@ -70,6 +70,30 @@ class EncodeOptions(RunnerOptions, total=False):
+     rle_fix_gdcm_big_endian: bool
+ 
+ 
++def _swap_bytes(buffer: "Buffer", itemsize: int) -> bytes:
++    """Return `buffer` with the byte order of each `itemsize` sample reversed.
++
++    Parameters
++    ----------
++    buffer : bytes | bytearray | memoryview
++        The pixel data to be byte-swapped.
++    itemsize : int
++        The number of bytes per sample.
++
++    Returns
++    -------
++    bytes
++        The pixel data with its samples converted between big and little endian.
++    """
++    out = bytearray(buffer)
++    # Any trailing bytes that don't form a complete sample are left as they are
++    end = len(out) - len(out) % itemsize
++    for i in range(itemsize):
++        out[i:end:itemsize] = buffer[itemsize - 1 - i : end : itemsize]
++
++    return bytes(out)
++
++
+ class EncodeRunner(RunnerBase):
+     """Class for managing the pixel data encoding process.
+ 
+@@ -320,6 +344,16 @@ class EncodeRunner(RunnerBase):
+             self._set_options_ds(src)
+             self._src = src.PixelData
+             self._src_type = "Dataset"
++
++            # The Pixel Data is stored using the byte order of the dataset's
++            #   transfer syntax, but the encoders expect little endian data
++            if hasattr(src, "file_meta"):
++                is_little_endian = src.file_meta._tsyntax_encoding[1]
++            else:
++                is_little_endian = src.original_encoding[1]
++
++            if is_little_endian is False and self.bits_allocated > 8:
++                self._src = _swap_bytes(self._src, self.bits_allocated // 8)
+         elif isinstance(src, (bytes | bytearray | memoryview)):
+             self._src = src
+             self._src_type = "Buffer"
+diff --git a/tests/pixels/test_encoder_base.py b/tests/pixels/test_encoder_base.py
+index 3910976..36738ce 100644
+--- a/tests/pixels/test_encoder_base.py
++++ b/tests/pixels/test_encoder_base.py
+@@ -14,13 +14,14 @@ except ImportError:
+ 
+ from pydicom import config, examples
+ from pydicom.data import get_testdata_file
+-from pydicom.dataset import Dataset
++from pydicom.dataset import Dataset, FileMetaDataset
+ from pydicom.pixels.encoders import RLELosslessEncoder
+ from pydicom.pixels.common import PhotometricInterpretation as PI
+ from pydicom.pixels.encoders.base import Encoder, EncodeRunner
+ from pydicom.pixels.utils import get_expected_length, unpack_bits
+ from pydicom.uid import (
+     UID,
++    ExplicitVRBigEndian,
+     RLELossless,
+     JPEGLSLossless,
+     JPEG2000MC,
+@@ -1809,6 +1810,42 @@ class TestDatasetCompress:
+         assert ds.file_meta.TransferSyntaxUID == RLELossless
+         assert len(ds.PixelData) == 21370
+ 
++    @staticmethod
++    def _big_endian_ds():
++        """Return a 2x2 16-bit dataset with Explicit VR Big Endian Pixel Data."""
++        ds = Dataset()
++        ds.file_meta = FileMetaDataset()
++        ds.file_meta.TransferSyntaxUID = ExplicitVRBigEndian
++        ds.SamplesPerPixel = 1
++        ds.PhotometricInterpretation = "MONOCHROME2"
++        ds.Rows = 2
++        ds.Columns = 2
++        ds.NumberOfFrames = 1
++        ds.BitsAllocated = 16
++        ds.BitsStored = 16
++        ds.HighBit = 15
++        ds.PixelRepresentation = 0
++        values = [1, 256, 0x1234, 60000]
++        ds.PixelData = b"".join(v.to_bytes(2, "big") for v in values)
++        return ds
++
++    def test_compress_big_endian_source_frame(self):
++        """Test big endian Pixel Data is passed to the encoder as little endian."""
++        ds = self._big_endian_ds()
++        runner = EncodeRunner(JPEG2000Lossless)
++        runner.set_source(ds)
++        expected = b"".join(v.to_bytes(2, "little") for v in [1, 256, 0x1234, 60000])
++        assert runner.get_frame(None) == expected
++
++    @pytest.mark.skipif(not HAVE_NP, reason="Numpy not available")
++    def test_compress_big_endian_source_roundtrip(self):
++        """Test compressing big endian Pixel Data gives the original values."""
++        ds = self._big_endian_ds()
++        original = ds.pixel_array.copy()
++        ds.compress(RLELossless, encoding_plugin="pydicom")
++        assert ds.file_meta.TransferSyntaxUID == RLELossless
++        assert np.array_equal(ds.pixel_array, original)
++
+     @pytest.mark.skipif(HAVE_NP, reason="Numpy is available")
+     def test_encoder_unavailable(self, monkeypatch):
+         """Test the required encoder being unavailable."""

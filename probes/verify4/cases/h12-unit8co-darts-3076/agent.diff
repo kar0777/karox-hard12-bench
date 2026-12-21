@@ -1,0 +1,52 @@
+diff --git a/darts/dataprocessing/transformers/static_covariates_transformer.py b/darts/dataprocessing/transformers/static_covariates_transformer.py
+index 43deeee..66991fa 100644
+--- a/darts/dataprocessing/transformers/static_covariates_transformer.py
++++ b/darts/dataprocessing/transformers/static_covariates_transformer.py
+@@ -302,6 +302,9 @@ class StaticCovariatesTransformer(FittableDataTransformer, InvertibleDataTransfo
+                     expected_names = {
+                         f"{col}_{cat}" for cat in transformer_cat.categories_[i]
+                     }
++                    # infrequent categories merged by `min_frequency` / `max_categories`
++                    # (sklearn >= 1.1) produce an additional feature not in `categories_`
++                    expected_names.add(f"{col}_infrequent_sklearn")
+                     while (
+                         feat_idx < len(feature_names)
+                         and feature_names[feat_idx] in expected_names
+diff --git a/darts/tests/dataprocessing/transformers/test_static_covariates_transformer.py b/darts/tests/dataprocessing/transformers/test_static_covariates_transformer.py
+index 35f5208..fa65f7b 100644
+--- a/darts/tests/dataprocessing/transformers/test_static_covariates_transformer.py
++++ b/darts/tests/dataprocessing/transformers/test_static_covariates_transformer.py
+@@ -362,3 +362,33 @@ class TestStaticCovariatesTransformer:
+         series_recovered = scaler.inverse_transform(series_tr)
+         assert series.static_covariates.equals(series_recovered.static_covariates)
+         assert series_tr == series_tr_copy
++
++
++@pytest.mark.parametrize(
++    "ohe_kwargs",
++    [{"min_frequency": 2}, {"max_categories": 2}],
++)
++def test_static_covs_transformer_infrequent_sklearn_roundtrip(ohe_kwargs):
++    """OneHotEncoder merging infrequent categories must keep the `infrequent_sklearn` column."""
++
++    def make_series(country):
++        return TimeSeries.from_times_and_values(
++            times=pd.date_range("2024-01-01", periods=5),
++            values=np.ones((5, 1)),
++            static_covariates=pd.DataFrame({"country": [country]}),
++        )
++
++    series = [make_series("US")] * 5 + [make_series("KR")] * 2 + [make_series("JP")]
++    transformer = StaticCovariatesTransformer(
++        transformer_cat=OneHotEncoder(sparse_output=False, **ohe_kwargs)
++    )
++    transformed = transformer.fit_transform(series)
++    n_cols = transformed[0].static_covariates.shape[1]
++    assert "country_infrequent_sklearn" in transformed[0].static_covariates.columns
++    n_features = transformer.transformer_cat.get_feature_names_out(["country"]).shape[0]
++    assert n_cols == n_features
++
++    recovered = transformer.inverse_transform(transformed)
++    # the infrequent input (JP) is mapped to sklearn's sentinel
++    assert recovered[-1].static_covariates_values()[0, 0] == "infrequent_sklearn"
++    assert recovered[0].static_covariates_values()[0, 0] == "US"

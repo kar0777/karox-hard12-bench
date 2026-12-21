@@ -1,0 +1,153 @@
+diff --git a/src/pipecat/transports/livekit/transport.py b/src/pipecat/transports/livekit/transport.py
+index 10a7d8d..0ebbf17 100644
+--- a/src/pipecat/transports/livekit/transport.py
++++ b/src/pipecat/transports/livekit/transport.py
+@@ -530,20 +530,26 @@ class LiveKitTransportClient:
+         if track.kind == rtc.TrackKind.KIND_AUDIO:
+             logger.info(f"Audio track subscribed: {track.sid} from participant {participant.sid}")
+             self._audio_tracks[participant.sid] = track
+-            audio_stream = rtc.AudioStream(track)
+-            self._task_manager.create_task(
+-                self._process_audio_stream(audio_stream, participant.sid),
+-                f"{self}::_process_audio_stream",
+-            )
++            # Only consume the audio stream when audio input is enabled. Otherwise
++            # nobody drains the queue and the frames accumulate in memory.
++            if self._params.audio_in_enabled:
++                audio_stream = rtc.AudioStream(track)
++                self._task_manager.create_task(
++                    self._process_audio_stream(audio_stream, participant.sid),
++                    f"{self}::_process_audio_stream",
++                )
+             await self._callbacks.on_audio_track_subscribed(participant.sid)
+         elif track.kind == rtc.TrackKind.KIND_VIDEO:
+             logger.info(f"Video track subscribed: {track.sid} from participant {participant.sid}")
+             self._video_tracks[participant.sid] = track
+-            video_stream = rtc.VideoStream(track)
+-            self._task_manager.create_task(
+-                self._process_video_stream(video_stream, participant.sid),
+-                f"{self}::_process_video_stream",
+-            )
++            # Only consume the video stream when video input is enabled. Otherwise
++            # nobody drains the queue and decoded frames accumulate in memory.
++            if self._params.video_in_enabled:
++                video_stream = rtc.VideoStream(track)
++                self._task_manager.create_task(
++                    self._process_video_stream(video_stream, participant.sid),
++                    f"{self}::_process_video_stream",
++                )
+             await self._callbacks.on_video_track_subscribed(participant.sid)
+ 
+     async def _async_on_track_unsubscribed(
+diff --git a/tests/test_livekit_transport_stream_consumption.py b/tests/test_livekit_transport_stream_consumption.py
+new file mode 100644
+index 0000000..78c542c
+--- /dev/null
++++ b/tests/test_livekit_transport_stream_consumption.py
+@@ -0,0 +1,106 @@
++#
++# Copyright (c) 2024-2026, Daily
++#
++# SPDX-License-Identifier: BSD 2-Clause License
++#
++
++"""Regression tests: LiveKit audio/video streams must only be consumed when input is enabled.
++
++When input is disabled nothing drains the audio/video queues, so creating a stream
++would make decoded frames accumulate in memory for the lifetime of the process.
++"""
++
++import unittest
++from unittest.mock import AsyncMock, MagicMock, patch
++
++from livekit import rtc
++
++from pipecat.transports.livekit.transport import (
++    LiveKitCallbacks,
++    LiveKitParams,
++    LiveKitTransportClient,
++)
++
++
++def _make_client(params: LiveKitParams) -> LiveKitTransportClient:
++    callbacks = LiveKitCallbacks(
++        on_connected=AsyncMock(),
++        on_disconnected=AsyncMock(),
++        on_before_disconnect=AsyncMock(),
++        on_participant_connected=AsyncMock(),
++        on_participant_disconnected=AsyncMock(),
++        on_audio_track_subscribed=AsyncMock(),
++        on_audio_track_unsubscribed=AsyncMock(),
++        on_video_track_subscribed=AsyncMock(),
++        on_video_track_unsubscribed=AsyncMock(),
++        on_data_received=AsyncMock(),
++        on_first_participant_joined=AsyncMock(),
++    )
++    client = LiveKitTransportClient("url", "token", "room", params, callbacks, "test")
++    client._task_manager = MagicMock()
++    # Close the coroutines handed to the task manager so they are not left unawaited.
++    client._task_manager.create_task.side_effect = lambda coro, name=None: coro.close()
++    return client
++
++
++def _make_track(kind):
++    track = MagicMock()
++    track.kind = kind
++    track.sid = "TR_test"
++    return track
++
++
++def _make_participant():
++    participant = MagicMock()
++    participant.sid = "PA_test"
++    return participant
++
++
++class TestLiveKitStreamConsumption(unittest.IsolatedAsyncioTestCase):
++    async def test_video_stream_not_created_when_video_input_disabled(self):
++        client = _make_client(LiveKitParams(video_in_enabled=False))
++        with patch("pipecat.transports.livekit.transport.rtc.VideoStream") as video_stream:
++            await client._async_on_track_subscribed(
++                _make_track(rtc.TrackKind.KIND_VIDEO), MagicMock(), _make_participant()
++            )
++        video_stream.assert_not_called()
++        client._task_manager.create_task.assert_not_called()
++
++    async def test_audio_stream_not_created_when_audio_input_disabled(self):
++        client = _make_client(LiveKitParams(audio_in_enabled=False))
++        with patch("pipecat.transports.livekit.transport.rtc.AudioStream") as audio_stream:
++            await client._async_on_track_subscribed(
++                _make_track(rtc.TrackKind.KIND_AUDIO), MagicMock(), _make_participant()
++            )
++        audio_stream.assert_not_called()
++        client._task_manager.create_task.assert_not_called()
++
++    async def test_video_stream_created_when_video_input_enabled(self):
++        client = _make_client(LiveKitParams(video_in_enabled=True))
++        with patch("pipecat.transports.livekit.transport.rtc.VideoStream") as video_stream:
++            await client._async_on_track_subscribed(
++                _make_track(rtc.TrackKind.KIND_VIDEO), MagicMock(), _make_participant()
++            )
++        video_stream.assert_called_once()
++        client._task_manager.create_task.assert_called_once()
++
++    async def test_audio_stream_created_when_audio_input_enabled(self):
++        client = _make_client(LiveKitParams(audio_in_enabled=True))
++        with patch("pipecat.transports.livekit.transport.rtc.AudioStream") as audio_stream:
++            await client._async_on_track_subscribed(
++                _make_track(rtc.TrackKind.KIND_AUDIO), MagicMock(), _make_participant()
++            )
++        audio_stream.assert_called_once()
++        client._task_manager.create_task.assert_called_once()
++
++    async def test_video_subscription_still_notifies_callback_when_disabled(self):
++        client = _make_client(LiveKitParams(video_in_enabled=False))
++        with patch("pipecat.transports.livekit.transport.rtc.VideoStream"):
++            await client._async_on_track_subscribed(
++                _make_track(rtc.TrackKind.KIND_VIDEO), MagicMock(), _make_participant()
++            )
++        client._callbacks.on_video_track_subscribed.assert_awaited_once_with("PA_test")
++
++
++if __name__ == "__main__":
++    unittest.main()

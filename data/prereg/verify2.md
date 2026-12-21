@@ -27,3 +27,9 @@ A review of dev10 found 12 defects (relative or `uv run` interpreter in the snap
 code in `testing/` packages laid over the original, ...). dev11 fixes them and starts pytest differently, so dev10's result does not
 carry over. 24 fresh tasks (seed 1223, none from verify1/2), rule (a)-(e) unchanged. The tool now passes
 `--continue-on-collection-errors`, so serial does too.
+
+# verify4 — 6.0.0b8.dev12 (written 2026-12-21, while verify3 was still running; 12 of its 24 tasks were seen)
+Changes: all tests on the change share one pytest process, with the new tests on the original code beside it (two runs, not three);
+the snapshot no longer goes missing when only file times differ from the git index (sqllineage-734 in verify3) and keeps
+export-ignore files. 24 fresh tasks (seed 1224) + sqllineage-734. Rule (a)-(e) unchanged; for (b) the shared run must equal the
+union of serial's new and related failures.

@@ -1,0 +1,48 @@
+diff --git a/src/fabric_cicd/fabric_workspace.py b/src/fabric_cicd/fabric_workspace.py
+index b3b22b6..d955cfd 100644
+--- a/src/fabric_cicd/fabric_workspace.py
++++ b/src/fabric_cicd/fabric_workspace.py
+@@ -303,7 +303,8 @@ class FabricWorkspace:
+                     empty_logical_id_paths.append(str(item_metadata_path))
+                     continue  # Skip processing this item further
+ 
+-                if item_logical_id not in visited_logical_ids:
++                # Placeholder logical IDs (e.g. from get item definition exports) are not unique, so skip duplicate checks
++                if item_logical_id == constants.DEFAULT_GUID or item_logical_id not in visited_logical_ids:
+                     visited_logical_ids.add(item_logical_id)
+                 else:
+                     msg = f"Duplicate logicalId '{item_logical_id}' found in {item_metadata_path}"
+diff --git a/tests/test_fabric_workspace.py b/tests/test_fabric_workspace.py
+index 7fa3ccc..0b2e3f2 100644
+--- a/tests/test_fabric_workspace.py
++++ b/tests/test_fabric_workspace.py
+@@ -693,6 +693,29 @@ def test_valid_logical_id_works_correctly(temp_workspace_dir, patched_fabric_wor
+     )
+ 
+ 
++def test_placeholder_logical_ids_are_not_treated_as_duplicates(
++    temp_workspace_dir, patched_fabric_workspace, valid_workspace_id
++):
++    """Test that multiple items with the placeholder logical ID (from get item definition exports) are accepted."""
++    for item_dir_name in ["First.Notebook", "Second.Notebook"]:
++        item_dir = temp_workspace_dir / item_dir_name
++        item_dir.mkdir(parents=True, exist_ok=True)
++        metadata_content = {
++            "metadata": {"type": "Notebook", "displayName": item_dir_name, "description": "placeholder"},
++            "config": {"logicalId": constants.DEFAULT_GUID},
++        }
++        with (item_dir / ".platform").open("w", encoding="utf-8") as f:
++            json.dump(metadata_content, f, ensure_ascii=False)
++        with (item_dir / "dummy.txt").open("w", encoding="utf-8") as f:
++            f.write("Dummy file content")
++
++    workspace = patched_fabric_workspace(
++        workspace_id=valid_workspace_id, repository_directory=str(temp_workspace_dir), item_type_in_scope=["Notebook"]
++    )
++
++    assert set(workspace.repository_items["Notebook"]) == {"First.Notebook", "Second.Notebook"}
++
++
+ def test_empty_logical_id_validation_during_publish(temp_workspace_dir, patched_fabric_workspace, valid_workspace_id):
+     """Test that empty logical IDs are caught during workspace initialization."""
+     from fabric_cicd._common._exceptions import ParsingError

@@ -1,0 +1,68 @@
+diff --git a/copier/_main.py b/copier/_main.py
+index 13a455c..10142ee 100644
+--- a/copier/_main.py
++++ b/copier/_main.py
+@@ -769,10 +769,19 @@ class Worker:
+         # Note: This method is a cached property, it needs to be regenerated
+         # when reusing an instance in different contexts.
+         extra_context = {"_copier_operation": _operation.get()}
+-        return self._path_matcher(
++        template_exclusions = (
++            line
++            for exclusion in self.template.exclude
++            for line in self._render_string(
++                exclusion, extra_context=extra_context
++            ).split("\n")
++            if line.strip()
++        )
++        user_exclusions = (
+             self._render_string(exclusion, extra_context=extra_context)
+-            for exclusion in self.all_exclusions
++            for exclusion in self.exclude
+         )
++        return self._path_matcher(chain(template_exclusions, user_exclusions))
+ 
+     @cached_property
+     def match_skip(self) -> Callable[[Path], bool]:
+diff --git a/tests/test_exclude.py b/tests/test_exclude.py
+index a38c236..7b211de 100644
+--- a/tests/test_exclude.py
++++ b/tests/test_exclude.py
+@@ -36,6 +36,37 @@ def test_config_exclude(tmp_path_factory: pytest.TempPathFactory) -> None:
+     assert (dst / "copier.yml").exists()
+ 
+ 
++def test_config_exclude_multiline_group(
++    tmp_path_factory: pytest.TempPathFactory,
++) -> None:
++    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
++    build_file_tree(
++        {
++            src / "copier.yml": """\
++                flag:
++                  type: bool
++                  default: true
++                _exclude:
++                  - |
++                    {% if flag %}
++                    aaaa.txt
++                    bbbb.txt
++                    {% endif %}
++                  - cccc.txt
++                """,
++            src / "aaaa.txt": "",
++            src / "bbbb.txt": "",
++            src / "cccc.txt": "",
++            src / "dddd.txt": "",
++        }
++    )
++    run_copy(str(src), dst, quiet=True, defaults=True)
++    assert not (dst / "aaaa.txt").exists()
++    assert not (dst / "bbbb.txt").exists()
++    assert not (dst / "cccc.txt").exists()
++    assert (dst / "dddd.txt").exists()
++
++
+ def test_config_exclude_extended(tmp_path_factory: pytest.TempPathFactory) -> None:
+     src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+     build_file_tree({src / "copier.yml": "_exclude: ['*.txt']", src / "aaaa.txt": ""})

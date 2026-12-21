@@ -1,0 +1,132 @@
+diff --git a/src/a2a/compat/v0_3/jsonrpc_transport.py b/src/a2a/compat/v0_3/jsonrpc_transport.py
+index 469f0ae..0c374d0 100644
+--- a/src/a2a/compat/v0_3/jsonrpc_transport.py
++++ b/src/a2a/compat/v0_3/jsonrpc_transport.py
+@@ -419,7 +419,28 @@ class CompatJsonRpcTransport(ClientTransport):
+         return response_data
+ 
+     def _handle_http_error(self, e: HTTPStatusError) -> NoReturn:
+-        """Handles HTTP errors for standard requests."""
++        """Raises the A2A error carried by a non-2xx JSON-RPC response.
++
++        Some servers send a JSON-RPC error object with a non-2xx status. Only
++        a JSON-RPC 2.0 error with a known A2A code is mapped; any other body,
++        such as a gateway's own error, raises the generic HTTP error.
++        """
++        try:
++            body = e.response.json()
++        except ValueError:  # Not JSON, or not valid UTF-8.
++            body = None
++        error = (
++            body.get('error')
++            if isinstance(body, dict) and body.get('jsonrpc') == '2.0'
++            else None
++        )
++        if isinstance(error, dict):
++            code = error.get('code')
++            if (
++                isinstance(code, int)
++                and code in _JSON_RPC_ERROR_CODE_TO_A2A_ERROR
++            ):
++                raise self._create_jsonrpc_error(error) from e
+         raise A2AClientError(f'HTTP Error: {e.response.status_code}') from e
+ 
+     async def _send_stream_request(
+diff --git a/tests/compat/v0_3/test_jsonrpc_transport.py b/tests/compat/v0_3/test_jsonrpc_transport.py
+index 19514c8..f71bee3 100644
+--- a/tests/compat/v0_3/test_jsonrpc_transport.py
++++ b/tests/compat/v0_3/test_jsonrpc_transport.py
+@@ -1,3 +1,5 @@
++import json
++
+ from unittest.mock import AsyncMock, MagicMock, patch
+ 
+ import pytest
+@@ -26,7 +28,11 @@ from a2a.types.a2a_pb2 import (
+     TaskState,
+ )
+ from a2a.utils._httpx_compat import httpx_lib
+-from a2a.utils.errors import InvalidParamsError, TaskNotFoundError
++from a2a.utils.errors import (
++    InternalError,
++    InvalidParamsError,
++    TaskNotFoundError,
++)
+ 
+ 
+ pytestmark = pytest.mark.httpx2
+@@ -671,3 +677,74 @@ async def test_compat_jsonrpc_transport_delete_push_config_null_result(
+         task_id='task-123', id='push-123'
+     )
+     assert await transport.delete_task_push_notification_config(req) is None
++
++
++class TestCompatJsonRpcErrorWithNonSuccessStatus:
++    """A v0.3 JSON-RPC error body maps to its A2A error whatever the status."""
++
++    @staticmethod
++    def _error_body(code: int, message: str) -> dict[str, object]:
++        return {
++            'jsonrpc': '2.0',
++            'id': '1',
++            'error': {'code': code, 'message': message},
++        }
++
++    @pytest.mark.parametrize(
++        ('status_code', 'code', 'expected_error'),
++        [
++            pytest.param(500, -32603, InternalError, id='500-internal'),
++            pytest.param(404, -32001, TaskNotFoundError, id='404-not-found'),
++        ],
++    )
++    @pytest.mark.asyncio
++    async def test_unary_maps_error_body(
++        self,
++        agent_card: AgentCard,
++        status_code: int,
++        code: int,
++        expected_error: type[Exception],
++    ) -> None:
++        body = self._error_body(code, 'server says why')
++        mock_transport = httpx_lib.MockTransport(
++            lambda request: httpx_lib.Response(status_code, json=body)
++        )
++        async with httpx_lib.AsyncClient(
++            transport=mock_transport
++        ) as http_client:
++            transport = CompatJsonRpcTransport(
++                http_client, agent_card, 'http://example.com'
++            )
++            with pytest.raises(expected_error, match='server says why'):
++                await transport.get_task(GetTaskRequest(id='task-1'))
++
++    @pytest.mark.parametrize(
++        'content',
++        [
++            pytest.param(b'<html>Bad Gateway</html>', id='html'),
++            pytest.param(b'{"detail": "upstream down"}', id='json-not-rpc'),
++            pytest.param(
++                json.dumps(
++                    {'jsonrpc': '2.0', 'id': '1', 'error': {'code': -32050}}
++                ).encode(),
++                id='rpc-unknown-code',
++            ),
++        ],
++    )
++    @pytest.mark.asyncio
++    async def test_other_bodies_raise_http_error(
++        self, agent_card: AgentCard, content: bytes
++    ) -> None:
++        mock_transport = httpx_lib.MockTransport(
++            lambda request: httpx_lib.Response(502, content=content)
++        )
++        async with httpx_lib.AsyncClient(
++            transport=mock_transport
++        ) as http_client:
++            transport = CompatJsonRpcTransport(
++                http_client, agent_card, 'http://example.com'
++            )
++            with pytest.raises(A2AClientError) as exc_info:
++                await transport.get_task(GetTaskRequest(id='task-1'))
++        assert type(exc_info.value) is A2AClientError
++        assert str(exc_info.value) == 'HTTP Error: 502'

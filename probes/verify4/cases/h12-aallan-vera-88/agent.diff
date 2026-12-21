@@ -1,0 +1,288 @@
+diff --git a/tests/test_verifier.py b/tests/test_verifier.py
+index e9dcafe..30b2804 100644
+--- a/tests/test_verifier.py
++++ b/tests/test_verifier.py
+@@ -892,3 +892,72 @@ fn bad(@Int -> @Int)
+ """, "precondition")
+         # Check that the error mentions the callee name
+         assert any("non_zero" in e.description for e in errors)
++
++
++# =====================================================================
++# Pipe operator (a |> f(...)) desugars to f(a, ...) for verification
++# =====================================================================
++
++class TestPipeOperatorVerification:
++    def test_pipe_contract_verified_tier1(self) -> None:
++        result = _verify("""
++fn inc(@Int -> @Int)
++  requires(true)
++  ensures(@Int.result == @Int.0 + 1)
++  effects(pure)
++{ @Int.0 + 1 }
++
++fn twice_inc(@Int -> @Int)
++  requires(true)
++  ensures(@Int.result == @Int.0 + 2)
++  effects(pure)
++{ @Int.0 |> inc() |> inc() }
++""")
++        errors = [d for d in result.diagnostics if d.severity == "error"]
++        assert errors == []
++        assert result.summary.tier3_runtime == 0
++
++    def test_pipe_with_extra_args_verified(self) -> None:
++        _verify_ok("""
++fn add(@Int, @Int -> @Int)
++  requires(true)
++  ensures(@Int.result == @Int.1 + @Int.0)
++  effects(pure)
++{ @Int.1 + @Int.0 }
++
++fn add_three(@Int -> @Int)
++  requires(true)
++  ensures(@Int.result == @Int.0 + 3)
++  effects(pure)
++{ @Int.0 |> add(3) }
++""")
++
++    def test_pipe_false_postcondition_detected(self) -> None:
++        _verify_err("""
++fn inc(@Int -> @Int)
++  requires(true)
++  ensures(@Int.result == @Int.0 + 1)
++  effects(pure)
++{ @Int.0 + 1 }
++
++fn bad(@Int -> @Int)
++  requires(true)
++  ensures(@Int.result == @Int.0 + 2)
++  effects(pure)
++{ @Int.0 |> inc() }
++""", "postcondition")
++
++    def test_pipe_precondition_of_callee_checked(self) -> None:
++        _verify_err("""
++fn non_zero(@Int -> @Int)
++  requires(@Int.0 != 0)
++  ensures(true)
++  effects(pure)
++{ @Int.0 }
++
++fn bad(@Int -> @Int)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{ 0 |> non_zero() }
++""", "precondition")
+diff --git a/tests/test_wasm.py b/tests/test_wasm.py
+index d319678..f8bcc80 100644
+--- a/tests/test_wasm.py
++++ b/tests/test_wasm.py
+@@ -253,3 +253,80 @@ fn invert(@Bool -> @Bool)
+ """
+         assert _run(source, "invert", [1]) == 0
+         assert _run(source, "invert", [0]) == 1
++
++
++# =====================================================================
++# Pipe operator (a |> f(...)) desugars to f(a, ...) for codegen
++# =====================================================================
++
++class TestPipeOperatorCodegen:
++    def test_pipe_compiles_and_runs(self) -> None:
++        src = """
++fn inc(@Int -> @Int)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{ @Int.0 + 1 }
++
++fn double(@Int -> @Int)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{ @Int.0 * 2 }
++
++fn f(@Int -> @Int)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{ @Int.0 |> inc() |> double() }
++"""
++        assert _run(src, fn="f", args=[4]) == 10
++
++    def test_pipe_with_extra_args(self) -> None:
++        src = """
++fn add(@Int, @Int -> @Int)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{ @Int.1 + @Int.0 }
++
++fn f(@Int -> @Int)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{ @Int.0 |> add(3) }
++"""
++        assert _run(src, fn="f", args=[4]) == 7
++
++    def test_nested_pipe_inside_call_argument(self) -> None:
++        src = """
++fn add(@Int, @Int -> @Int)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{ @Int.1 + @Int.0 }
++
++fn f(@Int -> @Int)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{ add(@Int.0 |> add(1), 10) }
++"""
++        assert _run(src, fn="f", args=[5]) == 16
++
++    def test_pipe_bool_result(self) -> None:
++        src = """
++fn is_pos(@Int -> @Bool)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{ @Int.0 > 0 }
++
++fn f(@Int -> @Bool)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{ @Int.0 |> is_pos() }
++"""
++        assert _run(src, fn="f", args=[5]) == 1
++        assert _run(src, fn="f", args=[-5]) == 0
+diff --git a/vera/ast.py b/vera/ast.py
+index 73167e6..7fb5dc7 100644
+--- a/vera/ast.py
++++ b/vera/ast.py
+@@ -688,3 +688,16 @@ class _TupleDestruct:
+     """Sentinel: tuple destructuring pattern."""
+     constructor: str
+     type_bindings: tuple[TypeExpr, ...]
++
++
++def desugar_pipe(expr: Expr) -> Expr:
++    """Rewrite ``a |> f(args)`` as the call ``f(a, args)``.
++
++    Any other expression (including a pipe whose right side is not a
++    call) is returned unchanged.
++    """
++    if (isinstance(expr, BinaryExpr) and expr.op == BinOp.PIPE
++            and isinstance(expr.right, FnCall)):
++        return FnCall(expr.right.name, (expr.left,) + expr.right.args,
++                      span=expr.span)
++    return expr
+diff --git a/vera/codegen.py b/vera/codegen.py
+index 530bacd..35ee76c 100644
+--- a/vera/codegen.py
++++ b/vera/codegen.py
+@@ -487,6 +487,7 @@ class CodeGenerator:
+         instances: dict[str, set[tuple[str, ...]]],
+     ) -> None:
+         """Walk an expression tree collecting generic call sites."""
++        expr = ast.desugar_pipe(expr)
+         if isinstance(expr, ast.FnCall) and expr.name in generic_decls:
+             decl = generic_decls[expr.name]
+             type_args = self._infer_type_args_from_call(
+@@ -625,6 +626,7 @@ class CodeGenerator:
+         generic_decls: dict[str, ast.FnDecl] | None = None,
+     ) -> str | None:
+         """Infer the simple Vera type name of an expression."""
++        expr = ast.desugar_pipe(expr)
+         if isinstance(expr, ast.IntLit):
+             return "Int"
+         if isinstance(expr, ast.BoolLit):
+diff --git a/vera/smt.py b/vera/smt.py
+index bd3a163..60eaacd 100644
+--- a/vera/smt.py
++++ b/vera/smt.py
+@@ -170,6 +170,8 @@ class SmtContext:
+         Returns None if the expression contains unsupported constructs
+         (triggers Tier 3 fallback).
+         """
++        expr = ast.desugar_pipe(expr)
++
+         if isinstance(expr, ast.IntLit):
+             return z3.IntVal(expr.value)
+ 
+@@ -262,7 +264,7 @@ class SmtContext:
+         if op == ast.BinOp.IMPLIES:
+             return z3.Implies(left, right)
+ 
+-        # Pipe — unsupported in verification context
++        # Pipe with a non-call right side — unsupported (see desugar_pipe)
+         return None
+ 
+     def _translate_unary(
+diff --git a/vera/wasm.py b/vera/wasm.py
+index ac1e93d..a52d889 100644
+--- a/vera/wasm.py
++++ b/vera/wasm.py
+@@ -326,6 +326,8 @@ class WasmContext:
+         Returns a list of WAT instruction strings, or None if the
+         expression contains unsupported constructs (function skipped).
+         """
++        expr = ast.desugar_pipe(expr)
++
+         if isinstance(expr, ast.IntLit):
+             return [f"i64.const {expr.value}"]
+ 
+@@ -517,7 +519,7 @@ class WasmContext:
+         if op == ast.BinOp.IMPLIES:
+             return left + ["i32.eqz"] + right + ["i32.or"]
+ 
+-        # Pipe — unsupported
++        # Pipe with a non-call right side — unsupported (see desugar_pipe)
+         return None
+ 
+     def _infer_expr_wasm_type(self, expr: ast.Expr) -> str | None:
+@@ -526,6 +528,7 @@ class WasmContext:
+         Returns "i64" for Int/Nat, "f64" for Float64, "i32" for Bool,
+         None for unknown/Unit.  Used to select the correct operators.
+         """
++        expr = ast.desugar_pipe(expr)
+         if isinstance(expr, ast.IntLit):
+             return "i64"
+         if isinstance(expr, ast.FloatLit):
+@@ -684,7 +687,7 @@ class WasmContext:
+ 
+     def _infer_block_result_type(self, block: ast.Block) -> str | None:
+         """Infer the WAT result type of a block from its final expression."""
+-        expr = block.expr
++        expr = ast.desugar_pipe(block.expr)
+         if isinstance(expr, ast.IntLit):
+             return "i64"
+         if isinstance(expr, ast.FloatLit):
+@@ -935,6 +938,7 @@ class WasmContext:
+ 
+     def _infer_vera_type(self, expr: ast.Expr) -> str | None:
+         """Infer the Vera type name of an expression for call rewriting."""
++        expr = ast.desugar_pipe(expr)
+         if isinstance(expr, ast.IntLit):
+             return "Int"
+         if isinstance(expr, ast.BoolLit):
+@@ -1577,6 +1581,7 @@ class WasmContext:
+         seen: set[tuple[str, int]],
+     ) -> None:
+         """Recursively walk an expression to find free variable references."""
++        expr = ast.desugar_pipe(expr)
+         if isinstance(expr, ast.SlotRef):
+             type_name = expr.type_name
+             if expr.type_args:
+@@ -2102,6 +2107,7 @@ class WasmContext:
+         and produce no stack value.  UnitLit also produces nothing.
+         Effect op calls like put() are also void.
+         """
++        expr = ast.desugar_pipe(expr)
+         if isinstance(expr, ast.QualifiedCall):
+             return True  # effect ops return Unit (void)
+         if isinstance(expr, ast.UnitLit):

@@ -1,0 +1,63 @@
+diff --git a/sqlglot/dialects/snowflake.py b/sqlglot/dialects/snowflake.py
+index f563633..939d06a 100644
+--- a/sqlglot/dialects/snowflake.py
++++ b/sqlglot/dialects/snowflake.py
+@@ -1048,22 +1048,14 @@ class Snowflake(Dialect):
+             name = this.name.upper()
+ 
+             if name.startswith("EPOCH"):
+-                if name == "EPOCH_MILLISECOND":
+-                    scale = 10**3
+-                elif name == "EPOCH_MICROSECOND":
+-                    scale = 10**6
+-                elif name == "EPOCH_NANOSECOND":
+-                    scale = 10**9
+-                else:
+-                    scale = None
+-
+                 ts = self.expression(exp.Cast, this=expression, to=exp.DataType.build("TIMESTAMP"))
+-                to_unix: exp.Expression = self.expression(exp.TimeToUnix, this=ts)
+ 
+-                if scale:
+-                    to_unix = exp.Mul(this=to_unix, expression=exp.Literal.number(scale))
++                # Sub-second epoch parts are extracted directly, since scaling epoch seconds by
++                # a constant would lose precision
++                if name in ("EPOCH_MILLISECOND", "EPOCH_MICROSECOND", "EPOCH_NANOSECOND"):
++                    return self.expression(exp.Extract, this=this, expression=ts)
+ 
+-                return to_unix
++                return self.expression(exp.TimeToUnix, this=ts)
+ 
+             return self.expression(exp.Extract, this=this, expression=expression)
+ 
+diff --git a/tests/dialects/test_snowflake.py b/tests/dialects/test_snowflake.py
+index 148667a..f704924 100644
+--- a/tests/dialects/test_snowflake.py
++++ b/tests/dialects/test_snowflake.py
+@@ -2183,8 +2183,24 @@ class TestSnowflake(Validator):
+         self.validate_all(
+             "SELECT DATE_PART(epoch_milliseconds, foo) as ddate from table_name",
+             write={
+-                "snowflake": "SELECT EXTRACT(epoch_second FROM CAST(foo AS TIMESTAMP)) * 1000 AS ddate FROM table_name",
+-                "presto": "SELECT TO_UNIXTIME(CAST(foo AS TIMESTAMP)) * 1000 AS ddate FROM table_name",
++                "snowflake": "SELECT DATE_PART(EPOCH_MILLISECOND, CAST(foo AS TIMESTAMP)) AS ddate FROM table_name",
++                "presto": "SELECT EXTRACT(EPOCH_MILLISECOND FROM CAST(foo AS TIMESTAMP)) AS ddate FROM table_name",
++            },
++        )
++        self.validate_identity(
++            "SELECT DATE_PART(EPOCH_MILLISECOND, CURRENT_TIMESTAMP()) AS a",
++            "SELECT DATE_PART(EPOCH_MILLISECOND, CAST(CURRENT_TIMESTAMP() AS TIMESTAMP)) AS a",
++        )
++        self.validate_all(
++            "SELECT DATE_PART(epoch_microseconds, foo) as ddate from table_name",
++            write={
++                "snowflake": "SELECT DATE_PART(EPOCH_MICROSECOND, CAST(foo AS TIMESTAMP)) AS ddate FROM table_name",
++            },
++        )
++        self.validate_all(
++            "SELECT DATE_PART(epoch_nanoseconds, foo) as ddate from table_name",
++            write={
++                "snowflake": "SELECT DATE_PART(EPOCH_NANOSECOND, CAST(foo AS TIMESTAMP)) AS ddate FROM table_name",
+             },
+         )
+         self.validate_all(

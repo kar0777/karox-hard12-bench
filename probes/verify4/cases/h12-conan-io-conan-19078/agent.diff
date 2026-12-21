@@ -1,0 +1,52 @@
+diff --git a/conan/api/subapi/config.py b/conan/api/subapi/config.py
+index 9d7064c..a0e88d9 100644
+--- a/conan/api/subapi/config.py
++++ b/conan/api/subapi/config.py
+@@ -26,6 +26,15 @@ class ConfigAPI:
+         self._conan_api = conan_api
+         self._helpers = helpers
+ 
++    @property
++    def settings_yml(self):
++        """ return the effective settings definition of the Conan home folder, as a ``Settings``
++        object, loaded from ``settings.yml`` and merged with ``settings_user.yml`` if it exists.
++        Its ``possible_values()`` method returns the allowed values of every setting, e.g.
++        ``{"os": ["Windows", "Linux", ...], "arch": [...], ...}``
++        """
++        return self._helpers.settings_yml
++
+     def home(self):
+         """ return the current Conan home folder containing the configuration files like
+         remotes, settings, profiles, and the packages cache. It is provided for debugging
+diff --git a/test/integration/command/config_test.py b/test/integration/command/config_test.py
+index 3f80aef..f109960 100644
+--- a/test/integration/command/config_test.py
++++ b/test/integration/command/config_test.py
+@@ -7,6 +7,7 @@ import pytest
+ from conan.api.conan_api import ConanAPI
+ from conan.test.assets.genconanfile import GenConanfile
+ from conan.internal.model.conf import BUILT_IN_CONFS
++from conan.internal.util.files import save
+ from conan.test.utils.test_files import temp_folder
+ from conan.test.utils.tools import TestClient
+ from conan.test.utils.env import environment_update
+@@ -289,3 +290,19 @@ def test_config_reinit_core_conf():
+     """)})
+     tc.run("foo -cc core.upload:retry=7")
+     assert "Retry: 7" in tc.out
++
++
++def test_config_api_settings_yml_possible_values():
++    """ the public ConfigAPI exposes the effective settings.yml (merged with settings_user.yml)
++    """
++    cache_folder = temp_folder()
++    api = ConanAPI(cache_folder)
++    possible = api.config.settings_yml.possible_values()
++    assert "Linux" in possible["os"]
++    assert "gcc" in possible["compiler"]
++    save(os.path.join(cache_folder, "settings_user.yml"),
++         "os:\n  MyOS: null\n")
++    api = ConanAPI(cache_folder)
++    possible = api.config.settings_yml.possible_values()
++    assert "MyOS" in possible["os"]
++    assert "Linux" in possible["os"]
