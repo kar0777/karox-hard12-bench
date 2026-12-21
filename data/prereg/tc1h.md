@@ -25,3 +25,5 @@
 - Notes shown: test clock 18 times in 13/84 trials; syntax check 0 times.
 - Rule: time upper 1.14 >= 1.0 and lower 0.84 <= 1.0 -> INCONCLUSIVE. Not adopted.
 - Eval price ~$3.8 for both arms; real Haiku spend ~2x (~$7.5).
+- Correction: the reasoning gate "PASS" is empty here (0 replies checked on the anthropic lane), and the ~$7.5 is an
+  estimate (eval price x2), not a dashboard figure.
