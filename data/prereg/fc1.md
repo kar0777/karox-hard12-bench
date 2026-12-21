@@ -26,3 +26,10 @@ tests get a stub (the trial's own diff, "All checks passed!", or no output). A =
 change is verified, the whole suite is CI's job, no more tests unless the code is edited or the user asked. 4 samples per case and arm.
 Primary: share of continuations that run tests again before the final answer. ADOPT B if it falls by >= 40% of A's share and the
 share of whole-suite runs does not rise; otherwise keep A.
+
+### Replay result (2026-12-22, 24 continuations per arm, $0)
+Tests run again: A 7/24, B 3/24 (-57%); whole-suite runs A 4, B 1. Rule met: B ADOPTED, shipped in dev16 (only on a plain `passed` where a new
+test fails or cannot run on the original code and other tests passed too). Honest limits: Fisher p = 0.29, 6 sessions, one model;
+14 of 24 in each arm were still reading or linting at the 8-step cap.
+Classifier corrections, made before the final count: (1) `grep ... pytest` was counted as a test run; (2) commands were split inside quotes and
+`tox.ini` was taken for tox, which had cut three A continuations short: those three were run again (2 of 3 then ran tests).
