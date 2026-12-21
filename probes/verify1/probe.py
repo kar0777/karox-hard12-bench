@@ -2,7 +2,7 @@
 MODE serial: new tests on the fix; new tests on the original code (git stash); neighbour tests - one after another.
 MODE parallel: the same three at once, the original code in a separate work tree.
 MODE warm: the new tests 3x cold and 3x from a spare process that already imported the third-party modules."""
-import glob, json, os, re, subprocess, sys, time, xml.etree.ElementTree as ET
+import glob, json, os, re, shutil, subprocess, sys, time, xml.etree.ElementTree as ET
 mode = sys.argv[1]; W = '/testbed'; os.chdir(W)
 patch = open('/case/agent.diff', 'rb').read()
 sh = lambda c, **k: subprocess.run(c, shell=isinstance(c, str), capture_output=True, text=True, errors='replace', **k)
@@ -40,15 +40,26 @@ if r[2] is None or r[1] == 124: done(void=f'new tests give no report, rc {r[1]}'
 c0 = cpu()
 if mode == 'serial':
     t0 = time.time(); a = finish(start(tests))
-    keep = {t: open(t, 'rb').read() for t in tests}
-    sh(['git', 'stash', 'push', '-q', '--', *[f for f in src]]); b = finish(start(tests)); sh('git stash pop -q')
+    keep = {f: open(f, 'rb').read() for f in src if os.path.isfile(f)}
+    for f in src:                                          # the original code: old content back, new files away
+        old = subprocess.run(['git', 'show', 'HEAD:' + f], capture_output=True)
+        if old.returncode == 0: os.makedirs(os.path.dirname(f) or '.', exist_ok=True); open(f, 'wb').write(old.stdout)
+        elif os.path.exists(f): os.remove(f)
+    b = finish(start(tests))
+    for f in src:
+        if f in keep: open(f, 'wb').write(keep[f])
+        elif os.path.exists(f): os.remove(f)
     c = finish(start(near)); wall = time.time() - t0
 elif mode == 'parallel':
     t0 = time.time(); T = '/tmp/old'
     sh(['git', 'worktree', 'add', '-q', '--detach', T, 'HEAD'])
+    ign, size = sh('git ls-files -z -oi --exclude-standard').stdout.split('\0'), 0
+    for f in ign:                                          # built modules and generated files, as KaroX's baseline does
+        if f and '__pycache__' not in f and not f.endswith('.pyc') and os.path.isfile(f) and size + os.path.getsize(f) < 200e6:
+            size += os.path.getsize(f); os.makedirs(os.path.dirname(f'{T}/{f}'), exist_ok=True); shutil.copy2(f, f'{T}/{f}')
     for t in tests:
         os.makedirs(os.path.dirname(f'{T}/{t}') or T, exist_ok=True); open(f'{T}/{t}', 'wb').write(open(t, 'rb').read())
-    pth = [T] + [T + p[len(W):] for p in sh([sys.executable if False else 'python', '-c', 'import sys;print("\\n".join(sys.path))']).stdout.split('\n') if p.startswith(W + '/')]
+    pth = [T] + [T + p[len(W):] for p in sh(['python', '-c', 'import sys;print("\\n".join(sys.path))']).stdout.split('\n') if p.startswith(W + '/')]
     if os.path.isdir(T + '/src'): pth.append(T + '/src')
     env = dict(os.environ, PYTHONPATH=':'.join(pth))
     q = [start(tests), start(tests, T, env), start(near)]

@@ -13,3 +13,9 @@ cold) repeats disagree with each other is unstable and not counted.
 original code, and warm gives the cold outcomes, in >= 90% each; (c) with the measured medians in the simulation over the
 327 recorded trials, the package at HALF effect of part 3 gives geo wall <= 0.85; (d) peak memory parallel / serial <= 1.5
 (median). Otherwise NO-GO. GO means "build", not "adopt": whether a model uses the call needs a model run.
+
+**Amendment (2026-12-21, before the second run).** Run 50887308429 was cancelled after 10 tasks, which I had read. Two probe
+faults: (1) `git stash` fails when the patch adds files, so "original code" in serial mode was the fixed code (haystack
+10029, 12685, 12907); now old contents are written back file by file. (2) The separate work tree lacked git-ignored built
+files (pyqasm-332); now they are copied, as KaroX's `--baseline-check` already does. The rule is unchanged; all 30 tasks are
+measured again and only the second run counts.
