@@ -5,7 +5,7 @@ sp=importlib.util.spec_from_file_location('mem_audit','mem_audit.py');M=importli
 K={};C={}
 for r in('duel1012h_run','duel13h_run','duel89h_run'):K.update(M.load(r,'karox6'));C.update(M.load(r,'claude-code'))
 eq=[];ratio=[];wr=[];flips=[];clean=[];void={};cpu=[];tog=[];n=0
-for f in sorted(glob.glob(d+'/verify2-*/result.jsonl')):
+for f in sorted(glob.glob(d+'/verify[23]-*/result.jsonl')):
   t=os.path.basename(os.path.dirname(f))[8:];R=[json.loads(l) for l in open(f,encoding='utf8') if l.strip()]
   S=[x for x in R if x['mode']=='serial' and 'wall' in x];T=[x for x in R if x['mode']=='tool' and 'wall' in x]
   if len(S)<2 or len(T)<2 or any(124 in x['rc'] for x in S) or any(z['code'] is None and not z['stopped'] for x in T for z in x['runs']):
@@ -19,7 +19,7 @@ for f in sorted(glob.glob(d+'/verify2-*/result.jsonl')):
   if S[0]['bad']==S[1]['bad']:
     def view(x):
       r=x['runs'];a=r[0]['bad'];old=[z for z in r if z['where']=='old' and not z['stopped']];now=[z for z in r[1:] if z['where']=='now']
-      return [a,old[0]['bad'] if old else None,now[0]['bad'] if now else None]
+      return [a,x.get('old_bad',old[0]['bad'] if old else None),now[0]['bad'] if now else None]
     sb=[None if b is None else sorted(b) for b in S[0]['bad']]
     # a failing first run ends the tool's check: only that part is comparable
     ok=all((v:=view(x))[0]==sb[0] and (bool(sb[0]) or (v[1]==sb[1] and v[2]==sb[2])) for x in T);eq.append(ok)

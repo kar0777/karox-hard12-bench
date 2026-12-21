@@ -1,0 +1,149 @@
+diff --git a/moto/transfer/types.py b/moto/transfer/types.py
+index 57f3be2..2467671 100644
+--- a/moto/transfer/types.py
++++ b/moto/transfer/types.py
+@@ -68,7 +68,7 @@ class User(BaseModel):
+             "Tags": self.tags,
+         }
+ 
+-        return user
++        return _remove_unset_values(user)
+ 
+ 
+ class ServerDomain(str, Enum):
+@@ -115,6 +115,19 @@ class ServerState(str, Enum):
+ AS2_TRANSPORTS_TYPE = list[Literal["HTTP"]]
+ 
+ 
++def _remove_unset_values(value: Any) -> Any:
++    """Recursively drop keys whose value is None, and nested objects left empty.
++
++    AWS omits optional fields that are not set, rather than returning them as null.
++    """
++    if isinstance(value, dict):
++        cleaned = {k: _remove_unset_values(v) for k, v in value.items()}
++        return {k: v for k, v in cleaned.items() if v is not None and v != {}}
++    if isinstance(value, list):
++        return [_remove_unset_values(item) for item in value]
++    return value
++
++
+ @dataclass
+ class Server(BaseModel):
+     region_name: str
+@@ -228,19 +241,21 @@ class Server(BaseModel):
+                 "OnPartialUpload": on_partial_upload,
+             },
+         }
+-        return server
++        return _remove_unset_values(server)
+ 
+     def to_short_dict(self) -> dict[str, Any]:
+-        return {
+-            "Arn": self.arn,
+-            "Domain": self.domain,
+-            "EndpointType": self.endpoint_type,
+-            "IdentityProviderType": self.identity_provider_type,
+-            "LoggingRole": self.logging_role,
+-            "ServerId": self.server_id,
+-            "State": self.state,
+-            "UserCount": self.user_count,
+-        }
++        return _remove_unset_values(
++            {
++                "Arn": self.arn,
++                "Domain": self.domain,
++                "EndpointType": self.endpoint_type,
++                "IdentityProviderType": self.identity_provider_type,
++                "LoggingRole": self.logging_role,
++                "ServerId": self.server_id,
++                "State": self.state,
++                "UserCount": self.user_count,
++            }
++        )
+ 
+ 
+ @dataclass
+@@ -307,11 +322,13 @@ class Connector(BaseModel):  # type: ignore[misc]
+                     "max_concurrent_connections"
+                 ),
+             }
+-        return connector
++        return _remove_unset_values(connector)
+ 
+     def to_short_dict(self) -> dict[str, str]:
+-        return {
+-            "Arn": self.arn,
+-            "ConnectorId": self.connector_id,
+-            "Url": self.url,
+-        }
++        return _remove_unset_values(
++            {
++                "Arn": self.arn,
++                "ConnectorId": self.connector_id,
++                "Url": self.url,
++            }
++        )
+diff --git a/tests/test_transfer/test_transfer.py b/tests/test_transfer/test_transfer.py
+index 60a48cf..3bc812e 100644
+--- a/tests/test_transfer/test_transfer.py
++++ b/tests/test_transfer/test_transfer.py
+@@ -1,5 +1,7 @@
+ """Unit tests for transfer-supported APIs."""
+ 
++import json
++
+ import boto3
+ import pytest
+ from botocore.exceptions import ClientError
+@@ -454,3 +456,50 @@ def test_update_connector_not_found(client):
+             Url="sftp://example.com",
+         )
+     assert exc.value.response["Error"]["Code"] == "ResourceNotFoundException"
++
++
++
++def _raw_response_body(client, operation):
++    """Return the JSON body moto sends, before botocore strips null values."""
++    bodies = []
++
++    def capture(response_dict, **kwargs):
++        bodies.append(json.loads(response_dict["body"]))
++
++    client.meta.events.register(f"before-parse.transfer.{operation}", capture)
++    return bodies
++
++
++def test_describe_server_omits_unset_optional_fields(client):
++    server_id = client.create_server(Protocols=["SFTP"])["ServerId"]
++    bodies = _raw_response_body(client, "DescribeServer")
++    described = client.describe_server(ServerId=server_id)["Server"]
++    raw = bodies[0]["Server"]
++    for key in ["LoggingRole", "Certificate", "HostKeyFingerprint", "Domain"]:
++        assert key not in raw
++        assert key not in described
++    assert "EndpointDetails" not in raw
++    assert "IdentityProviderDetails" not in raw
++    assert described["Protocols"] == ["SFTP"]
++    assert described["State"] == "ONLINE"
++    listed = client.list_servers()["Servers"][0]
++    assert "LoggingRole" not in listed
++    assert "Certificate" not in listed
++
++
++def test_describe_connector_omits_unset_optional_fields(client):
++    connector_id = client.create_connector(
++        Url="sftp://example.com",
++        AccessRole="arn:aws:iam::123456789012:role/access",
++        SftpConfig={"UserSecretId": "secret"},
++    )["ConnectorId"]
++    bodies = _raw_response_body(client, "DescribeConnector")
++    connector = client.describe_connector(ConnectorId=connector_id)["Connector"]
++    raw = bodies[0]["Connector"]
++    assert "LoggingRole" not in raw
++    assert "SecurityPolicyName" not in raw
++    assert "As2Config" not in raw
++    assert raw["SftpConfig"] == {"UserSecretId": "secret"}
++    assert "LoggingRole" not in connector
++    listed = client.list_connectors()["Connectors"][0]
++    assert set(listed.keys()) == {"Arn", "ConnectorId", "Url"}

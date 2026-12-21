@@ -1,0 +1,46 @@
+diff --git a/src/a2a/server/request_handlers/default_request_handler_v2.py b/src/a2a/server/request_handlers/default_request_handler_v2.py
+index dbc196f..fbe2af1 100644
+--- a/src/a2a/server/request_handlers/default_request_handler_v2.py
++++ b/src/a2a/server/request_handlers/default_request_handler_v2.py
+@@ -211,8 +211,8 @@ class DefaultRequestHandlerV2(RequestHandler):
+ 
+         if (
+             self._push_config_store
+-            and params.configuration
+-            and params.configuration.task_push_notification_config
++            and params.HasField('configuration')
++            and params.configuration.HasField('task_push_notification_config')
+         ):
+             await self._push_config_store.set_info(
+                 task_id,
+diff --git a/tests/server/request_handlers/test_default_request_handler_v2.py b/tests/server/request_handlers/test_default_request_handler_v2.py
+index 0e9e3a9..dec6c7d 100644
+--- a/tests/server/request_handlers/test_default_request_handler_v2.py
++++ b/tests/server/request_handlers/test_default_request_handler_v2.py
+@@ -1527,3 +1527,26 @@ async def test_on_get_task_push_notification_config_is_owner_scoped():
+             ),
+             _ctx('bob'),
+         )
++
++
++@pytest.mark.asyncio
++async def test_send_message_config_without_push_config_skips_store_write():
++    """A SendMessageConfiguration without task_push_notification_config must not register a push config."""
++    push_store = InMemoryPushNotificationConfigStore()
++    push_store.set_info = AsyncMock(wraps=push_store.set_info)
++    request_handler = DefaultRequestHandlerV2(
++        agent_executor=HelloAgentExecutor(),
++        task_store=InMemoryTaskStore(),
++        push_config_store=push_store,
++        agent_card=create_default_agent_card(),
++    )
++    params = SendMessageRequest(
++        message=Message(
++            role=Role.ROLE_USER,
++            message_id='msg_no_push',
++            parts=[Part(text='Hi')],
++        ),
++        configuration=SendMessageConfiguration(return_immediately=True),
++    )
++    await request_handler.on_message_send(params, create_server_call_context())
++    push_store.set_info.assert_not_called()

@@ -1,0 +1,139 @@
+diff --git a/graphistry/compute/gfql/cypher/lowering.py b/graphistry/compute/gfql/cypher/lowering.py
+index 0dc44a3..88cf6e2 100644
+--- a/graphistry/compute/gfql/cypher/lowering.py
++++ b/graphistry/compute/gfql/cypher/lowering.py
+@@ -5966,7 +5966,7 @@ def _rewrite_reentry_projection_stage(
+ 
+ 
+ def _rewrite_collect_unwind_reentry_query(query: CypherQuery) -> Optional[CypherQuery]:
+-    if len(query.with_stages) != 1 or len(query.unwinds) != 1 or len(query.reentry_matches) != 1:
++    if not query.with_stages or len(query.unwinds) != 1 or len(query.reentry_matches) != 1:
+         return None
+     prefix_stage = query.with_stages[0]
+     if (
+@@ -6006,7 +6006,7 @@ def _rewrite_collect_unwind_reentry_query(query: CypherQuery) -> Optional[Cypher
+             distinct=bool(collected_match.group(1)),
+         ),
+     )
+-    return replace(query, with_stages=(rewritten_prefix_stage,), unwinds=())
++    return replace(query, with_stages=(rewritten_prefix_stage,) + query.with_stages[1:], unwinds=())
+ 
+ 
+ def _compile_bounded_reentry_query(
+@@ -6025,7 +6025,7 @@ def _compile_bounded_reentry_query(
+                 span=first_unwind.span,
+             )
+         query = rewritten_query
+-    if not query.reentry_matches or len(query.with_stages) != len(query.reentry_matches):
++    if not query.reentry_matches or len(query.with_stages) < len(query.reentry_matches):
+         raise _unsupported_at_span(
+             "Cypher MATCH after WITH is only supported for alternating MATCH ... WITH ... MATCH ... [WITH ... MATCH ...] ... RETURN read shapes in the local compiler",
+             field="match",
+diff --git a/graphistry/compute/gfql/cypher/parser.py b/graphistry/compute/gfql/cypher/parser.py
+index bfec0e6..7162827 100644
+--- a/graphistry/compute/gfql/cypher/parser.py
++++ b/graphistry/compute/gfql/cypher/parser.py
+@@ -1325,6 +1325,7 @@ def _build_transformer(source: str) -> _TransformerLike:
+             use_clause_node: Optional[UseClause] = None
+             stages: List[ProjectionStage] = []
+             ordered_row_items: List[Union[ProjectionStage, UnwindClause]] = []
++            reentry_match_stage_counts: List[int] = []
+             seen_stage = False
+             for item in items:
+                 if isinstance(item, UseClause):
+@@ -1350,6 +1351,7 @@ def _build_transformer(source: str) -> _TransformerLike:
+                         )
+                     if seen_stage:
+                         reentry_match_clauses.append(item)
++                        reentry_match_stage_counts.append(len(stages))
+                     else:
+                         match_clauses.append(item)
+                 elif isinstance(item, WhereClause):
+@@ -1440,7 +1442,7 @@ def _build_transformer(source: str) -> _TransformerLike:
+                     stages[0].clause.kind != "with"
+                     or stages[-1].clause.kind != "return"
+                     or any(stage.clause.kind != "with" for stage in stages[:-1])
+-                    or len(with_stages) != len(reentry_match_clauses)
++                    or any(count != idx + 1 for idx, count in enumerate(reentry_match_stage_counts))
+                 ):
+                     first_match = reentry_match_clauses[0]
+                     raise _to_syntax_error(
+diff --git a/graphistry/tests/compute/gfql/cypher/test_lowering.py b/graphistry/tests/compute/gfql/cypher/test_lowering.py
+index ae2117e..92787ef 100644
+--- a/graphistry/tests/compute/gfql/cypher/test_lowering.py
++++ b/graphistry/tests/compute/gfql/cypher/test_lowering.py
+@@ -2998,6 +2998,74 @@ def test_string_cypher_executes_graph_backed_distinct_unwind_after_with_into_pos
+     )
+ 
+ 
++def _mk_unwind_reentry_trailing_with_graph() -> Any:
++    return _mk_graph(
++        pd.DataFrame(
++            {
++                "id": ["s", "b1", "b2", "c1", "c2"],
++                "label__S": [True, False, False, False, False],
++                "label__B": [False, True, True, False, False],
++                "label__C": [False, False, False, True, True],
++            }
++        ),
++        pd.DataFrame(
++            {
++                "s": ["s", "s", "b1", "b2", "b2"],
++                "d": ["b1", "b2", "c1", "c1", "c2"],
++                "type": ["X", "X", "Y", "Y", "Y"],
++            }
++        ),
++    )
++
++
++def test_string_cypher_executes_graph_backed_unwind_after_with_into_match_then_trailing_with() -> None:
++    graph = _mk_unwind_reentry_trailing_with_graph()
++
++    _assert_query_rows(
++        "MATCH (root:S)-[:X]->(b1:B) "
++        "WITH collect(b1) AS bees "
++        "UNWIND bees AS b2 "
++        "MATCH (b2)-[:Y]->(c:C) "
++        "WITH c.id AS cid, count(DISTINCT c) AS n "
++        "WHERE cid = 'c2' "
++        "RETURN cid, n",
++        [{"cid": "c2", "n": 1}],
++        nodes_df=graph._nodes,
++        edges_df=graph._edges,
++    )
++
++
++def test_string_cypher_executes_graph_backed_distinct_unwind_after_with_into_match_then_trailing_with() -> None:
++    graph = _mk_unwind_reentry_trailing_with_graph()
++
++    _assert_query_rows(
++        "MATCH (root:S)-[:X]->(b1:B) "
++        "WITH collect(DISTINCT b1) AS bees "
++        "UNWIND bees AS b2 "
++        "MATCH (b2)-[:Y]->(c:C) "
++        "WITH c.id AS cid "
++        "RETURN cid "
++        "ORDER BY cid",
++        [{"cid": "c1"}, {"cid": "c2"}],
++        nodes_df=graph._nodes,
++        edges_df=graph._edges,
++    )
++
++
++def test_string_cypher_failfast_rejects_consecutive_match_after_unwind_reentry_with() -> None:
++    query = (
++        "MATCH (root:S)-[:X]->(b1:B) "
++        "WITH collect(b1) AS bees "
++        "UNWIND bees AS b2 "
++        "MATCH (b2)-[:Y]->(c:C) "
++        "MATCH (c)-[:Y]->(d:C) "
++        "RETURN d.id AS id"
++    )
++
++    with pytest.raises(GFQLSyntaxError, match="alternating MATCH \\.\\.\\. WITH \\.\\.\\. MATCH"):
++        compile_cypher(query)
++
++
+ def test_string_cypher_executes_graph_backed_unwind_after_with_into_post_with_match_on_cudf() -> None:
+     graph = _mk_cudf_graph(
+         pd.DataFrame(

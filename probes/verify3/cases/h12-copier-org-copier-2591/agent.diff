@@ -1,0 +1,57 @@
+diff --git a/copier/_template.py b/copier/_template.py
+index 7650e66..405fcbc 100644
+--- a/copier/_template.py
++++ b/copier/_template.py
+@@ -587,7 +587,16 @@ class Template:
+         format, which wouldn't be understood by the underlying VCS system. This
+         property returns the expanded version, which should work properly.
+         """
+-        return get_repo(self.url) or self.url
++        result = get_repo(self.url)
++        if result is None:
++            return self.url
++        # Local repos may be given as relative paths, which git would resolve
++        # against its own working directory. Make them absolute.
++        with suppress(OSError):
++            local_path = Path(result)
++            if local_path.exists():
++                return local_path.resolve().as_posix()
++        return result
+ 
+     @cached_property
+     def version(self) -> Version | None:
+diff --git a/tests/test_config.py b/tests/test_config.py
+index bc60fc8..4ca078d 100644
+--- a/tests/test_config.py
++++ b/tests/test_config.py
+@@ -16,7 +16,13 @@ from copier._template import DEFAULT_EXCLUDE, Task, Template, load_template_conf
+ from copier._types import AnyByStrDict
+ from copier.errors import InvalidConfigFileError, MultipleConfigFilesError
+ 
+-from .helpers import BRACKET_ENVOPS_JSON, SUFFIX_TMPL, build_file_tree, git_init
++from .helpers import (
++    BRACKET_ENVOPS_JSON,
++    SUFFIX_TMPL,
++    build_file_tree,
++    git,
++    git_init,
++)
+ 
+ GOOD_ENV_OPS = {
+     "autoescape": True,
+@@ -729,3 +735,15 @@ def test_secret_question_requires_default_value(
+     build_file_tree({src / "copier.yml": config})
+     with pytest.raises(ValueError, match="Secret question requires a default value"):
+         copier.run_copy(str(src), dst)
++
++
++def test_template_url_expanded_relative_local_repo(
++    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
++) -> None:
++    """A relative path to a local git repo must expand to an absolute URL."""
++    repo = tmp_path / "repo"
++    sub = repo / "a" / "b"
++    sub.mkdir(parents=True)
++    git("-C", repo, "init", "-q")
++    monkeypatch.chdir(sub)
++    assert Template("../..").url_expanded == repo.resolve().as_posix()

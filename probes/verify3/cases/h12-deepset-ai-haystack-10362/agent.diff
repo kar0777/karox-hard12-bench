@@ -1,0 +1,89 @@
+diff --git a/haystack/tools/component_tool.py b/haystack/tools/component_tool.py
+index bc0d14f..18e92c3 100644
+--- a/haystack/tools/component_tool.py
++++ b/haystack/tools/component_tool.py
+@@ -2,6 +2,7 @@
+ #
+ # SPDX-License-Identifier: Apache-2.0
+ 
++import collections.abc
+ from typing import Any, Callable, get_args, get_origin
+ 
+ from pydantic import Field, TypeAdapter, create_model
+@@ -20,10 +21,27 @@ from haystack.tools.from_function import _remove_title_from_schema
+ from haystack.tools.parameters_schema_utils import _get_component_param_descriptions, _resolve_type
+ from haystack.tools.tool import _deserialize_outputs_to_state, _serialize_outputs_to_state
+ from haystack.utils.callable_serialization import deserialize_callable, serialize_callable
++from haystack.utils.type_serialization import _is_union_type
+ 
+ logger = logging.getLogger(__name__)
+ 
+ 
++def _is_callable_type(input_type: Any) -> bool:
++    """
++    Checks whether a type is a callable, or an Optional/Union made only of callables (ignoring None).
++
++    :param input_type: The type to check.
++    :returns: True if the type only accepts callables, False otherwise.
++    """
++    origin = get_origin(input_type)
++    if origin is collections.abc.Callable:
++        return True
++    if _is_union_type(origin):
++        non_none_args = [arg for arg in get_args(input_type) if arg is not type(None)]
++        return bool(non_none_args) and all(_is_callable_type(arg) for arg in non_none_args)
++    return False
++
++
+ class ComponentTool(Tool):
+     """
+     A Tool that wraps Haystack components, allowing them to be used as tools by LLMs.
+@@ -326,6 +344,10 @@ class ComponentTool(Tool):
+             if inputs_from_state is not None and input_name in list(inputs_from_state.values()):
+                 continue
+             input_type = socket.type
++            # Optional callables (e.g. snapshot_callback) are runtime hooks that can't be expressed in JSON schema
++            # and can't be meaningfully provided by an LLM, so they are not exposed as tool parameters
++            if not socket.is_mandatory and _is_callable_type(input_type):
++                continue
+             description = param_descriptions.get(input_name, f"Input '{input_name}' for the component.")
+ 
+             # if the parameter has not a default value, Pydantic requires an Ellipsis (...)
+diff --git a/test/tools/test_component_tool.py b/test/tools/test_component_tool.py
+index e405b26..7c57167 100644
+--- a/test/tools/test_component_tool.py
++++ b/test/tools/test_component_tool.py
+@@ -5,6 +5,7 @@
+ import json
+ import os
+ from dataclasses import dataclass
++from typing import Callable
+ from unittest.mock import patch
+ 
+ import pytest
+@@ -152,6 +153,25 @@ def output_handler(old, new):
+ 
+ 
+ class TestComponentTool:
++    def test_from_component_skips_optional_callable_inputs_in_schema(self):
++        @component
++        class CallbackComponent:
++            @component.output_types(reply=str)
++            def run(self, text: str, snapshot_callback: Callable[[int], str | None] | None = None):
++                """
++                Generates a reply.
++
++                :param text: The input text.
++                :param snapshot_callback: A runtime-only callback.
++                """
++                return {"reply": text}
++
++        tool = ComponentTool(component=CallbackComponent())
++
++        assert "snapshot_callback" not in tool.parameters["properties"]
++        assert tool.parameters["required"] == ["text"]
++        assert tool.invoke(text="hi") == {"reply": "hi"}
++
+     def test_from_component_basic(self):
+         tool = ComponentTool(component=SimpleComponent())
+ 

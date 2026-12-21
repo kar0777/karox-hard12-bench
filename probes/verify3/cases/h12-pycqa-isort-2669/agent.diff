@@ -1,0 +1,86 @@
+diff --git a/isort/core.py b/isort/core.py
+index 24523a3..bbe0969 100644
+--- a/isort/core.py
++++ b/isort/core.py
+@@ -186,6 +186,7 @@ def process(
+                         str(code_sorting),
+                         extension,
+                         config=_indented_config(config, indent),
++                        line_separator=line_separator,
+                     ),
+                     code_sorting_indent,
+                 )
+@@ -303,6 +304,7 @@ def process(
+                                 str(code_sorting),
+                                 extension,
+                                 config=_indented_config(config, indent),
++                                line_separator=line_separator,
+                             ),
+                             code_sorting_indent,
+                         )
+diff --git a/isort/literal.py b/isort/literal.py
+index 51dfef9..bf9a34a 100644
+--- a/isort/literal.py
++++ b/isort/literal.py
+@@ -27,9 +27,16 @@ def assignments(code: str) -> str:
+     )
+ 
+ 
+-def assignment(code: str, sort_type: str, extension: str, config: Config = DEFAULT_CONFIG) -> str:
++def assignment(
++    code: str,
++    sort_type: str,
++    extension: str,
++    config: Config = DEFAULT_CONFIG,
++    line_separator: str = "\n",
++) -> str:
+     """Sorts the literal present within the provided code against the provided sort type,
+-    returning the sorted representation of the source code.
++    returning the sorted representation of the source code. Newlines in the generated
++    code use ``line_separator`` so the file's existing line endings are preserved.
+     """
+     if sort_type == "assignments":
+         return assignments(code)
+@@ -61,6 +68,7 @@ def assignment(code: str, sort_type: str, extension: str, config: Config = DEFAU
+         sorted_value_code = config.formatting_function(
+             sorted_value_code, extension, config
+         ).rstrip()
++    sorted_value_code = sorted_value_code.replace("\n", line_separator or "\n")
+ 
+     # Preserve anything that followed the literal (e.g. a trailing comment like
+     # ``__all__ = ["b", "a"]  # exports``). The value node's end position marks
+diff --git a/tests/unit/test_regressions.py b/tests/unit/test_regressions.py
+index 21a296f..87cea98 100644
+--- a/tests/unit/test_regressions.py
++++ b/tests/unit/test_regressions.py
+@@ -2596,3 +2596,30 @@ def test_hanging_indent_with_parentheses_keeps_syntax_out_of_trailing_comments()
+                         include_trailing_comma=trailing_comma,
+                     )
+                     ast.parse(output)  # must never raise
++
++
++def test_sort_reexports_preserves_crlf_line_endings_issue_2619():
++    """``--sort-reexports`` must not mix in LF newlines when the file uses CRLF endings.
++
++    The sorted ``__all__`` used to be rendered with hardcoded ``"\\n"`` separators, which
++    made editors and ``mixed-line-endings`` hooks rewrite the file on every run.
++    """
++    test_input = (
++        "from .somewhere import FirstClass, SecondClass\r\n"
++        "\r\n"
++        "__all__ = (\r\n"
++        '    "SecondClass",\r\n'
++        '    "FirstClass",\r\n'
++        ")\r\n"
++    )
++    expected_output = (
++        "from .somewhere import FirstClass, SecondClass\r\n"
++        "\r\n"
++        "__all__ = (\r\n"
++        '    "FirstClass",\r\n'
++        '    "SecondClass",\r\n'
++        ")\r\n"
++    )
++    output = isort.code(test_input, profile="black", sort_reexports=True)
++    assert output == expected_output
++    assert output.count("\n") == output.count("\r\n")

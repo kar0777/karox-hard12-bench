@@ -1,0 +1,48 @@
+diff --git a/src/fabric_cicd/constants.py b/src/fabric_cicd/constants.py
+index d86f596..112f9b7 100644
+--- a/src/fabric_cicd/constants.py
++++ b/src/fabric_cicd/constants.py
+@@ -95,15 +95,15 @@ SERIAL_ITEM_PUBLISH_ORDER: dict[int, ItemType] = {
+     8: ItemType.ENVIRONMENT,
+     9: ItemType.USER_DATA_FUNCTION,
+     10: ItemType.EVENTHOUSE,
+-    11: ItemType.SPARK_JOB_DEFINITION,
+-    12: ItemType.NOTEBOOK,
+-    13: ItemType.SEMANTIC_MODEL,
+-    14: ItemType.REPORT,
+-    15: ItemType.PAGINATED_REPORT,
+-    16: ItemType.COPY_JOB,
+-    17: ItemType.DATA_BUILD_TOOL_JOB,
+-    18: ItemType.KQL_DATABASE,
+-    19: ItemType.KQL_QUERYSET,
++    11: ItemType.KQL_DATABASE,
++    12: ItemType.KQL_QUERYSET,
++    13: ItemType.SPARK_JOB_DEFINITION,
++    14: ItemType.NOTEBOOK,
++    15: ItemType.SEMANTIC_MODEL,
++    16: ItemType.REPORT,
++    17: ItemType.PAGINATED_REPORT,
++    18: ItemType.COPY_JOB,
++    19: ItemType.DATA_BUILD_TOOL_JOB,
+     20: ItemType.DATAFLOW,
+     21: ItemType.DATA_PIPELINE,
+     22: ItemType.REFLEX,
+diff --git a/tests/test_publish.py b/tests/test_publish.py
+index 31eded4..ac73f6c 100644
+--- a/tests/test_publish.py
++++ b/tests/test_publish.py
+@@ -457,6 +457,14 @@ def test_mirrored_azure_databricks_catalog_publish_and_unpublish_order(monkeypat
+     assert ItemType.MIRRORED_DATABASE.value not in constants.UNPUBLISH_FLAG_MAPPING
+ 
+ 
++def test_kql_database_publishes_before_semantic_model():
++    """Semantic models reference KQL databases, so the database must be published first."""
++    order = list(constants.SERIAL_ITEM_PUBLISH_ORDER.values())
++    assert order.index(ItemType.EVENTHOUSE) < order.index(ItemType.KQL_DATABASE)
++    assert order.index(ItemType.KQL_DATABASE) < order.index(ItemType.KQL_QUERYSET) < order.index(ItemType.SEMANTIC_MODEL)
++    assert order.index(ItemType.KQL_DATABASE) < order.index(ItemType.KQL_DASHBOARD)
++
++
+ def test_mirrored_azure_databricks_catalog_unpublishes_only_orphans(
+     mirrored_databricks_workspace, mock_endpoint, monkeypatch
+ ):

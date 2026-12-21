@@ -1,0 +1,80 @@
+diff --git a/sqllineage/core/holders.py b/sqllineage/core/holders.py
+index 13ff979..77d9d9c 100644
+--- a/sqllineage/core/holders.py
++++ b/sqllineage/core/holders.py
+@@ -228,9 +228,12 @@ class SubQueryLineageHolder(ColumnLineageMixin):
+         for src_col in src_table_columns:
+             new_column = Column(src_col.raw_name)
+             new_column.parent = tgt_table
+-            if new_column in target_columns or src_col.raw_name == "*":
++            if src_col.raw_name == "*":
+                 continue
+-            self.graph.add_edge(tgt_table, new_column, type=EdgeType.HAS_COLUMN)
++            # the target column may already exist when expanded from a previous source,
++            # but the lineage from the current source still needs to be linked
++            if new_column not in target_columns:
++                self.graph.add_edge(tgt_table, new_column, type=EdgeType.HAS_COLUMN)
+             self.graph.add_edge(src_col.parent, src_col, type=EdgeType.HAS_COLUMN)
+             self.graph.add_edge(src_col, new_column, type=EdgeType.LINEAGE)
+         # remove wildcard
+diff --git a/tests/sql/column/test_metadata_wildcard.py b/tests/sql/column/test_metadata_wildcard.py
+index 3cbf1c8..ab77146 100644
+--- a/tests/sql/column/test_metadata_wildcard.py
++++ b/tests/sql/column/test_metadata_wildcard.py
+@@ -354,3 +354,56 @@ FROM (SELECT tab_b.col_b AS col_a
+             ),
+         ],
+     )
++
++
++@pytest.mark.parametrize("provider", providers)
++def test_union_wildcard_from_multiple_tables_with_metadata(provider: MetaDataProvider):
++    sql = """insert into db.tbl_u
++    select * from db.tbl_x
++    union
++    select * from db.tbl_y
++    union
++    select * from db.tbl_z
++    """
++    assert_column_lineage_equal(
++        sql,
++        [
++            (
++                ColumnQualifierTuple("id", "db.tbl_x"),
++                ColumnQualifierTuple("id", "db.tbl_u"),
++            ),
++            (
++                ColumnQualifierTuple("a", "db.tbl_x"),
++                ColumnQualifierTuple("a", "db.tbl_u"),
++            ),
++            (
++                ColumnQualifierTuple("b", "db.tbl_x"),
++                ColumnQualifierTuple("b", "db.tbl_u"),
++            ),
++            (
++                ColumnQualifierTuple("id", "db.tbl_y"),
++                ColumnQualifierTuple("id", "db.tbl_u"),
++            ),
++            (
++                ColumnQualifierTuple("h", "db.tbl_y"),
++                ColumnQualifierTuple("h", "db.tbl_u"),
++            ),
++            (
++                ColumnQualifierTuple("i", "db.tbl_y"),
++                ColumnQualifierTuple("i", "db.tbl_u"),
++            ),
++            (
++                ColumnQualifierTuple("pk", "db.tbl_z"),
++                ColumnQualifierTuple("pk", "db.tbl_u"),
++            ),
++            (
++                ColumnQualifierTuple("s", "db.tbl_z"),
++                ColumnQualifierTuple("s", "db.tbl_u"),
++            ),
++            (
++                ColumnQualifierTuple("t", "db.tbl_z"),
++                ColumnQualifierTuple("t", "db.tbl_u"),
++            ),
++        ],
++        metadata_provider=provider,
++    )

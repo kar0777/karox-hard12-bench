@@ -1,0 +1,49 @@
+diff --git a/linopy/constraints.py b/linopy/constraints.py
+index dbd2d2e..f1f10ca 100644
+--- a/linopy/constraints.py
++++ b/linopy/constraints.py
+@@ -1520,7 +1520,10 @@ class Constraint(ConstraintBase):
+         self._data = assign_multiindex_safe(self.data, dual=value)
+ 
+     def has_variable(self, variable: variables.Variable) -> bool:
+-        return bool(self.data["vars"].isin(variable.labels.values.ravel()).any())
++        labels = variable.labels.values.ravel()
++        labels = labels[labels >= 0]
++        used = self.data["vars"]
++        return bool(used.where(used >= 0).isin(labels).any())
+ 
+     def _matrix_export_data(
+         self, label_index: VariableLabelIndex
+diff --git a/test/test_constraints.py b/test/test_constraints.py
+index acc41b2..d14820c 100644
+--- a/test/test_constraints.py
++++ b/test/test_constraints.py
+@@ -455,3 +455,28 @@ class TestConstraintCoordinateAlignment:
+         assert sol.sel(i=0).item() == pytest.approx(100.0)
+         assert sol.sel(i=2).item() == pytest.approx(100.0)
+         assert sol.sel(i=4).item() == pytest.approx(100.0)
++
++
++def test_has_variable_ignores_masked_labels() -> None:
++    idx = pd.Index([0, 1, 2], name="i")
++    m = Model()
++    a = m.add_variables(
++        name="a",
++        lower=0,
++        coords=[idx],
++        mask=xr.DataArray([True, False, True], coords=[idx]),
++    )
++    b = m.add_variables(
++        name="b",
++        lower=0,
++        coords=[idx],
++        mask=xr.DataArray([True, True, False], coords=[idx]),
++    )
++    m.add_constraints(b >= 1, name="only_b")
++
++    # padded term slots (-1) in the constraint must not match masked labels (-1)
++    assert not m.constraints["only_b"].has_variable(a)
++    assert m.constraints["only_b"].has_variable(b)
++
++    m.remove_variables("a")
++    assert "only_b" in m.constraints

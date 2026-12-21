@@ -1,0 +1,134 @@
+diff --git a/CHANGES.md b/CHANGES.md
+index a451916..08f883b 100644
+--- a/CHANGES.md
++++ b/CHANGES.md
+@@ -7,6 +7,9 @@ The released versions correspond to PyPI releases.
+ ### Fixes
+ * fixed a crash if the stack limit was set to a low value
+   (see [#1313](https://github.com/pytest-dev/pyfakefs/issues/1313))
++* adapted the emulation of links with a trailing separator to the behavior
++  of macOS 26 (the link is followed, so `islink`, `lexists` and `readlink`
++  behave differently for circular and broken links)
+ 
+ ## [Version 6.2.0](https://pypi.python.org/pypi/pyfakefs/6.2.0) (2026-04-12)
+ Changes the MRO for file wrappers.
+diff --git a/pyfakefs/fake_filesystem.py b/pyfakefs/fake_filesystem.py
+index f5fdb29..f4567d8 100644
+--- a/pyfakefs/fake_filesystem.py
++++ b/pyfakefs/fake_filesystem.py
+@@ -798,9 +798,7 @@ class FakeFilesystem:
+             if S_ISLNK(file_object.st_mode):
+                 try:
+                     link_object = self.resolve(entry_path)
+-                except OSError as exc:
+-                    if self.is_macos and exc.errno != errno.ENOENT:
+-                        return
++                except OSError:
+                     if self.is_windows_fs:
+                         self.raise_os_error(errno.ENOTDIR, entry_path)
+                     raise
+@@ -2717,12 +2715,10 @@ class FakeFilesystem:
+                 ):
+                     self.raise_os_error(errno.ENOENT, link_target_path)
+                 if self.is_macos:
+-                    # to avoid EEXIST exception, remove the link
+-                    # if it already exists
+-                    if self.exists(link_path, check_link=True):
+-                        self.remove_object(link_path)
+-                else:
+-                    self.raise_os_error(errno.EEXIST, link_target_path)
++                    # the trailing separator makes macOS follow the existing
++                    # (broken) link, whose target does not exist
++                    self.raise_os_error(errno.ENOENT, link_target_path)
++                self.raise_os_error(errno.EEXIST, link_target_path)
+ 
+         # resolve the link path only if it is not a link itself
+         if not self.islink(link_path):
+@@ -2867,8 +2863,6 @@ class FakeFilesystem:
+                 if self.is_windows_fs:
+                     error = errno.ENOTDIR
+                 elif self._is_circular_link(link_obj):
+-                    if self.is_macos:
+-                        return link_obj.path  # type: ignore[return-value]
+                     error = errno.ELOOP
+                 else:
+                     error = errno.ENOENT
+diff --git a/pyfakefs/tests/fake_os_test.py b/pyfakefs/tests/fake_os_test.py
+index 01a49c8..74eed99 100644
+--- a/pyfakefs/tests/fake_os_test.py
++++ b/pyfakefs/tests/fake_os_test.py
+@@ -642,10 +642,11 @@ class FakeOsModuleTest(FakeOsModuleTestBase):
+ 
+     def test_lexists_with_trailing_separator_macos(self):
+         # regression test for #373
++        # since macOS 26, a trailing separator makes the link be followed
+         self.check_macos_only()
+         file_path = self.make_path("foo")
+         self.os.symlink(file_path, file_path)
+-        self.assertTrue(self.os.path.lexists(file_path + self.os.sep))
++        self.assertFalse(self.os.path.lexists(file_path + self.os.sep))
+ 
+     def test_islink_with_trailing_separator_linux_windows(self):
+         self.check_linux_and_windows()
+@@ -656,10 +657,11 @@ class FakeOsModuleTest(FakeOsModuleTestBase):
+ 
+     def test_islink_with_trailing_separator_macos(self):
+         # regression test for #373
++        # since macOS 26, a trailing separator makes the link be followed
+         self.check_macos_only()
+         file_path = self.make_path("foo")
+         self.os.symlink(file_path, file_path)
+-        self.assertTrue(self.os.path.islink(file_path + self.os.sep))
++        self.assertFalse(self.os.path.islink(file_path + self.os.sep))
+ 
+     def test_isfile_with_trailing_separator_linux_windows(self):
+         self.check_linux_and_windows()
+@@ -757,11 +759,17 @@ class FakeOsModuleTest(FakeOsModuleTestBase):
+ 
+     def test_broken_symlink_with_trailing_separator_macos(self):
+         # regression test for #371
++        # since macOS 26, the link with trailing separator is followed
+         self.check_macos_only()
+         file_path = self.make_path("foo")
+         link_path = self.make_path("link")
+         self.os.symlink(file_path, link_path)
+-        self.os.symlink(link_path + self.os.sep, link_path + self.os.sep)
++        self.assert_raises_os_error(
++            errno.ENOENT,
++            self.os.symlink,
++            link_path + self.os.sep,
++            link_path + self.os.sep,
++        )
+ 
+     def test_broken_symlink_with_trailing_separator_windows(self):
+         self.check_windows_only()
+@@ -787,10 +795,13 @@ class FakeOsModuleTest(FakeOsModuleTestBase):
+ 
+     def test_circular_readlink_with_trailing_separator_macos(self):
+         # Regression test for #372
++        # since macOS 26, the link with trailing separator is followed
+         self.check_macos_only()
+         file_path = self.make_path("foo")
+         self.os.symlink(file_path, file_path)
+-        self.os.readlink(file_path + self.os.sep)
++        self.assert_raises_os_error(
++            errno.ELOOP, self.os.readlink, file_path + self.os.sep
++        )
+ 
+     def test_circular_readlink_with_trailing_separator_windows(self):
+         # Regression test for #372
+@@ -2677,12 +2688,13 @@ class FakeOsModuleTest(FakeOsModuleTestBase):
+ 
+     def test_readlink_circular_link_with_trailing_sep_macos(self):
+         # Regression test for #392
++        # since macOS 26, the link with trailing separator is followed
+         self.check_macos_only()
+         path1 = self.make_path("foo")
+         path0 = self.make_path("bar")
+         self.os.symlink(path0, path1)
+         self.os.symlink(path1, path0)
+-        self.assertEqual(path0, self.os.readlink(path0 + self.os.sep))
++        self.assert_raises_os_error(errno.ELOOP, self.os.readlink, path0 + self.os.sep)
+ 
+     def test_readlink_circular_link_with_trailing_sep_windows(self):
+         self.check_windows_only()

@@ -1,0 +1,143 @@
+diff --git a/tests/test_imported_ability_ops_rewrite.py b/tests/test_imported_ability_ops_rewrite.py
+new file mode 100644
+index 0000000..57e8aeb
+--- /dev/null
++++ b/tests/test_imported_ability_ops_rewrite.py
+@@ -0,0 +1,103 @@
++"""Imported function bodies receive the Pass-1.6 ability-op rewrite.
++
++``eq(...)`` / ``compare(...)`` in an IMPORTED function (top-level, direct
++``where``-helper, or nested helper) used to stay a raw call because
++``_rewrite_ability_ops`` only rewrote the local program and monomorphized
++clones.  Pass 2.5 compiles imported bodies directly, so the body was skipped
++and the importer's ``vera compile`` failed with ``unknown func``, even though
++``vera check`` and ``vera verify`` were green.
++"""
++
++from __future__ import annotations
++
++from vera.checker import typecheck_with_artifacts
++from vera.codegen import compile as codegen_compile
++from vera.codegen import execute
++from vera.parser import parse_to_ast
++from vera.resolver import ModuleResolver
++
++_LIB = (
++    "public fn iseq(@Int -> @Bool)\n"
++    "  requires(true) ensures(true) effects(pure)\n"
++    "{ eq(@Int.0, 5) }\n"
++    "\n"
++    "public fn outer(@Int -> @Bool)\n"
++    "  requires(true) ensures(true) effects(pure)\n"
++    "{ child(@Int.0) }\n"
++    "where {\n"
++    "  fn child(@Int -> @Bool)\n"
++    "    requires(true) ensures(true) effects(pure)\n"
++    "  { grand(@Int.0) }\n"
++    "  where {\n"
++    "    fn grand(@Int -> @Bool)\n"
++    "      requires(true) ensures(true) effects(pure)\n"
++    "    { compare(@Int.0, 5) == Less }\n"
++    "  }\n"
++    "}\n"
++    "\n"
++    "public fn wh(@Int -> @Bool)\n"
++    "  requires(true) ensures(true) effects(pure)\n"
++    "{ inner(@Int.0) }\n"
++    "where {\n"
++    "  fn inner(@Int -> @Bool)\n"
++    "    requires(true) ensures(true) effects(pure)\n"
++    "  { eq(@Int.0, 7) }\n"
++    "}\n"
++)
++
++_MAIN = (
++    "import rwlib(iseq, outer, wh);\n"
++    "public fn calliseq(@Unit -> @Bool)\n"
++    "  requires(true) ensures(true) effects(pure)\n"
++    "{ iseq(5) }\n"
++    "public fn callouter(@Int -> @Bool)\n"
++    "  requires(true) ensures(true) effects(pure)\n"
++    "{ outer(@Int.0) }\n"
++    "public fn callwh(@Int -> @Bool)\n"
++    "  requires(true) ensures(true) effects(pure)\n"
++    "{ wh(@Int.0) }\n"
++)
++
++
++def _compile_main(tmp_path):
++    (tmp_path / "rwlib.vera").write_text(_LIB, encoding="utf-8")
++    main_path = tmp_path / "main.vera"
++    main_path.write_text(_MAIN, encoding="utf-8")
++    program = parse_to_ast(_MAIN)
++    resolved = ModuleResolver(_root=tmp_path).resolve_imports(
++        program, main_path)
++    diags, arts = typecheck_with_artifacts(
++        program, _MAIN, file=str(main_path), resolved_modules=resolved,
++        collect_module_artifacts=True,
++    )
++    errors = [d for d in diags if d.severity == "error"]
++    assert not errors, f"typecheck errors: {[d.description for d in errors]}"
++    result = codegen_compile(
++        program, source=_MAIN, file=str(main_path), resolved_modules=resolved,
++        expr_semantic_types=arts.expr_semantic_types,
++        expr_target_types=arts.expr_target_types,
++        module_artifacts=arts.module_artifacts,
++    )
++    errs = [d for d in result.diagnostics if d.severity == "error"]
++    assert not errs, f"codegen errors: {[d.description for d in errs]}"
++    return result
++
++
++def test_imported_top_level_eq_compiles_and_runs(tmp_path) -> None:
++    result = _compile_main(tmp_path)
++    assert execute(result, fn_name="calliseq", args=[]).value == 1
++
++
++def test_imported_where_helper_eq_compiles_and_runs(tmp_path) -> None:
++    result = _compile_main(tmp_path)
++    assert execute(result, fn_name="callwh", args=[7]).value == 1
++    assert execute(result, fn_name="callwh", args=[8]).value == 0
++
++
++def test_imported_nested_helper_compare_compiles_and_runs(tmp_path) -> None:
++    result = _compile_main(tmp_path)
++    # grand(x) = compare(x, 5) == Less, so true only for x < 5.
++    assert execute(result, fn_name="callouter", args=[4]).value == 1
++    assert execute(result, fn_name="callouter", args=[5]).value == 0
++    assert execute(result, fn_name="callouter", args=[6]).value == 0
++
+diff --git a/vera/codegen/core.py b/vera/codegen/core.py
+index 67d3935..23bb9f0 100644
+--- a/vera/codegen/core.py
++++ b/vera/codegen/core.py
+@@ -1346,6 +1346,29 @@ class CodeGenerator(
+         if prog_changed:
+             program = _replace(program, declarations=tuple(new_tlds))
+ 
++        # Rewrite imported declarations (Pass 2.5 compiles these directly).
++        # ``_imported_fn_decls`` already holds every flattened where-helper
++        # as its own entry, so each entry is rewritten here; the recursive
++        # helpers also cover the entry's own where-tree.  Without this an
++        # imported ``eq`` / ``compare`` stays a raw FnCall and the body is
++        # skipped (``unknown func`` at the importer's compile).
++        new_imported: list[tuple[tuple[str, ...], ast.FnDecl]] = []
++        for ipath, idecl in self._imported_fn_decls:
++            new_body = self._rewrite_ops_in_expr(idecl.body, ability_ops)
++            new_where = self._rewrite_where_fns(
++                idecl.where_fns, ability_ops)
++            new_contracts = self._rewrite_ops_in_contracts(
++                idecl.contracts, ability_ops)
++            if (new_body is not idecl.body
++                    or new_where is not idecl.where_fns
++                    or new_contracts is not idecl.contracts):
++                idecl = _replace(
++                    idecl, body=new_body,  # type: ignore[arg-type]
++                    where_fns=new_where,
++                    contracts=new_contracts)
++            new_imported.append((ipath, idecl))
++        self._imported_fn_decls = new_imported
++
+         # Rewrite monomorphized declarations
+         new_monos: list[ast.FnDecl] = []
+         for mdecl in mono_decls:

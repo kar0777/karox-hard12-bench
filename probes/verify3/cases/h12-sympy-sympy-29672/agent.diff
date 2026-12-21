@@ -1,0 +1,123 @@
+diff --git a/sympy/polys/polytools.py b/sympy/polys/polytools.py
+index 5065aca..2318a55 100644
+--- a/sympy/polys/polytools.py
++++ b/sympy/polys/polytools.py
+@@ -4188,6 +4188,10 @@ def hurwitz_conditions(f):
+         is nonzero and all roots of the polynomial have strictly negative real
+         part if and only if ``ei > 0`` for all ``i``.
+ 
++        The computation stops at the first condition that is known to be
++        non-positive, so the returned list ends with that condition; the
++        remaining conditions are not computed.
++
+         Note
+         ====
+ 
+diff --git a/sympy/polys/rootconditions.py b/sympy/polys/rootconditions.py
+index 42ca167..a97b1eb 100644
+--- a/sympy/polys/rootconditions.py
++++ b/sympy/polys/rootconditions.py
+@@ -79,13 +79,25 @@ def _dup_routh_hurwitz_fraction_free(p: dup[Er], K: Domain[Er]) -> list[Er]:
+     elif len(p) == 2:
+         return [p[0] * p[1]]
+     elif len(p) == 3:
+-        return [p[0] * p[1], p[0] * p[2]]
++        return _stop_at_nonpositive([p[0] * p[1], p[0] * p[2]], K)
+ 
+     LC = p[0]
+     TC = p[-1]
+     monic = K.is_one(LC)
+ 
++    def scaled(i: int, c: Er) -> Er:
++        # Conditions at even positions are multiplied by LC when it is not one.
++        return c if monic or i % 2 else c * LC
++
++    def scaled_conds(p1s: list[Er]) -> list[Er]:
++        return [scaled(i, c) for i, c in enumerate(p1s)]
++
+     p1s = [p[1]]
++    # The computation stops as soon as a condition is known to be non-positive,
++    # since the polynomial is then not Hurwitz and the remaining conditions
++    # are not needed.
++    if _is_nonpositive(scaled(0, p[1]), K):
++        return scaled_conds(p1s)
+ 
+     while len(p) > 3:
+         qs = [p[1] * qi for qi in p[1:]]
+@@ -106,14 +118,34 @@ def _dup_routh_hurwitz_fraction_free(p: dup[Er], K: Domain[Er]) -> list[Er]:
+             p = dup_exquo_ground(p, p1s[-3], K)
+ 
+         p1s.append(p1)
++        if _is_nonpositive(scaled(len(p1s) - 1, p1), K):
++            return scaled_conds(p1s)
++
++    conds = scaled_conds(p1s)
++    conds.append(LC * TC)
+ 
+-    if not monic:
+-        for i in range(0, len(p1s), 2):
+-            p1s[i] *= LC
++    return conds
+ 
+-    p1s.append(LC * TC)
+ 
+-    return p1s
++def _is_nonpositive(c: Er, K: Domain[Er]) -> bool:
++    """
++    Return ``True`` only if ``c`` is known to be non-positive. Symbolic
++    conditions whose sign is unknown are not considered non-positive.
++
++    """
++    return bool(K.to_sympy(c).is_nonpositive)
++
++
++def _stop_at_nonpositive(conds: list[Er], K: Domain[Er]) -> list[Er]:
++    """
++    Return the prefix of ``conds`` ending at the first condition that is
++    known to be non-positive, or ``conds`` itself if there is none.
++
++    """
++    for i, c in enumerate(conds):
++        if _is_nonpositive(c, K):
++            return conds[: i + 1]
++    return conds
+ 
+ 
+ def _dup_routh_hurwitz_exraw(p: list[Expr]) -> list[Expr]:
+@@ -167,6 +199,9 @@ def _rec_dup_routh_hurwitz_exraw_no_div(
+     cond, previous_cond, nonzeros = _clear_cond_exraw(
+         p[0] * p[1], previous_cond, nonzeros
+     )
++    # Stop as soon as a condition is known to be non-positive.
++    if cond.is_nonpositive:
++        return [cond]
+     return [cond] + _rec_dup_routh_hurwitz_exraw_no_div(
+         qs, previous_cond, nonzeros
+     )
+diff --git a/sympy/polys/tests/test_polytools.py b/sympy/polys/tests/test_polytools.py
+index 431e41f..49c8c58 100644
+--- a/sympy/polys/tests/test_polytools.py
++++ b/sympy/polys/tests/test_polytools.py
+@@ -4154,7 +4154,8 @@ def test_hurwitz_conditions():
+     p5_ = Poly(b0 + b1*s**2 + b1*s + b3*s**4 + b3*s**3, s, domain = EXRAW)
+ 
+     assert p5.hurwitz_conditions() == [-1]
+-    assert p5_.hurwitz_conditions() == [1, 0, 1, 1, b3**2]
++    # The conditions stop at the first non-positive one.
++    assert p5_.hurwitz_conditions() == [1, 0]
+ 
+     p6 = Poly(b0 * s**2 + b1**2 * s + b2, s)
+     p6_ = Poly(b0 * s**2 + b1**2 * s + b2, s, domain = EXRAW)
+@@ -4233,6 +4234,12 @@ def test_hurwitz_conditions():
+     assert any(c <= 0 for c in p13.set_domain(QQ).hurwitz_conditions())
+     assert any(c <= 0 for c in p13.set_domain(EXRAW).hurwitz_conditions())
+ 
++    # Conditions are computed only up to the first non-positive one.
++    p15 = Poly(x**3 + 2*x**2 - x + 1, x)
++    assert p15.hurwitz_conditions() == [2, -3]
++    p16 = Poly(x**4 + 2*x**3 + 3*x**2 + 4*x + 5, x)
++    assert p16.hurwitz_conditions() == [2, 2, -12]
++
+     p14 = Poly(x**2 + 1/y, x)
+     assert 0 in p14.hurwitz_conditions()
+     assert 0 in p14.set_domain(EXRAW).hurwitz_conditions()

@@ -21,3 +21,9 @@ Half use was a stand-in for unknown compliance; compliance is now to be measured
 p with 1 - p(1 - f) <= 0.85.
 
 Run 50899102512 measured nothing (`docker commit -q` is not an option); relaunched unchanged otherwise.
+
+# verify3 — the same probe for 6.0.0b8.dev11 (written 2026-12-21 before its run)
+A review of dev10 found 12 defects (relative or `uv run` interpreter in the snapshot, unknown results reported as passed, changed
+code in `testing/` packages laid over the original, ...). dev11 fixes them and starts pytest differently, so dev10's result does not
+carry over. 24 fresh tasks (seed 1223, none from verify1/2), rule (a)-(e) unchanged. The tool now passes
+`--continue-on-collection-errors`, so serial does too.

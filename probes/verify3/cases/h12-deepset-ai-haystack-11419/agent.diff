@@ -1,0 +1,42 @@
+diff --git a/haystack/components/classifiers/document_language_classifier.py b/haystack/components/classifiers/document_language_classifier.py
+index 0697f22..22bc097 100644
+--- a/haystack/components/classifiers/document_language_classifier.py
++++ b/haystack/components/classifiers/document_language_classifier.py
+@@ -111,6 +111,11 @@ class DocumentLanguageClassifier:
+ 
+     def _detect_language(self, document: Document) -> str | None:
+         language = None
++        if document.content is None:
++            logger.warning(
++                "Langdetect cannot detect the language of Document with id: {document_id}", document_id=document.id
++            )
++            return language
+         try:
+             language = langdetect.detect(document.content)
+         except langdetect.LangDetectException:
+diff --git a/releasenotes/notes/fix-document-language-classifier-none-content-3f2a9c1d7e5b4a80.yaml b/releasenotes/notes/fix-document-language-classifier-none-content-3f2a9c1d7e5b4a80.yaml
+new file mode 100644
+index 0000000..c716650
+--- /dev/null
++++ b/releasenotes/notes/fix-document-language-classifier-none-content-3f2a9c1d7e5b4a80.yaml
+@@ -0,0 +1,5 @@
++---
++fixes:
++  - |
++    `DocumentLanguageClassifier` no longer crashes with a `TypeError` when a `Document` has `content=None`
++    (for example, blob-only documents). Such documents are now classified as `unmatched` and a warning is logged.
+diff --git a/test/components/classifiers/test_document_language_classifier.py b/test/components/classifiers/test_document_language_classifier.py
+index b3f259f..a8dc410 100644
+--- a/test/components/classifiers/test_document_language_classifier.py
++++ b/test/components/classifiers/test_document_language_classifier.py
+@@ -50,3 +50,10 @@ class TestDocumentLanguageClassifier:
+             classifier = DocumentLanguageClassifier()
+             classifier.run(documents=[Document(content=".")])
+             assert "Langdetect cannot detect the language of Document with id" in caplog.text
++
++    def test_classify_document_with_none_content_as_unmatched(self, caplog):
++        with caplog.at_level(logging.WARNING):
++            classifier = DocumentLanguageClassifier()
++            result = classifier.run(documents=[Document(content=None)])
++            assert result["documents"][0].meta["language"] == "unmatched"
++            assert "Langdetect cannot detect the language of Document with id" in caplog.text

@@ -1,0 +1,95 @@
+diff --git a/test/io/test_grid_type_detection.py b/test/io/test_grid_type_detection.py
+new file mode 100644
+index 0000000..d501274
+--- /dev/null
++++ b/test/io/test_grid_type_detection.py
+@@ -0,0 +1,38 @@
++import numpy as np
++import pytest
++import xarray as xr
++
++from uxarray.io.utils import _is_exo, _is_mpas, _is_scrip, _parse_grid_type
++
++
++def test_grid_type_detection_helpers():
++    exo = xr.Dataset({"coordx": ("num_nodes", np.zeros(3))})
++    scrip = xr.Dataset({"grid_center_lon": ("grid_size", np.zeros(3))})
++    mpas = xr.Dataset({"verticesOnCell": (("nCells", "maxEdges"), np.zeros((2, 3)))})
++
++    assert _is_exo(exo) and not _is_exo(scrip) and not _is_exo(mpas)
++    assert _is_scrip(scrip) and not _is_scrip(exo) and not _is_scrip(mpas)
++    assert _is_mpas(mpas) and not _is_mpas(exo) and not _is_mpas(scrip)
++
++
++@pytest.mark.parametrize(
++    "ds, expected",
++    [
++        (xr.Dataset({"coord": ("num_nodes", np.zeros(3))}), "Exodus"),
++        (xr.Dataset({"coordx": ("num_nodes", np.zeros(3))}), "Exodus"),
++        (xr.Dataset({"grid_center_lon": ("grid_size", np.zeros(3))}), "Scrip"),
++        (
++            xr.Dataset({"verticesOnCell": (("nCells", "maxEdges"), np.zeros((2, 3)))}),
++            "MPAS",
++        ),
++    ],
++)
++def test_parse_grid_type_detects_formats(ds, expected):
++    mesh_type, _, _ = _parse_grid_type(ds)
++    assert mesh_type == expected
++
++
++def test_parse_grid_type_rejects_unknown_format():
++    ds = xr.Dataset({"foo": ("x", np.zeros(3))})
++    with pytest.raises(RuntimeError, match="Could not recognize dataset format"):
++        _parse_grid_type(ds)
+diff --git a/uxarray/io/utils.py b/uxarray/io/utils.py
+index efde382..73b00cc 100644
+--- a/uxarray/io/utils.py
++++ b/uxarray/io/utils.py
+@@ -31,18 +31,14 @@ def _parse_grid_type(dataset):
+ 
+     _structured, lon_name, lat_name = _is_structured(dataset)
+ 
+-    if "coord" in dataset:
+-        # exodus with coord or coordx
++    if _is_exo(dataset):
+         mesh_type = "Exodus"
+-    elif "coordx" in dataset:
+-        mesh_type = "Exodus"
+-    elif "grid_center_lon" in dataset:
+-        # scrip with grid_center_lon
++    elif _is_scrip(dataset):
+         mesh_type = "Scrip"
+     elif _is_ugrid(dataset):
+         # ugrid topology is present
+         mesh_type = "UGRID"
+-    elif "verticesOnCell" in dataset:
++    elif _is_mpas(dataset):
+         mesh_type = "MPAS"
+     elif "maxNodePElement" in dataset.dims:
+         mesh_type = "ESMF"
+@@ -62,6 +58,24 @@ def _parse_grid_type(dataset):
+     return mesh_type, None, None
+ 
+ 
++def _is_exo(dataset) -> bool:
++    """Check whether the dataset is encoded in the Exodus format, identified by
++    the ``coord`` or ``coordx`` variables."""
++    return "coord" in dataset or "coordx" in dataset
++
++
++def _is_scrip(dataset) -> bool:
++    """Check whether the dataset is encoded in the SCRIP format, identified by
++    the ``grid_center_lon`` variable."""
++    return "grid_center_lon" in dataset
++
++
++def _is_mpas(dataset) -> bool:
++    """Check whether the dataset is encoded in the MPAS format, identified by
++    the ``verticesOnCell`` variable."""
++    return "verticesOnCell" in dataset
++
++
+ def _is_structured(dataset: xr.Dataset, tol: float = 1e-5) -> bool:
+     """
+     Determine if the dataset is structured based on the presence of

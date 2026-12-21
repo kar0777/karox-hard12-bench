@@ -1,0 +1,148 @@
+diff --git a/pyiceberg/catalog/sql.py b/pyiceberg/catalog/sql.py
+index fb0d9b9..0603358 100644
+--- a/pyiceberg/catalog/sql.py
++++ b/pyiceberg/catalog/sql.py
+@@ -34,6 +34,7 @@ from sqlalchemy import (
+     update,
+ )
+ from sqlalchemy.exc import IntegrityError, NoResultFound, OperationalError, ProgrammingError
++from sqlalchemy.sql.expression import ColumnElement
+ from sqlalchemy.orm import (
+     DeclarativeBase,
+     Mapped,
+@@ -212,6 +213,15 @@ class SqlCatalog(MetastoreCatalog):
+             row["iceberg_type"] = "TABLE"
+         return row
+ 
++    def _table_type_filter(self) -> tuple[ColumnElement[bool], ...]:
++        """Return the predicates that exclude non-table rows (e.g. views) from table operations.
++
++        The iceberg_type column only exists in the v1 schema, so no predicate is returned for v0 catalogs.
++        """
++        if self._schema_version == "v1":
++            return ((IcebergTables.iceberg_type == "TABLE") | (IcebergTables.iceberg_type.is_(None)),)
++        return ()
++
+     def _convert_orm_to_iceberg(self, orm_table: IcebergTables) -> Table:
+         # Check for expected properties.
+         if not (metadata_location := orm_table.metadata_location):
+@@ -348,6 +358,7 @@ class SqlCatalog(MetastoreCatalog):
+                 IcebergTables.catalog_name == self.name,
+                 IcebergTables.table_namespace == namespace,
+                 IcebergTables.table_name == table_name,
++                *self._table_type_filter(),
+             )
+             result = session.scalar(stmt)
+         if result:
+@@ -374,6 +385,7 @@ class SqlCatalog(MetastoreCatalog):
+                         IcebergTables.catalog_name == self.name,
+                         IcebergTables.table_namespace == namespace,
+                         IcebergTables.table_name == table_name,
++                        *self._table_type_filter(),
+                     )
+                 )
+                 if res.rowcount < 1:
+@@ -387,6 +399,7 @@ class SqlCatalog(MetastoreCatalog):
+                             IcebergTables.catalog_name == self.name,
+                             IcebergTables.table_namespace == namespace,
+                             IcebergTables.table_name == table_name,
++                            *self._table_type_filter(),
+                         )
+                         .one()
+                     )
+@@ -428,6 +441,7 @@ class SqlCatalog(MetastoreCatalog):
+                             IcebergTables.catalog_name == self.name,
+                             IcebergTables.table_namespace == from_namespace,
+                             IcebergTables.table_name == from_table_name,
++                            *self._table_type_filter(),
+                         )
+                         .values(table_namespace=to_namespace, table_name=to_table_name)
+                     )
+@@ -443,6 +457,7 @@ class SqlCatalog(MetastoreCatalog):
+                                 IcebergTables.catalog_name == self.name,
+                                 IcebergTables.table_namespace == from_namespace,
+                                 IcebergTables.table_name == from_table_name,
++                                *self._table_type_filter(),
+                             )
+                             .one()
+                         )
+@@ -505,6 +520,7 @@ class SqlCatalog(MetastoreCatalog):
+                             IcebergTables.table_namespace == namespace,
+                             IcebergTables.table_name == table_name,
+                             IcebergTables.metadata_location == current_table.metadata_location,
++                            *self._table_type_filter(),
+                         )
+                         .values(
+                             metadata_location=updated_staged_table.metadata_location,
+@@ -524,6 +540,7 @@ class SqlCatalog(MetastoreCatalog):
+                                 IcebergTables.table_namespace == namespace,
+                                 IcebergTables.table_name == table_name,
+                                 IcebergTables.metadata_location == current_table.metadata_location,
++                                *self._table_type_filter(),
+                             )
+                             .one()
+                         )
+@@ -654,12 +671,9 @@ class SqlCatalog(MetastoreCatalog):
+         stmt = select(IcebergTables).where(
+             IcebergTables.catalog_name == self.name,
+             IcebergTables.table_namespace == namespace,
++            *self._table_type_filter(),
+         )
+ 
+-        # Filter out views only if schema_version is v1
+-        if self._schema_version == "v1":
+-            stmt = stmt.where((IcebergTables.iceberg_type == "TABLE") | (IcebergTables.iceberg_type.is_(None)))
+-
+         with Session(self.engine) as session:
+             result = session.scalars(stmt)
+             return [(Catalog.identifier_to_tuple(table.table_namespace) + (table.table_name,)) for table in result]
+diff --git a/tests/catalog/test_sql.py b/tests/catalog/test_sql.py
+index 1eabc56..6bb5841 100644
+--- a/tests/catalog/test_sql.py
++++ b/tests/catalog/test_sql.py
+@@ -33,6 +33,7 @@ from pyiceberg.catalog.sql import (
+ )
+ from pyiceberg.exceptions import (
+     NoSuchPropertyException,
++    NoSuchTableError,
+     TableAlreadyExistsError,
+ )
+ from pyiceberg.schema import Schema
+@@ -333,6 +334,37 @@ def test_list_tables_filters_by_iceberg_type(warehouse: Path) -> None:
+     assert "some_view" not in tables
+ 
+ 
++def test_table_operations_ignore_view_rows(warehouse: Path) -> None:
++    catalog = SqlCatalog(
++        name="test",
++        uri="sqlite:///:memory:",
++        warehouse=f"file://{warehouse}",
++    )
++    catalog.create_namespace("ns")
++
++    # Insert a non-TABLE row as another engine would; table operations must not see or modify it.
++    with catalog.engine.connect() as conn:
++        conn.execute(
++            text(
++                "INSERT INTO iceberg_tables "
++                "(catalog_name, table_namespace, table_name, metadata_location, previous_metadata_location, iceberg_type) "
++                "VALUES ('test', 'ns', 'a_view', 's3://fake/m.json', NULL, 'VIEW')"
++            )
++        )
++        conn.commit()
++
++    with pytest.raises(NoSuchTableError):
++        catalog.load_table(("ns", "a_view"))
++    with pytest.raises(NoSuchTableError):
++        catalog.drop_table(("ns", "a_view"))
++    with pytest.raises(NoSuchTableError):
++        catalog.rename_table(("ns", "a_view"), ("ns", "renamed"))
++
++    with catalog.engine.connect() as conn:
++        rows = conn.execute(text("SELECT table_name, iceberg_type FROM iceberg_tables WHERE table_name = 'a_view'")).all()
++    assert [tuple(r) for r in rows] == [("a_view", "VIEW")]
++
++
+ def test_migration_to_v1_with_property_set(warehouse: Path) -> None:
+     uri = f"sqlite:////{warehouse}/test-v1-migrate"
+     engine = _create_v0_db(uri)

@@ -1,0 +1,57 @@
+diff --git a/src/pydicom/dataelem.py b/src/pydicom/dataelem.py
+index 41ea666..de0e22c 100644
+--- a/src/pydicom/dataelem.py
++++ b/src/pydicom/dataelem.py
+@@ -376,16 +376,17 @@ class DataElement:  # noqa: PLW1641
+                     logger.info(f"encode bulk data element '{self.name}' inline")
+                     json_element["InlineBinary"] = encoded_value
+         elif self.VR == VR_.SQ:
+-            # recursive call to get sequence item JSON dicts
+-            value = [
+-                ds.to_json(
+-                    bulk_data_element_handler=bulk_data_element_handler,
+-                    bulk_data_threshold=bulk_data_threshold,
+-                    dump_handler=lambda d: d,
+-                )
+-                for ds in self.value
+-            ]
+-            json_element["Value"] = value
++            if not self.is_empty:
++                # recursive call to get sequence item JSON dicts
++                value = [
++                    ds.to_json(
++                        bulk_data_element_handler=bulk_data_element_handler,
++                        bulk_data_threshold=bulk_data_threshold,
++                        dump_handler=lambda d: d,
++                    )
++                    for ds in self.value
++                ]
++                json_element["Value"] = value
+         elif self.VR == VR_.PN:
+             if not self.is_empty:
+                 elem_value = []
+diff --git a/tests/test_json.py b/tests/test_json.py
+index 54d42cd..af61b2f 100644
+--- a/tests/test_json.py
++++ b/tests/test_json.py
+@@ -397,6 +397,20 @@ class TestEmptyJsonValues:
+ 
+ 
+ class TestSequence:
++    def test_empty_sequence_to_json_has_no_value(self):
++        ds = Dataset()
++        ds.ReferencedImageSequence = []
++        ds.PatientName = ""
++
++        result = ds.to_json()
++
++        assert json.loads(result) == {
++            "00081140": {"vr": "SQ"},
++            "00100010": {"vr": "PN"},
++        }
++        restored = Dataset.from_json(result)
++        assert restored.ReferencedImageSequence == []
++
+     def test_nested_sequences(self, disable_value_validation):
+         test1_json = get_testdata_file("test1.json")
+         with open(test1_json) as f:
