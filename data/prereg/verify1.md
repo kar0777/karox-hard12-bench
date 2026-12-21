@@ -19,3 +19,17 @@ faults: (1) `git stash` fails when the patch adds files, so "original code" in s
 10029, 12685, 12907); now old contents are written back file by file. (2) The separate work tree lacked git-ignored built
 files (pyqasm-332); now they are copied, as KaroX's `--baseline-check` already does. The rule is unchanged; all 30 tasks are
 measured again and only the second run counts.
+
+## Result 2026-12-21 (run 50888443115, `verify1_eval.py`): NO-GO (condition d)
+30 tasks, 24 counted (6 void: a mode missing or the 150 s limit; mostly long suites, so long runs are under-represented).
+| condition | value | bar | |
+|---|---|---|---|
+| (a) counted tasks | 24 | >= 15 | pass |
+| (b) parallel = serial failed sets | 23/23 | >= 90% | pass |
+| (b) warm = cold outcomes | 23/24 (nicegui-5541: tests lost) | >= 90% | pass |
+| (c) simulated geo wall, half effect of part 3 | 0.786 | <= 0.85 | pass |
+| (d) peak memory parallel / serial, median | 1.73 (max 7.12) | <= 1.5 | FAIL |
+Other medians: contention 1.09, CPU 1.10, warm saving 36% per run, spare process 69 MB (max 412). Simulation: parts 1+2
+alone 0.891, package at full effect 0.666.
+Post hoc, not part of the rule: with no side-by-side runs (warm start + one call, in sequence) 0.904 at half effect, 0.849
+at full effect: misses (c).
