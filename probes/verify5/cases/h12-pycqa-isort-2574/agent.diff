@@ -1,0 +1,164 @@
+diff --git a/isort/output.py b/isort/output.py
+index bfbaee3..1b3ca11 100644
+--- a/isort/output.py
++++ b/isort/output.py
+@@ -55,6 +55,8 @@ def sorted_imports(
+         sections = (*base_sections, "no_sections")
+ 
+     output: list[str] = []
++    future_output: list[str] = []
++    split_future = parse.FUTURE_IMPORTS_PLACEHOLDER in parsed.lines_without_imports
+     seen_headings: set[str] = set()
+     pending_lines_before = False
+     for section in sections:
+@@ -106,7 +108,10 @@ def sorted_imports(
+             if pending_lines_before or not no_lines_before:
+                 output += [""] * config.lines_between_sections
+ 
+-            output += section_output
++            if split_future and section_name == "FUTURE":
++                future_output = section_output
++            else:
++                output += section_output
+ 
+             pending_lines_before = False
+         else:
+@@ -120,14 +125,22 @@ def sorted_imports(
+     while output and output[0].strip() == "":
+         output.pop(0)
+ 
++    output_at = 0
++    if parsed.import_index < parsed.original_line_count:
++        output_at = parsed.import_index
++    if split_future:
++        # ``__future__`` imports stay at their original position, before the lines that were
++        # kept between them and the other sorted imports (such as ``isort: skip`` imports).
++        output_at = formatted_output.index(parse.FUTURE_IMPORTS_PLACEHOLDER)
++        kept_lines = formatted_output[output_at + 1 : parsed.import_index]
++        output = future_output + kept_lines + output
++        del formatted_output[output_at : parsed.import_index]
++
+     if config.formatting_function:
+         output = config.formatting_function(
+             parsed.line_separator.join(output), extension, config
+         ).splitlines()
+ 
+-    output_at = 0
+-    if parsed.import_index < parsed.original_line_count:
+-        output_at = parsed.import_index
+     formatted_output[output_at:0] = output
+ 
+     if output:
+diff --git a/isort/parse.py b/isort/parse.py
+index 0367839..dc8216c 100644
+--- a/isort/parse.py
++++ b/isort/parse.py
+@@ -71,6 +71,28 @@ class ParsedContent(NamedTuple):
+     trailing_commas: set[str]
+ 
+ 
++# Marks where ``from __future__`` imports go when skipped imports follow them. Only used internally
++# between parsing and output, and replaced (or removed) when the output is built.
++FUTURE_IMPORTS_PLACEHOLDER = "\0isort:future-imports\0"
++
++
++def _only_future_imports_parsed(imports: OrderedDict[str, ParsedImports]) -> bool:
++    """Return True if the only imports parsed so far are ``from __future__`` imports."""
++    has_future = False
++    for section, section_imports in imports.items():
++        has_imports = bool(
++            section_imports["straight"]
++            or section_imports["from"]
++            or section_imports["lazy_straight"]
++            or section_imports["lazy_from"]
++        )
++        if section == "FUTURE":
++            has_future = has_imports
++        elif has_imports:
++            return False
++    return has_future
++
++
+ # Ignore DeepSource cyclomatic complexity check for this function. It is one
+ # the main entrypoints so sort of expected to be complex.
+ # skipcq: PY-R1000
+@@ -198,6 +220,32 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
+             type_of_import = import_type(line, config) or ""
+             raw_lines = [raw_line]
+             if not type_of_import:
++                # A skipped import placed right after ``from __future__`` imports (only blank
++                # lines in between) must stay above the other sorted imports instead of being
++                # moved below them.
++                if (
++                    import_index != -1
++                    and _only_future_imports_parsed(imports)
++                    and line.startswith(("import ", "from "))
++                    and ("isort:skip" in raw_line or "isort: skip" in raw_line)
++                    and not any(out_line.strip() for out_line in out_lines[import_index:])
++                ):
++                    if FUTURE_IMPORTS_PLACEHOLDER not in out_lines:
++                        # Future imports must stay first, so they keep this position while the
++                        # skipped import is kept between them and the other sorted imports.
++                        out_lines.insert(import_index, FUTURE_IMPORTS_PLACEHOLDER)
++                    out_lines.append(raw_line)
++                    commentless = raw_line.split("#", 1)[0]
++                    if "(" in commentless and ")" not in commentless:
++                        # Keep the remaining lines of a multi-line skipped import with it.
++                        while index < line_count:
++                            continuation = in_lines[index]
++                            index += 1
++                            out_lines.append(continuation)
++                            if ")" in continuation.split("#", 1)[0]:
++                                break
++                    import_index = len(out_lines)
++                    continue
+                 out_lines.append(raw_line)
+                 continue
+ 
+diff --git a/tests/unit/test_regressions.py b/tests/unit/test_regressions.py
+index 52b2df0..0340add 100644
+--- a/tests/unit/test_regressions.py
++++ b/tests/unit/test_regressions.py
+@@ -2260,3 +2260,42 @@ def test_noqa_added_to_long_combined_straight_imports_with_bare_comment_issue_20
+         to_sort, multi_line_output=7, combine_straight_imports=True, line_length=40
+     )
+     assert first_pass == ("import a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p  #  # NOQA\n")
++
++
++def test_skip_comment_kept_in_place_after_future_import_issue_skip_future_regression():
++    """An ``isort: skip`` import placed right after ``from __future__`` imports stays in place.
++
++    Previously the skipped import was moved below the sorted imports whenever a future import
++    preceded it, while the same file without the future import left it untouched.
++    """
++    code = (
++        "from __future__ import annotations\n"
++        "\n"
++        "from foo import bar  # isort: skip\n"
++        "from bar import baz\n"
++        "\n"
++        "baz + bar\n"
++    )
++    assert isort.code(code) == code
++
++    assert isort.code(
++        "from __future__ import annotations\nfrom foo import bar  # isort: skip\nimport os\n"
++    ) == ("from __future__ import annotations\nfrom foo import bar  # isort: skip\nimport os\n")
++
++
++def test_multiline_skip_comment_kept_together_after_future_import_skip_future_regression():
++    """Continuation lines of a multi-line skipped import stay with it after a future import."""
++    code = (
++        "from __future__ import annotations\n"
++        "from foo import (  # isort: skip\n"
++        "    bar,\n"
++        ")\n"
++        "import os\n"
++    )
++    assert isort.code(code) == (
++        "from __future__ import annotations\n"
++        "from foo import (  # isort: skip\n"
++        "    bar,\n"
++        ")\n"
++        "import os\n"
++    )

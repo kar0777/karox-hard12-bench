@@ -1,0 +1,219 @@
+diff --git a/src/a2a/server/agent_execution/active_task.py b/src/a2a/server/agent_execution/active_task.py
+index b0154c8..e51f238 100644
+--- a/src/a2a/server/agent_execution/active_task.py
++++ b/src/a2a/server/agent_execution/active_task.py
+@@ -260,11 +260,18 @@ class EventConsumer:
+         )
+ 
+         if self.message_to_save is not None:
+-            updated_task = self.active_task._task_manager.update_with_message(
+-                self.message_to_save,
+-                updated_task,
+-            )
+-            await self.active_task._task_manager.save_task_event(updated_task)
++            # The task may already hold this message in its history if it was
++            # created with it (see `TaskManager._init_task_obj`).
++            if self.message_to_save not in updated_task.history:
++                updated_task = (
++                    self.active_task._task_manager.update_with_message(
++                        self.message_to_save,
++                        updated_task,
++                    )
++                )
++                await self.active_task._task_manager.save_task_event(
++                    updated_task
++                )
+             self.message_to_save = None
+ 
+         self.active_task._task_manager.context_id = event.context_id
+@@ -553,11 +560,19 @@ class ActiveTask:
+             )
+             # Create task and mark as failed.
+             if request_context:
+-                await self._task_manager.ensure_task_id(
++                task = await self._task_manager.ensure_task_id(
+                     self._task_id,
+                     request_context.context_id or '',
+                 )
+                 self._task_created.set()
++                # Persist the failure here rather than relying on the consumer
++                # to process the enqueued exception, so the task never stays
++                # SUBMITTED when the queue is closed before that happens.
++                if task.status.state not in TERMINAL_TASK_STATES:
++                    task.status.CopyFrom(
++                        TaskStatus(state=TaskState.TASK_STATE_FAILED)
++                    )
++                    await self._task_manager._save_task(task)
+             await self._event_queue_agent.enqueue_event(cast('Event', e))
+ 
+         finally:
+diff --git a/src/a2a/server/agent_execution/active_task_registry.py b/src/a2a/server/agent_execution/active_task_registry.py
+index 9c1299a..92fcdc7 100644
+--- a/src/a2a/server/agent_execution/active_task_registry.py
++++ b/src/a2a/server/agent_execution/active_task_registry.py
+@@ -11,6 +11,7 @@ if TYPE_CHECKING:
+     from a2a.server.context import ServerCallContext
+     from a2a.server.tasks.push_notification_sender import PushNotificationSender
+     from a2a.server.tasks.task_store import TaskStore
++    from a2a.types.a2a_pb2 import Message
+ 
+ from a2a.server.agent_execution.active_task import ActiveTask
+ from a2a.server.tasks.task_manager import TaskManager
+@@ -41,8 +42,13 @@ class ActiveTaskRegistry:
+         call_context: ServerCallContext,
+         context_id: str | None = None,
+         create_task_if_missing: bool = False,
++        initial_message: Message | None = None,
+     ) -> ActiveTask:
+-        """Retrieves an existing ActiveTask or creates a new one."""
++        """Retrieves an existing ActiveTask or creates a new one.
++
++        `initial_message` is the message that started the task. It is recorded
++        in the task history if the task is created from this registry.
++        """
+         async with self._lock:
+             if task_id in self._active_tasks:
+                 return self._active_tasks[task_id]
+@@ -51,7 +57,7 @@ class ActiveTaskRegistry:
+                 task_id=task_id,
+                 context_id=context_id,
+                 task_store=self._task_store,
+-                initial_message=None,
++                initial_message=initial_message,
+                 context=call_context,
+             )
+ 
+diff --git a/src/a2a/server/request_handlers/default_request_handler_v2.py b/src/a2a/server/request_handlers/default_request_handler_v2.py
+index 3030460..28b60a2 100644
+--- a/src/a2a/server/request_handlers/default_request_handler_v2.py
++++ b/src/a2a/server/request_handlers/default_request_handler_v2.py
+@@ -222,6 +222,7 @@ class DefaultRequestHandlerV2(RequestHandler):
+             context_id=context_id,
+             call_context=call_context,
+             create_task_if_missing=True,
++            initial_message=params.message,
+         )
+ 
+         return active_task, request_context
+diff --git a/tests/server/agent_execution/test_active_task.py b/tests/server/agent_execution/test_active_task.py
+index ce9e2c0..389ec23 100644
+--- a/tests/server/agent_execution/test_active_task.py
++++ b/tests/server/agent_execution/test_active_task.py
+@@ -6,15 +6,20 @@ from unittest.mock import AsyncMock, Mock, patch
+ import pytest
+ import pytest_asyncio
+ 
+-from a2a.server.agent_execution.active_task import ActiveTask
++from a2a.server.agent_execution.active_task import ActiveTask, EventConsumer
++from a2a.server.agent_execution.active_task_registry import ActiveTaskRegistry
+ from a2a.server.agent_execution.agent_executor import AgentExecutor
+ from a2a.server.agent_execution.context import RequestContext
+ from a2a.server.context import ServerCallContext
+ from a2a.server.events.event_queue_v2 import EventQueueSource as EventQueue
++from a2a.server.tasks.inmemory_task_store import InMemoryTaskStore
+ from a2a.server.tasks.push_notification_sender import PushNotificationSender
+ from a2a.server.tasks.task_manager import TaskManager
+ from a2a.types.a2a_pb2 import (
+     Message,
++    Part,
++    Role,
++    SendMessageRequest,
+     Task,
+     TaskState,
+     TaskStatus,
+@@ -895,3 +900,95 @@ async def test_active_task_subscribe_request_parameter():
+     assert len(events) == 0
+ 
+     await active_task.cancel(request_context)
++
++
++class TestActiveTaskInitialMessagePersistence:
++    """Regression tests: the task row must record the initiating message and never stay SUBMITTED on producer failure."""
++
++    @staticmethod
++    def _make_message() -> Message:
++        return Message(
++            message_id='initial-msg-id',
++            role=Role.ROLE_USER,
++            parts=[Part(text='hello')],
++            task_id='initial-task-id',
++            context_id='initial-context-id',
++        )
++
++    @staticmethod
++    def _make_registry(
++        agent_executor: AgentExecutor, store: InMemoryTaskStore
++    ) -> ActiveTaskRegistry:
++        return ActiveTaskRegistry(
++            agent_executor=agent_executor, task_store=store
++        )
++
++    @staticmethod
++    async def _start(
++        registry: ActiveTaskRegistry, message: Message
++    ) -> ActiveTask:
++        active_task = await registry.get_or_create(
++            'initial-task-id',
++            call_context=ServerCallContext(),
++            context_id='initial-context-id',
++            create_task_if_missing=True,
++            initial_message=message,
++        )
++        await active_task.enqueue_request(
++            RequestContext(
++                call_context=ServerCallContext(),
++                request=SendMessageRequest(message=message),
++                task_id='initial-task-id',
++                context_id='initial-context-id',
++            )
++        )
++        return active_task
++
++    @pytest.mark.asyncio
++    async def test_producer_failure_without_consumer_is_not_left_submitted(
++        self,
++    ) -> None:
++        """If the consumer never runs, the producer must still persist FAILED with the message."""
++        store = InMemoryTaskStore()
++        agent_executor = Mock(spec=AgentExecutor)
++        agent_executor.execute = AsyncMock(
++            side_effect=RuntimeError('executor failed before any event')
++        )
++        registry = self._make_registry(agent_executor, store)
++
++        async def consumer_does_nothing(self: EventConsumer) -> None:
++            return None
++
++        with patch.object(EventConsumer, 'run', consumer_does_nothing):
++            active_task = await self._start(registry, self._make_message())
++            await asyncio.wait_for(
++                active_task._producer_task,  # type: ignore[arg-type]
++                timeout=5,
++            )
++
++        task = await store.get('initial-task-id', ServerCallContext())
++        assert task is not None
++        assert task.status.state == TaskState.TASK_STATE_FAILED
++        assert [m.message_id for m in task.history] == ['initial-msg-id']
++
++    @pytest.mark.asyncio
++    async def test_producer_failure_with_consumer_records_failed_once(
++        self,
++    ) -> None:
++        """A failing executor ends FAILED with the message recorded exactly once."""
++        store = InMemoryTaskStore()
++        agent_executor = Mock(spec=AgentExecutor)
++        agent_executor.execute = AsyncMock(
++            side_effect=RuntimeError('executor failed')
++        )
++        registry = self._make_registry(agent_executor, store)
++
++        active_task = await self._start(registry, self._make_message())
++        with pytest.raises(RuntimeError, match='executor failed'):
++            async for _ in active_task.subscribe():
++                pass
++
++        task = await store.get('initial-task-id', ServerCallContext())
++        assert task is not None
++        assert task.status.state == TaskState.TASK_STATE_FAILED
++        assert [m.message_id for m in task.history] == ['initial-msg-id']

@@ -1,0 +1,54 @@
+name: verify5
+# $0 probe, no model (prereg data/prereg/verify5.md)
+on:
+  push:
+    branches: [devin/bench]
+    paths: [".github/workflows/verify5.yml", "probes/verify5/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        run: python3 -c "import json;print('matrix='+json.dumps({'task':json.load(open('probes/verify5/tasks.json'))}))" >> "$GITHUB_OUTPUT"
+  probe:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    name: ${{ matrix.task }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -q -t probe-task "hard12_tasks/${{ matrix.task }}/environment"
+      - env:
+          TASK: ${{ matrix.task }}
+        run: |
+          cat > in.sh <<'EOS'
+          set -e
+          python3 -m venv /tmp/uvv >/dev/null 2>&1 || { rm -rf /tmp/uvv; python3 -m venv --without-pip /tmp/uvv; /tmp/uvv/bin/python -c "import urllib.request; exec(urllib.request.urlopen('https://bootstrap.pypa.io/get-pip.py', timeout=120).read())" --quiet; }
+          /tmp/uvv/bin/python -m pip install -q uv
+          /tmp/uvv/bin/uv venv -q --seed --python 3.12 /opt/kx
+          /opt/kx/bin/python -m pip install -q /wheels/karox6-6.0.0b8.dev13-py3-none-any.whl
+          EOS
+          docker run --name kx --entrypoint bash -v "$PWD/wheels:/wheels:ro" -v "$PWD/in.sh:/in.sh:ro" probe-task /in.sh
+          docker commit kx probe-kx >/dev/null
+          run() { timeout 1500 docker run --rm --entrypoint "$1" -v "$PWD/probes/verify5:/probe:ro" -v "$PWD/probes/verify5/cases/$TASK:/case:ro" probe-kx "${@:2}" > out.txt 2>&1 || true
+            grep '^RESULT ' out.txt | tail -1 | cut -c8- >> result.jsonl || { echo "$*:"; tail -15 out.txt; }; }
+          run python3 /probe/serial.py serial
+          run /opt/kx/bin/python /probe/tool.py
+          run python3 /probe/serial.py serial
+          run /opt/kx/bin/python /probe/tool.py
+          cut -c1-400 result.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verify5-${{ matrix.task }}
+          path: result.jsonl

@@ -1,0 +1,58 @@
+diff --git a/ninja/conf.py b/ninja/conf.py
+index 3f23322..8c6d9a5 100644
+--- a/ninja/conf.py
++++ b/ninja/conf.py
+@@ -1,5 +1,5 @@
+ from math import inf
+-from typing import Dict, Optional, Set, Tuple
++from typing import Any, Dict, Optional, Set, Tuple
+ 
+ from django.conf import settings as django_settings
+ from pydantic import BaseModel, ConfigDict, Field
+@@ -35,7 +35,29 @@ class Settings(BaseModel):
+     )
+ 
+ 
+-settings = Settings.model_validate(django_settings)
++class LazySettings:
++    """
++    Exposes the ``NINJA_*`` settings, read from Django's settings on every access
++    so that ``django.test.override_settings`` and similar overrides take effect.
++
++    Attributes assigned directly on this object take precedence over Django settings.
++    """
++
++    def __getattr__(self, name: str) -> Any:
++        field = Settings.model_fields.get(name)
++        if field is None:
++            raise AttributeError(
++                f"{type(self).__name__!r} object has no attribute {name!r}"
++            )
++        data: Dict[str, Any] = {}
++        if hasattr(django_settings, field.alias):  # type: ignore
++            data[field.alias] = getattr(django_settings, field.alias)  # type: ignore
++        return getattr(Settings.model_validate(data), name)
++
++
++settings: Any = LazySettings()
++# Validate the configuration eagerly so that invalid values fail at import time.
++Settings.model_validate(django_settings)
+ 
+ if hasattr(django_settings, "NINJA_DOCS_VIEW"):
+     raise Exception(
+diff --git a/tests/test_conf.py b/tests/test_conf.py
+index 23d3c93..ffae656 100644
+--- a/tests/test_conf.py
++++ b/tests/test_conf.py
+@@ -4,3 +4,11 @@ from ninja.conf import settings
+ def test_default_configuration():
+     assert settings.PAGINATION_CLASS == "ninja.pagination.LimitOffsetPagination"
+     assert settings.PAGINATION_PER_PAGE == 100
++
++
++def test_conf_settings_follow_django_override_settings():
++    from django.test import override_settings
++
++    with override_settings(NINJA_NUM_PROXIES=3):
++        assert settings.NUM_PROXIES == 3
++    assert settings.NUM_PROXIES is None

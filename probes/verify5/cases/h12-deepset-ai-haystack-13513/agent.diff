@@ -1,0 +1,162 @@
+diff --git a/haystack/components/preprocessors/document_preprocessor.py b/haystack/components/preprocessors/document_preprocessor.py
+index 040cf27..a17c8e1 100644
+--- a/haystack/components/preprocessors/document_preprocessor.py
++++ b/haystack/components/preprocessors/document_preprocessor.py
+@@ -45,6 +45,7 @@ class DocumentPreprocessor:
+         use_split_rules: bool = True,
+         extend_abbreviations: bool = True,
+         tokenizer_encoding: str = "o200k_base",
++        skip_empty_documents: bool = True,
+         # --- DocumentCleaner arguments ---
+         remove_empty_lines: bool = True,
+         remove_extra_whitespaces: bool = True,
+@@ -54,6 +55,9 @@ class DocumentPreprocessor:
+         remove_regex: str | None = None,
+         unicode_normalization: Literal["NFC", "NFKC", "NFD", "NFKD"] | None = None,
+         ascii_only: bool = False,
++        strip_whitespaces: bool = False,
++        replace_regexes: dict[str, str] | None = None,
++        min_content_length: int = 0,
+     ) -> None:
+         """
+         Initialize a DocumentPreProcessor that first splits and then cleans documents.
+@@ -74,6 +78,9 @@ class DocumentPreprocessor:
+             languages.
+         :param tokenizer_encoding: The tiktoken encoding to use when `split_by="token"`. Defaults to
+             `"o200k_base"` (current OpenAI models). Only used when `split_by="token"`.
++        :param skip_empty_documents: Whether to skip documents with empty content. Set it to `False` to keep empty
++            documents, which can also produce an empty chunk when the text ends in a separator. It has no effect when
++            `split_by="sentence"` or `respect_sentence_boundary=True`.
+ 
+         **Cleaner Parameters**:
+         :param remove_empty_lines: If `True`, removes empty lines.
+@@ -84,6 +91,11 @@ class DocumentPreprocessor:
+         :param remove_regex: A regex pattern whose matches will be removed from the document content.
+         :param unicode_normalization: Unicode normalization form to apply to the text, for example `"NFC"`.
+         :param ascii_only: If `True`, converts text to ASCII only.
++        :param strip_whitespaces: If `True`, removes leading and trailing whitespace from each chunk's content.
++        :param replace_regexes: A dictionary mapping regex patterns to their replacement strings, applied to each chunk.
++        :param min_content_length: Minimum length of each chunk's content after cleaning. Chunks shorter than this are
++            dropped, which can also remove a short last chunk and any empty documents kept by `skip_empty_documents`.
++            Must be greater than or equal to 0.
+         """
+         # Store arguments for serialization
+         self.remove_empty_lines = remove_empty_lines
+@@ -105,6 +117,10 @@ class DocumentPreprocessor:
+         self.use_split_rules = use_split_rules
+         self.extend_abbreviations = extend_abbreviations
+         self.tokenizer_encoding = tokenizer_encoding
++        self.skip_empty_documents = skip_empty_documents
++        self.strip_whitespaces = strip_whitespaces
++        self.replace_regexes = replace_regexes
++        self.min_content_length = min_content_length
+ 
+         # Instantiate sub-components
+         splitter = DocumentSplitter(
+@@ -118,6 +134,7 @@ class DocumentPreprocessor:
+             use_split_rules=self.use_split_rules,
+             extend_abbreviations=self.extend_abbreviations,
+             tokenizer_encoding=self.tokenizer_encoding,
++            skip_empty_documents=self.skip_empty_documents,
+         )
+ 
+         cleaner = DocumentCleaner(
+@@ -129,6 +146,9 @@ class DocumentPreprocessor:
+             remove_regex=self.remove_regex,
+             unicode_normalization=self.unicode_normalization,
+             ascii_only=self.ascii_only,
++            strip_whitespaces=self.strip_whitespaces,
++            replace_regexes=self.replace_regexes,
++            min_content_length=self.min_content_length,
+         )
+ 
+         # Build the Pipeline
+@@ -187,6 +207,10 @@ class DocumentPreprocessor:
+             use_split_rules=self.use_split_rules,
+             extend_abbreviations=self.extend_abbreviations,
+             tokenizer_encoding=self.tokenizer_encoding,
++            skip_empty_documents=self.skip_empty_documents,
++            strip_whitespaces=self.strip_whitespaces,
++            replace_regexes=self.replace_regexes,
++            min_content_length=self.min_content_length,
+         )
+ 
+     @classmethod
+diff --git a/releasenotes/notes/document-preprocessor-expose-skip-empty-strip-replace-min-length-3f2a9c1d7e8b4a60.yaml b/releasenotes/notes/document-preprocessor-expose-skip-empty-strip-replace-min-length-3f2a9c1d7e8b4a60.yaml
+new file mode 100644
+index 0000000..51e81c8
+--- /dev/null
++++ b/releasenotes/notes/document-preprocessor-expose-skip-empty-strip-replace-min-length-3f2a9c1d7e8b4a60.yaml
+@@ -0,0 +1,10 @@
++---
++enhancements:
++  - |
++    `DocumentPreprocessor` now exposes four more parameters of the components it wraps as keyword-only arguments:
++    `skip_empty_documents` from `DocumentSplitter`, and `strip_whitespaces`, `replace_regexes` and
++    `min_content_length` from `DocumentCleaner`. They default to the same values as the wrapped components, so
++    existing behaviour and configurations are unchanged. Setting `skip_empty_documents=False` can also produce an
++    empty chunk when the text ends in a separator, and it has no effect with `split_by="sentence"` or
++    `respect_sentence_boundary=True`. The cleaner parameters apply to each chunk, so `min_content_length` can drop a
++    short last chunk and any empty documents kept by `skip_empty_documents=False`.
+diff --git a/test/components/preprocessors/test_document_preprocessor.py b/test/components/preprocessors/test_document_preprocessor.py
+index e040b43..596fa09 100644
+--- a/test/components/preprocessors/test_document_preprocessor.py
++++ b/test/components/preprocessors/test_document_preprocessor.py
+@@ -97,6 +97,10 @@ class TestDocumentPreprocessor:
+                 "use_split_rules": True,
+                 "extend_abbreviations": True,
+                 "tokenizer_encoding": "o200k_base",
++                "skip_empty_documents": True,
++                "strip_whitespaces": False,
++                "replace_regexes": None,
++                "min_content_length": 0,
+             },
+             "type": "haystack.components.preprocessors.document_preprocessor.DocumentPreprocessor",
+         }
+@@ -156,3 +160,46 @@ class TestDocumentPreprocessor:
+         for doc in processed_docs:
+             assert doc.content is not None
+             assert "." not in doc.content  # Each doc should be a single sentence
++
++    def test_init_forwards_splitter_and_cleaner_params_from_issue(self) -> None:
++        preprocessor = DocumentPreprocessor(
++            skip_empty_documents=False,
++            strip_whitespaces=True,
++            replace_regexes={r"x+": "y"},
++            min_content_length=3,
++        )
++        splitter = preprocessor.pipeline.get_component("splitter")
++        cleaner = preprocessor.pipeline.get_component("cleaner")
++        assert splitter.skip_empty_documents is False
++        assert cleaner.strip_whitespaces is True
++        assert cleaner.replace_regexes == {r"x+": "y"}
++        assert cleaner.min_content_length == 3
++
++        config = preprocessor.to_dict()["init_parameters"]
++        assert config["skip_empty_documents"] is False
++        assert config["strip_whitespaces"] is True
++        assert config["replace_regexes"] == {r"x+": "y"}
++        assert config["min_content_length"] == 3
++
++    def test_run_keeps_empty_document_when_skip_empty_documents_false(self) -> None:
++        scanned = Document(content="")
++        assert DocumentPreprocessor().run(documents=[scanned])["documents"] == []
++        result = DocumentPreprocessor(skip_empty_documents=False).run(documents=[scanned])["documents"]
++        assert len(result) == 1
++        assert result[0].content == ""
++
++    def test_run_keeps_blank_last_page_when_skip_empty_documents_false(self) -> None:
++        doc = Document(content="a\fb\f")
++        kept = DocumentPreprocessor(split_by="page", split_length=1, skip_empty_documents=False).run(documents=[doc])
++        assert len(kept["documents"]) == 3
++
++    def test_run_applies_strip_replace_and_min_content_length_per_chunk(self) -> None:
++        preprocessor = DocumentPreprocessor(
++            split_by="page",
++            split_length=1,
++            strip_whitespaces=True,
++            replace_regexes={r"x+": "y"},
++            min_content_length=3,
++        )
++        result = preprocessor.run(documents=[Document(content="  xxxxab  \f  cd  ")])["documents"]
++        assert [d.content for d in result] == ["yab"]

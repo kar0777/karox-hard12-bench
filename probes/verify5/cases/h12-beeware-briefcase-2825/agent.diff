@@ -1,0 +1,163 @@
+diff --git a/changes/1218.bugfix.md b/changes/1218.bugfix.md
+new file mode 100644
+index 0000000..0e3f5ac
+--- /dev/null
++++ b/changes/1218.bugfix.md
+@@ -0,0 +1 @@
++Accept single-section bundle identifier prefixes (e.g. `is`) when creating or converting an app, since the app name completes the full identifier.
+diff --git a/src/briefcase/commands/new.py b/src/briefcase/commands/new.py
+index dcf1296..be0a84a 100644
+--- a/src/briefcase/commands/new.py
++++ b/src/briefcase/commands/new.py
+@@ -9,7 +9,7 @@ from importlib import metadata
+ from briefcase.bootstraps import BaseGuiBootstrap
+ from briefcase.config import (
+     is_valid_app_name,
+-    is_valid_bundle_identifier,
++    is_valid_bundle_prefix,
+     make_class_name,
+     validate_url,
+ )
+@@ -199,13 +199,13 @@ class NewCommand(BaseCommand):
+         :returns: True. If there are any validation problems, raises ValueError with a
+             diagnostic message.
+         """
+-        if not is_valid_bundle_identifier(candidate):
++        if not is_valid_bundle_prefix(candidate):
+             raise ValueError(
+                 self.console.textwrap(
+                     f"{candidate!r} is not a valid bundle identifier.\n"
+                     "\n"
+                     "The bundle should be a reversed domain name. It must contain at "
+-                    "least 2 dot-separated sections; each section may only include "
++                    "least 1 dot-separated section; each section may only include "
+                     "letters, numbers, and hyphens; and each section may not contain "
+                     "any reserved words (like 'switch', or 'while')."
+                 )
+diff --git a/src/briefcase/config.py b/src/briefcase/config.py
+index f10df97..c211b7a 100644
+--- a/src/briefcase/config.py
++++ b/src/briefcase/config.py
+@@ -329,6 +329,19 @@ def is_valid_bundle_identifier(bundle):
+     return VALID_BUNDLE_RE.match(bundle) is not None
+ 
+ 
++VALID_BUNDLE_PREFIX_RE = re.compile(r"[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*$")
++
++
++def is_valid_bundle_prefix(bundle):
++    """Check if a bundle prefix is valid.
++
++    A bundle prefix is the bundle identifier without the app name appended. It
++    may contain a single section (e.g., `is`), because the app name supplies the
++    final section of the complete bundle identifier.
++    """
++    return VALID_BUNDLE_PREFIX_RE.match(bundle) is not None
++
++
+ def parse_boolean(value: str) -> bool:
+     """Takes a string value and attempts to convert to a boolean value."""
+ 
+@@ -646,12 +659,12 @@ class DraftAppConfig(AppConfig):
+                 "and cannot end with '-' or '_')."
+             )
+ 
+-        if not is_valid_bundle_identifier(self.bundle):
++        if not is_valid_bundle_prefix(self.bundle):
+             raise BriefcaseConfigError(
+                 f"{self.bundle!r} is not a valid bundle identifier."
+                 f"\n\n"
+                 "The bundle should be a reversed domain name. It must contain at least "
+-                "2 dot-separated sections; each section may only include letters, "
++                "1 dot-separated section; each section may only include letters, "
+                 "numbers, and hyphens; and each section may not contain any reserved "
+                 "words (like 'switch', or 'while')."
+             )
+diff --git a/tests/commands/new/test_validate_bundle.py b/tests/commands/new/test_validate_bundle.py
+index 4170c35..ba4c45e 100644
+--- a/tests/commands/new/test_validate_bundle.py
++++ b/tests/commands/new/test_validate_bundle.py
+@@ -12,6 +12,8 @@ import pytest
+         "au.example.issue1212",
+         "in.example.issue1212",
+         "im.glyph.and.this.is.1212",
++        "is",  # A single section is a valid prefix; the app name completes it.
++        "home",
+     ],
+ )
+ def test_valid_bundle(new_command, bundle):
+@@ -23,7 +25,6 @@ def test_valid_bundle(new_command, bundle):
+     "bundle",
+     [
+         "not a bundle!",  # Free text.
+-        "home",  # Only one section.
+         "com.hello_world",  # underscore
+         "com.hello,world",  # comma
+         "com.hello world!",  # exclamation point
+diff --git a/tests/config/test_AppConfig.py b/tests/config/test_AppConfig.py
+index d312593..c2fbf9c 100644
+--- a/tests/config/test_AppConfig.py
++++ b/tests/config/test_AppConfig.py
+@@ -238,6 +238,7 @@ def test_invalid_app_name(name):
+         "com.example.more",
+         "com.example42.more",
+         "com.example-42.more",
++        "is",  # A single-section prefix is valid; the app name completes it.
+     ],
+ )
+ def test_valid_bundle(bundle):
+@@ -259,7 +260,6 @@ def test_valid_bundle(bundle):
+     "bundle",
+     [
+         "not a bundle!",  # Free text.
+-        "home",  # Only one section.
+         "com.hello_world",  # underscore
+         "com.hello,world",  # comma
+         "com.hello world!",  # exclamation point
+diff --git a/tests/config/test_is_valid_bundle_identifier.py b/tests/config/test_is_valid_bundle_identifier.py
+index d838226..0b38cfb 100644
+--- a/tests/config/test_is_valid_bundle_identifier.py
++++ b/tests/config/test_is_valid_bundle_identifier.py
+@@ -1,6 +1,6 @@
+ import pytest
+ 
+-from briefcase.config import is_valid_bundle_identifier
++from briefcase.config import is_valid_bundle_identifier, is_valid_bundle_prefix
+ 
+ 
+ @pytest.mark.parametrize(
+@@ -33,3 +33,34 @@ def test_valid_bundle(bundle):
+ def test_invalid_bundle(bundle):
+     """Test that invalid bundles are rejected."""
+     assert not is_valid_bundle_identifier(bundle)
++
++
++@pytest.mark.parametrize(
++    "bundle",
++    [
++        "is",  # A single section is a valid prefix (app name is appended).
++        "com",
++        "com.example",
++        "com.example.more",
++        "com.example-42.more",
++    ],
++)
++def test_valid_bundle_prefix(bundle):
++    """Test that valid bundle prefixes are accepted."""
++    assert is_valid_bundle_prefix(bundle)
++
++
++@pytest.mark.parametrize(
++    "bundle",
++    [
++        "not a bundle!",  # Free text.
++        "",  # Empty.
++        "com.hello_world",  # underscore
++        "com.hello,world",  # comma
++        "com.hello world!",  # exclamation point
++        "com..example",  # empty section
++    ],
++)
++def test_invalid_bundle_prefix(bundle):
++    """Test that invalid bundle prefixes are rejected."""
++    assert not is_valid_bundle_prefix(bundle)

@@ -1,0 +1,94 @@
+diff --git a/pyiceberg/table/__init__.py b/pyiceberg/table/__init__.py
+index 7f15246..d365a2f 100644
+--- a/pyiceberg/table/__init__.py
++++ b/pyiceberg/table/__init__.py
+@@ -861,6 +861,25 @@ class Transaction:
+ 
+         return UpsertResult(rows_updated=update_row_cnt, rows_inserted=insert_row_cnt)
+ 
++    def _referenced_data_file_paths(self, candidate_paths: set[str]) -> list[str]:
++        """Return the paths in candidate_paths that are referenced by a live data file of the current snapshot.
++
++        Manifest entries are streamed and only file paths are compared, so the cost does not depend on
++        the column statistics or partition values of the existing data files.
++        """
++        snapshot = self.table_metadata.current_snapshot()
++        if snapshot is None:
++            return []
++
++        io = self._table.io
++        referenced: list[str] = []
++        for manifest in snapshot.manifests(io):
++            for manifest_entry in manifest.fetch_manifest_entry(io):
++                file_path = manifest_entry.data_file.file_path
++                if manifest_entry.data_file.content == DataFileContent.DATA and file_path in candidate_paths:
++                    referenced.append(file_path)
++        return referenced
++
+     def add_files(
+         self,
+         file_paths: list[str],
+@@ -883,10 +902,7 @@ class Transaction:
+             raise ValueError("File paths must be unique")
+ 
+         if check_duplicate_files:
+-            import pyarrow.compute as pc
+-
+-            expr = pc.field("file_path").isin(file_paths)
+-            referenced_files = [file["file_path"] for file in self._table.inspect.data_files().filter(expr).to_pylist()]
++            referenced_files = self._referenced_data_file_paths(set(file_paths))
+ 
+             if referenced_files:
+                 raise ValueError(f"Cannot add files that are already referenced by table, files: {', '.join(referenced_files)}")
+diff --git a/tests/table/test_init.py b/tests/table/test_init.py
+index 0c4ea25..b0e9579 100644
+--- a/tests/table/test_init.py
++++ b/tests/table/test_init.py
+@@ -1766,3 +1766,47 @@ def test_build_large_partition_predicate(table_v2: Table) -> None:
+         )
+ 
+     bind(table_v2.metadata.schema(), expr, case_sensitive=True)
++
++
++def test_add_files_check_duplicate_files_scans_manifests_by_path(tmp_path: Any) -> None:
++    import os
++
++    import pyarrow as pa
++    import pyarrow.parquet as pq
++
++    from pyiceberg.catalog import load_catalog
++    from pyiceberg.schema import Schema
++    from pyiceberg.types import IntegerType, NestedField
++
++    catalog = load_catalog(
++        "test_add_files_dup",
++        type="sql",
++        uri=f"sqlite:///{tmp_path}/catalog.db",
++        warehouse=f"file://{tmp_path}/warehouse",
++    )
++    catalog.create_namespace("default")
++    schema = Schema(NestedField(1, "x", IntegerType(), required=True))
++    tbl = catalog.create_table("default.dup_check", schema=schema)
++
++    arrow_schema = pa.schema([pa.field("x", pa.int32(), nullable=False)])
++    file_paths = []
++    for i in range(3):
++        path = f"{tmp_path}/data/file-{i}.parquet"
++        os.makedirs(os.path.dirname(path), exist_ok=True)
++        pq.write_table(pa.Table.from_pylist([{"x": i}], schema=arrow_schema), path)
++        file_paths.append(path)
++
++    tbl.add_files(file_paths=file_paths[:2])
++
++    # A file already referenced by the table is rejected, even when mixed with new files
++    with pytest.raises(ValueError, match="already referenced by table") as exc_info:
++        tbl.add_files(file_paths=[file_paths[1], file_paths[2]])
++    assert file_paths[1] in str(exc_info.value)
++    assert file_paths[2] not in str(exc_info.value)
++
++    # Nothing was committed by the rejected call
++    assert len(tbl.inspect.data_files().to_pylist()) == 2
++
++    # Without duplicates, the new file is accepted
++    tbl.add_files(file_paths=[file_paths[2]])
++    assert len(tbl.inspect.data_files().to_pylist()) == 3

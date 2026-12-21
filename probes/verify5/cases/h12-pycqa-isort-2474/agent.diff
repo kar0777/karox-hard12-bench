@@ -1,0 +1,64 @@
+diff --git a/isort/output.py b/isort/output.py
+index 12937db..ed88efc 100644
+--- a/isort/output.py
++++ b/isort/output.py
+@@ -493,7 +493,30 @@ def _with_from_imports(
+                         single_import_line += (
+                             f"{(use_comments and ';') or config.comment_prefix}{comment_text}"
+                         )
+-                        output.append(wrap.line(single_import_line, parsed.line_separator, config))
++                        if (
++                            len(single_import_line) > config.line_length
++                            and not config.use_parentheses
++                            and config.multi_line_output
++                            not in (wrap.Modes.GRID, wrap.Modes.VERTICAL)  # type: ignore
++                        ):
++                            # Without use_parentheses, wrap.line falls back to a backslash
++                            # continuation and ignores multi_line_output, so wrap like an
++                            # un-commented single import would instead.
++                            output.append(
++                                wrap.import_statement(
++                                    import_start=import_start,
++                                    from_imports=[from_import],
++                                    comments=[*use_comments, comment]
++                                    if comment is not None
++                                    else list(use_comments),
++                                    line_separator=parsed.line_separator,
++                                    config=config,
++                                )
++                            )
++                        else:
++                            output.append(
++                                wrap.line(single_import_line, parsed.line_separator, config)
++                            )
+ 
+                 from_import_section = []
+                 while from_imports and (
+diff --git a/tests/unit/test_regressions.py b/tests/unit/test_regressions.py
+index f632dbc..381f03b 100644
+--- a/tests/unit/test_regressions.py
++++ b/tests/unit/test_regressions.py
+@@ -1910,3 +1910,23 @@ def test_unrecoverable_exception_on_valid_input_ending_with_backslash_issue_1893
+     https://github.com/PyCQA/isort/issues/1893
+     """
+     assert isort.code("import os #\\") == "import os  # \\\n"
++
++
++def test_single_import_with_comment_respects_multi_line_output_without_parentheses():
++    """Long single from-import with an inline comment must follow multi_line_output.
++
++    Previously the comment path fell back to a backslash continuation and ignored
++    multi_line_output=3 (vertical hanging indent) when use_parentheses was not set.
++    """
++    assert (
++        isort.code(
++            "from pythonosc.udp_client import SimpleUDPClient  # type: ignore[import-untyped]\n",
++            multi_line_output=3,
++            include_trailing_comma=True,
++            line_length=79,
++        )
++        == """from pythonosc.udp_client import (  # type: ignore[import-untyped]
++    SimpleUDPClient,
++)
++"""
++    )

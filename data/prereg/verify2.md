@@ -33,3 +33,7 @@ Changes: all tests on the change share one pytest process, with the new tests on
 the snapshot no longer goes missing when only file times differ from the git index (sqllineage-734 in verify3) and keeps
 export-ignore files. 24 fresh tasks (seed 1224) + sqllineage-734. Rule (a)-(e) unchanged; for (b) the shared run must equal the
 union of serial's new and related failures.
+
+# verify5 — 6.0.0b8.dev13 (written 2026-12-21 before its run)
+A second review found 10 more defects in dev12, mostly rare ones (tests compared by JUnit name although pytest's rootdir differs
+between runs, ...). dev13 names every test by its path. 24 fresh tasks (seed 1225), rule (a)-(e) unchanged, as verify4 for (b).

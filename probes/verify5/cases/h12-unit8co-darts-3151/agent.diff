@@ -1,0 +1,160 @@
+diff --git a/darts/tests/dataprocessing/transformers/test_window_transformations.py b/darts/tests/dataprocessing/transformers/test_window_transformations.py
+index 3d6073e..7ba0075 100644
+--- a/darts/tests/dataprocessing/transformers/test_window_transformations.py
++++ b/darts/tests/dataprocessing/transformers/test_window_transformations.py
+@@ -388,6 +388,52 @@ class TestTimeSeriesWindowTransform:
+             # unauhtorized treat_na=bfill with forecasting_safe=True
+             self.target.window_transform(window_transformations, treat_na="bfill")
+ 
++    def test_ts_windowtransf_treat_na_std_introduced_nans(self):
++        """
++        Test that treat_na handles the NaNs introduced by a function producing NaNs even with enough observations
++        in the window (e.g. "std" with a window of 2), and keeps the NaNs already present in the original series.
++        """
++        window_transformations = {"function": "std", "mode": "rolling", "window": 2}
++        series = TimeSeries.from_values(np.array([0.0, 1.0, 2.0, 3.0]))
++        std_val = 1 / np.sqrt(2)
++
++        transformed_ts = series.window_transform(
++            window_transformations, treat_na="dropna", forecasting_safe=False
++        )
++        np.testing.assert_allclose(
++            transformed_ts.values().ravel(), [std_val, std_val, std_val]
++        )
++        assert transformed_ts.time_index.equals(series.time_index[1:])
++
++        transformed_ts = series.window_transform(
++            window_transformations, treat_na=0.0, forecasting_safe=False
++        )
++        np.testing.assert_allclose(
++            transformed_ts.values().ravel(), [0.0, std_val, std_val, std_val]
++        )
++
++        transformed_ts = series.window_transform(
++            window_transformations, treat_na="bfill", forecasting_safe=False
++        )
++        np.testing.assert_allclose(
++            transformed_ts.values().ravel(), [std_val, std_val, std_val, std_val]
++        )
++
++        # original leading NaN is kept by bfill and fill values, only the introduced NaN is treated
++        series_nan = TimeSeries.from_values(np.array([np.nan, 1.0, 2.0, 3.0]))
++        transformed_ts = series_nan.window_transform(
++            window_transformations, treat_na=0.0, forecasting_safe=False
++        )
++        np.testing.assert_allclose(
++            transformed_ts.values().ravel(), [np.nan, 0.0, std_val, std_val]
++        )
++        transformed_ts = series_nan.window_transform(
++            window_transformations, treat_na="bfill", forecasting_safe=False
++        )
++        np.testing.assert_allclose(
++            transformed_ts.values().ravel(), [np.nan, std_val, std_val, std_val]
++        )
++
+     def test_tranformed_ts_index(self):
+         # DateTimeIndex
+         transformed_series = self.target.window_transform({"function": "sum"})
+diff --git a/darts/timeseries.py b/darts/timeseries.py
+index a120dfd..1f42637 100644
+--- a/darts/timeseries.py
++++ b/darts/timeseries.py
+@@ -3969,6 +3969,10 @@ class TimeSeries:
+             "ewm": pd.DataFrame.ewm,
+         }
+ 
++        # helper function to count the leading NaN rows of each column of a DataFrame
++        def _count_leading_na(df: pd.DataFrame) -> np.ndarray:
++            return (df.notna().cumsum(axis=0) == 0).sum(axis=0).to_numpy()
++
+         # helper function to read and format kwargs
+         def _get_kwargs(transformation, forecasting_safe):
+             """
+@@ -4155,7 +4159,9 @@ class TimeSeries:
+ 
+         resulting_transformations = pd.DataFrame()
+         new_columns = []
+-        added_na = []
++        # number of leading NaN rows of each column, before and after the transformations
++        original_leading_na = []
++        transformed_leading_na = []
+ 
+         # run through all transformations in transforms
+         for transformation in transforms:
+@@ -4192,16 +4198,12 @@ class TimeSeries:
+             else:
+                 shifts = 0
+ 
++            transformed_df = getattr(
++                getattr(ts_df[filter_df_columns], window_mode)(**window_mode_kwargs),
++                fn,
++            )(**function_kwargs).shift(periods=shifts)
+             resulting_transformations = pd.concat(
+-                [
+-                    resulting_transformations,
+-                    getattr(
+-                        getattr(ts_df[filter_df_columns], window_mode)(
+-                            **window_mode_kwargs
+-                        ),
+-                        fn,
+-                    )(**function_kwargs).shift(periods=shifts),
+-                ],
++                [resulting_transformations, transformed_df],
+                 axis=1,
+             )
+             min_periods = transformation["min_periods"]
+@@ -4232,13 +4234,14 @@ class TimeSeries:
+                         )
+                     })
+ 
+-            # track how many NaN rows are added by each transformation on each transformed column
+-            # NaNs would appear only if user changes "min_periods" to else than 1, if not,
+-            # by default there should be no NaNs unless the original series starts with NaNs (those would be maintained)
+-            total_na = min_periods + shifts + (closed == "left")
+-            added_na.extend([
+-                total_na - 1 if min_periods > 0 else total_na for _ in filter_df_columns
+-            ])
++            # track the leading NaN rows of each transformed column. They are counted from the transformed output
++            # (not derived from the window parameters), since some functions (e.g. "std") produce NaNs even when the
++            # window has enough observations. The NaNs introduced by the transformations are the ones between the
++            # leading NaNs of the original column and those of the transformed column.
++            original_leading_na.extend(
++                _count_leading_na(ts_df[filter_df_columns]).tolist()
++            )
++            transformed_leading_na.extend(_count_leading_na(transformed_df).tolist())
+ 
+         # keep all original components
+         if keep_non_transformed:
+@@ -4266,17 +4269,23 @@ class TimeSeries:
+                 )
+ 
+         if isinstance(treat_na, int | float) or (treat_na in VALID_BFILL_NA):
+-            for i in range(0, len(added_na), n_samples):
+-                s_idx = added_na[i : (i + n_samples)][0]
+-                value = (
+-                    treat_na
+-                    if isinstance(treat_na, int | float)
+-                    else resulting_transformations.values[s_idx, i : (i + n_samples)]
+-                )
+-                resulting_transformations.iloc[:s_idx, i : (i + n_samples)] = value
++            transformed_values = resulting_transformations.values
++            for col_idx, (orig_na, trans_na) in enumerate(
++                zip(original_leading_na, transformed_leading_na)
++            ):
++                if trans_na <= orig_na:
++                    continue
++                if isinstance(treat_na, int | float):
++                    value = treat_na
++                else:
++                    # back fill with the first valid transformed value of the column
++                    if trans_na >= len(original_index):
++                        continue
++                    value = transformed_values[trans_na, col_idx]
++                resulting_transformations.iloc[orig_na:trans_na, col_idx] = value
+         elif treat_na == "dropna":
+             # can only drop the NaN rows that are common among the columns
+-            drop_before_index = original_index[np.min(added_na)]
++            drop_before_index = original_index[np.min(transformed_leading_na)]
+             resulting_transformations = resulting_transformations.loc[
+                 drop_before_index:
+             ]

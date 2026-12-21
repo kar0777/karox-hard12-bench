@@ -1,0 +1,110 @@
+diff --git a/faststream/_internal/fastapi/router.py b/faststream/_internal/fastapi/router.py
+index 5ef9b8c..d8713bd 100644
+--- a/faststream/_internal/fastapi/router.py
++++ b/faststream/_internal/fastapi/router.py
+@@ -25,6 +25,7 @@ from fastapi.datastructures import Default
+ from fastapi.responses import HTMLResponse
+ from fastapi.routing import APIRoute, APIRouter
+ from fastapi.utils import generate_unique_id
++from starlette.requests import Request
+ from starlette.responses import JSONResponse, Response
+ from starlette.routing import BaseRoute, _DefaultLifespan
+ 
+@@ -38,6 +39,7 @@ from faststream._internal.types import (
+     T_HandlerReturn,
+ )
+ from faststream._internal.utils.functions import to_async
++from faststream.asgi.factories.asyncapi.try_it_out import TryItOutProcessor
+ from faststream.middlewares import BaseMiddleware
+ from faststream.specification.asyncapi.site import get_asyncapi_html
+ 
+@@ -401,6 +403,8 @@ class StreamRouter(APIRouter, StartAbleApplication, Generic[MsgType]):
+                 },
+             )
+ 
++        try_it_out_url = f"{self.prefix}{schema_url}/try"
++
+         def serve_asyncapi_schema(
+             sidebar: bool = True,
+             info: bool = True,
+@@ -423,9 +427,26 @@ class StreamRouter(APIRouter, StartAbleApplication, Generic[MsgType]):
+                     schemas=schemas,
+                     errors=errors,
+                     expand_message_examples=expandMessageExamples,
++                    try_it_out_url=try_it_out_url,
+                 ),
+             )
+ 
++        async def try_it_out(request: Request) -> Response:
++            """Publish a message sent by the AsyncAPI try-it-out plugin."""
++            try:
++                body = await request.json()
++
++            except Exception as e:
++                return JSONResponse({"details": f"Invalid JSON: {e}"}, 400)
++
++            processor = TryItOutProcessor(self.broker)
++            result = await processor.process(body)
++            return Response(
++                content=result.body,
++                status_code=result.status_code,
++                media_type="application/json",
++            )
++
+         docs_router = APIRouter(
+             prefix=self.prefix,
+             tags=["asyncapi"],
+@@ -436,6 +457,10 @@ class StreamRouter(APIRouter, StartAbleApplication, Generic[MsgType]):
+         docs_router.get(schema_url)(serve_asyncapi_schema)
+         docs_router.get(f"{schema_url}.json")(download_app_json_schema)
+         docs_router.get(f"{schema_url}.yaml")(download_app_yaml_schema)
++        docs_router.post(
++            f"{schema_url}/try",
++            include_in_schema=False,
++        )(try_it_out)
+         return docs_router
+ 
+     def include_router(  # type: ignore[override]
+diff --git a/tests/asyncapi/test_fastapi_router.py b/tests/asyncapi/test_fastapi_router.py
+index a6fb98e..467931b 100644
+--- a/tests/asyncapi/test_fastapi_router.py
++++ b/tests/asyncapi/test_fastapi_router.py
+@@ -66,3 +66,38 @@ async def test_fastapi_asyncapi_routes() -> None:
+ 
+             response_html = client.get("/asyncapi_schema")
+             assert response_html.status_code == 200
++
++
++@pytest.mark.asyncio()
++async def test_fastapi_asyncapi_try_it_out_publishes_message() -> None:
++    from faststream.kafka import TestKafkaBroker
++    from faststream.kafka.fastapi import KafkaRouter
++
++    router = KafkaRouter("localhost:19092")
++    received: list[str] = []
++
++    @router.subscriber("try-it-out-regression")
++    async def handle(msg: str) -> None:
++        received.append(msg)
++
++    app = FastAPI()
++    app.include_router(router)
++
++    async with TestKafkaBroker(router.broker):
++        with TestClient(app) as client:
++            response = client.post(
++                "/asyncapi/try",
++                json={
++                    "channelName": "try-it-out-regression",
++                    "message": {"message": "hello"},
++                    "options": {"sendToRealBroker": False},
++                },
++            )
++            assert response.status_code == 200
++            assert received == ["hello"]
++
++            invalid = client.post("/asyncapi/try", content=b"not-json")
++            assert invalid.status_code == 400
++
++            schema = client.get("/asyncapi.json").json()
++            assert "/asyncapi/try" not in schema.get("paths", {})

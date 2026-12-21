@@ -1,0 +1,224 @@
+diff --git a/main/models.py b/main/models.py
+index 3dc409a..9956e3b 100644
+--- a/main/models.py
++++ b/main/models.py
+@@ -1,6 +1,6 @@
+ """Models module for main app."""
+ 
+-from datetime import datetime, timedelta
++from datetime import date, datetime, timedelta
+ from decimal import Decimal
+ from typing import Any
+ 
+@@ -606,13 +606,22 @@ class Funding(models.Model):
+         """
+         return float(round(self.funding_left / self.daily_rate, 1))
+ 
+-    @property
+-    def monthly_pro_rata_charge(self) -> float | None:
++    def monthly_pro_rata_charge(self, charge_date: date) -> float | None:
+         """Calculate the charge per month if the project has Pro-rata charging.
+ 
+-        Calculates the number of months between project start and end date regardless
+-        of the day of the month so the monthly charge will be the same regardless
+-        of the number of days in the month.
++        Charges are made for each month from the project start month up to, but not
++        including, the project end month, so that no charge is made after the end of
++        the project. The number of months is calculated regardless of the day of the
++        month so the monthly charge will be the same regardless of the number of days
++        in the month.
++
++        Args:
++            charge_date: the date of the charge (only its year and month are used).
++
++        Returns:
++            The charge per month, or None if the project does not have Pro-rata
++            charging, is missing a start or end date, or the charge date is not
++            within the charging months.
+         """
+         if (
+             self.project.charging == "Pro-rata"
+@@ -620,10 +629,14 @@ class Funding(models.Model):
+             and self.project.end_date
+         ):
+             months = (
+-                (self.project.end_date.year - self.project.start_date.year) * 12
+-                + (self.project.end_date.month - self.project.start_date.month)
+-                + 1
++                self.project.end_date.year - self.project.start_date.year
++            ) * 12 + (self.project.end_date.month - self.project.start_date.month)
++            charge_month = charge_date.year * 12 + charge_date.month
++            start_month = (
++                self.project.start_date.year * 12 + self.project.start_date.month
+             )
++            if months <= 0 or not (start_month <= charge_month < start_month + months):
++                return None
+             return float(self.budget / months)
+         return None
+ 
+diff --git a/main/report.py b/main/report.py
+index 065e8d4..b318f91 100644
+--- a/main/report.py
++++ b/main/report.py
+@@ -78,13 +78,14 @@ def create_pro_rata_monthly_charges(
+     funding_sources = get_valid_funding_sources(project, end_date)
+ 
+     for funding in funding_sources:
+-        if not funding.monthly_pro_rata_charge:
++        monthly_charge = funding.monthly_pro_rata_charge(start_date)
++        if not monthly_charge:
+             continue
+ 
+         charge = models.MonthlyCharge.objects.create(
+             project=project,
+             funding=funding,
+-            amount=funding.monthly_pro_rata_charge,
++            amount=monthly_charge,
+             date=start_date,
+             status="Draft",
+         )
+diff --git a/pyproject.toml b/pyproject.toml
+index 7c618ee..f608982 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -6,7 +6,7 @@ authors = [
+     { name = "Diego Alonso Alvarez", email = "d.alonso-alvarez@imperial.ac.uk" },
+     { name = "Imperial College London RSE Team", email = "ict-rse-team@imperial.ac.uk" },
+ ]
+-requires-python = ">=3.13"
++requires-python = ">=3.12"
+ dependencies = [
+     "django",
+     "django-bootstrap5",
+diff --git a/tests/main/test_models.py b/tests/main/test_models.py
+index 6a2ff43..a8d7593 100644
+--- a/tests/main/test_models.py
++++ b/tests/main/test_models.py
+@@ -618,13 +618,13 @@ class TestFunding:
+             analysis_code=analysis_code,
+             budget=10000.00,
+         )
+-        assert funding.monthly_pro_rata_charge is None
++        assert funding.monthly_pro_rata_charge(date(2025, 3, 1)) is None
+ 
+     @pytest.mark.django_db
+     def test_monthly_pro_rata_charge(self, user, department, analysis_code):
+-        """Test the monthly_pro_rata_charge property."""
++        """Test the monthly_pro_rata_charge method."""
+         start_date = date(2025, 3, 15)
+-        end_date = date(2025, 7, 8)  # 5 equal monthly charges will be created
++        end_date = date(2025, 7, 8)  # 4 equal monthly charges: March to June
+         from main import models
+ 
+         project = models.Project.objects.create(
+@@ -643,8 +643,39 @@ class TestFunding:
+             analysis_code=analysis_code,
+             budget=10000.00,
+         )
+-        expected_charge = funding.budget / 5
+-        assert funding.monthly_pro_rata_charge == expected_charge
++        expected_charge = funding.budget / 4
++        for month in (3, 4, 5, 6):
++            assert funding.monthly_pro_rata_charge(date(2025, month, 1)) == (
++                expected_charge
++            )
++        # No charge in the end month or outside the project months
++        assert funding.monthly_pro_rata_charge(date(2025, 7, 1)) is None
++        assert funding.monthly_pro_rata_charge(date(2025, 2, 1)) is None
++
++    @pytest.mark.django_db
++    def test_monthly_pro_rata_charge_same_month_is_none(
++        self, user, department, analysis_code
++    ):
++        """Test no monthly_pro_rata_charge when project starts and ends in one month."""
++        from main import models
++
++        project = models.Project.objects.create(
++            name="Short project",
++            department=department,
++            lead=user,
++            charging="Pro-rata",
++            start_date=date(2025, 3, 1),
++            end_date=date(2025, 3, 31),
++        )
++        funding = models.Funding.objects.create(
++            project=project,
++            source="External",
++            cost_centre="centre",
++            activity="G12345",
++            analysis_code=analysis_code,
++            budget=10000.00,
++        )
++        assert funding.monthly_pro_rata_charge(date(2025, 3, 1)) is None
+ 
+ 
+ class TestCapacity:
+diff --git a/tests/main/test_report.py b/tests/main/test_report.py
+index 23d79ca..387d5bb 100644
+--- a/tests/main/test_report.py
++++ b/tests/main/test_report.py
+@@ -137,7 +137,7 @@ def test_create_pro_rata_monthly_charges_missing_dates(department, user, analysi
+     )
+ 
+     # Check that no Pro-rata charge created (no funding.monthly_pro_rata_charge)
+-    assert funding.monthly_pro_rata_charge is None
++    assert funding.monthly_pro_rata_charge(start_date) is None
+     report.create_pro_rata_monthly_charges(project, start_date, end_date)
+     assert not models.MonthlyCharge.objects.exists()
+ 
+@@ -175,7 +175,45 @@ def test_create_pro_rata_monthly_charges(department, user, analysis_code):
+     # Create Pro-rata charge and check amount
+     report.create_pro_rata_monthly_charges(project, start_date, end_date)
+     expected_amount = models.MonthlyCharge.objects.get(date=start_date).amount
+-    assert funding.monthly_pro_rata_charge == expected_amount
++    assert funding.monthly_pro_rata_charge(start_date) == expected_amount
++
++
++@pytest.mark.django_db
++def test_create_pro_rata_monthly_charges_stops_before_end_month(
++    department, user, analysis_code
++):
++    """Test Pro-rata charges are made up to, but not including, the end month."""
++    from main import models, report
++
++    project = models.Project.objects.create(
++        name="ProCAT",
++        department=department,
++        lead=user,
++        status="Active",
++        charging="Pro-rata",
++        start_date=date(2025, 4, 10),
++        end_date=date(2025, 10, 20),
++    )
++    models.Funding.objects.create(
++        project=project,
++        source="External",
++        funding_body="Funding body",
++        cost_centre="centre",
++        activity="G12345",
++        analysis_code=analysis_code,
++        expiry_date=date(2025, 12, 31),
++        budget=600.00,
++        daily_rate=100.00,
++    )
++
++    for month in range(4, 11):
++        report.create_pro_rata_monthly_charges(
++            project, date(2025, month, 1), date(2025, month + 1, 1)
++        )
++
++    charge_dates = sorted(models.MonthlyCharge.objects.values_list("date", flat=True))
++    assert charge_dates == [date(2025, month, 1) for month in range(4, 10)]
++    assert all(charge.amount == 100 for charge in models.MonthlyCharge.objects.all())
+ 
+ 
+ @pytest.mark.django_db
+@@ -545,7 +583,7 @@ def test_create_charges_report_for_download(department, user, analysis_code):
+             funding_A.cost_centre,
+             funding_A.activity,
+             funding_A.analysis_code.code,
+-            f"{funding_A.budget / 2:.2f}",
++            f"{funding_A.budget / 1:.2f}",
+             (
+                 f"RSE Project {project_A.name} ({funding_A.cost_centre}_"
+                 f"{funding_A.activity}): 6/2025 [rcs-manager@imperial.ac.uk]"
