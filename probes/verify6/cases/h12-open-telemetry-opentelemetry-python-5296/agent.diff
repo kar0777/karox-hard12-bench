@@ -1,0 +1,72 @@
+diff --git a/opentelemetry-sdk/src/opentelemetry/sdk/trace/export/in_memory_span_exporter.py b/opentelemetry-sdk/src/opentelemetry/sdk/trace/export/in_memory_span_exporter.py
+index ec64e73..dc795ac 100644
+--- a/opentelemetry-sdk/src/opentelemetry/sdk/trace/export/in_memory_span_exporter.py
++++ b/opentelemetry-sdk/src/opentelemetry/sdk/trace/export/in_memory_span_exporter.py
+@@ -1,6 +1,7 @@
+ # Copyright The OpenTelemetry Authors
+ # SPDX-License-Identifier: Apache-2.0
+ 
++import collections
+ import collections.abc
+ import threading
+ 
+@@ -14,10 +15,23 @@ class InMemorySpanExporter(SpanExporter):
+     This class can be used for testing purposes. It stores the exported spans
+     in a list in memory that can be retrieved using the
+     :func:`.get_finished_spans` method.
++
++    An optional ``max_spans`` limit can be given to bound memory usage. When
++    the limit is reached, the oldest spans are evicted to make room for newer
++    ones. By default the number of stored spans is unbounded.
++
++    Args:
++        max_spans: Maximum number of spans to keep, or ``None`` for no limit.
+     """
+ 
+-    def __init__(self) -> None:
+-        self._finished_spans: list[ReadableSpan] = []
++    def __init__(self, max_spans: int | None = None) -> None:
++        if max_spans is not None and max_spans < 0:
++            raise ValueError(
++                "max_spans must be None or a non-negative integer"
++            )
++        self._finished_spans: collections.deque[ReadableSpan] = (
++            collections.deque(maxlen=max_spans)
++        )
+         self._stopped = False
+         self._lock = threading.Lock()
+ 
+diff --git a/opentelemetry-sdk/tests/trace/export/test_in_memory_span_exporter.py b/opentelemetry-sdk/tests/trace/export/test_in_memory_span_exporter.py
+index 7f30f70..97ec072 100644
+--- a/opentelemetry-sdk/tests/trace/export/test_in_memory_span_exporter.py
++++ b/opentelemetry-sdk/tests/trace/export/test_in_memory_span_exporter.py
+@@ -62,3 +62,29 @@ class TestInMemorySpanExporter(unittest.TestCase):
+         # after shutdown export should fail
+         ret = memory_exporter.export(span_list)
+         self.assertEqual(ret, export.SpanExportResult.FAILURE)
++
++    def test_max_spans_evicts_oldest(self):
++        memory_exporter = InMemorySpanExporter(max_spans=2)
++        spans = [
++            trace._Span(f"span{i}", mock.Mock(spec=trace_api.SpanContext))
++            for i in range(3)
++        ]
++        memory_exporter.export(spans[:2])
++        memory_exporter.export(spans[2:])
++
++        self.assertEqual(
++            memory_exporter.get_finished_spans(), (spans[1], spans[2])
++        )
++
++    def test_max_spans_none_is_unbounded(self):
++        memory_exporter = InMemorySpanExporter(max_spans=None)
++        spans = [
++            trace._Span(f"span{i}", mock.Mock(spec=trace_api.SpanContext))
++            for i in range(1100)
++        ]
++        memory_exporter.export(spans)
++        self.assertEqual(len(memory_exporter.get_finished_spans()), 1100)
++
++    def test_max_spans_negative_raises(self):
++        with self.assertRaises(ValueError):
++            InMemorySpanExporter(max_spans=-1)

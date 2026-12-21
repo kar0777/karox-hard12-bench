@@ -1,0 +1,39 @@
+diff --git a/sqlglot/parser.py b/sqlglot/parser.py
+index 2aff807..a2b36a1 100644
+--- a/sqlglot/parser.py
++++ b/sqlglot/parser.py
+@@ -4467,9 +4467,17 @@ class Parser(metaclass=_Parser):
+ 
+         value = self._parse_column()
+ 
+-        if not self._match_pair(TokenType.IN, TokenType.L_PAREN):
++        if not self._match(TokenType.IN):
+             self.raise_error("Expecting IN (")
+ 
++        # e.g. DuckDB: PIVOT ... FOR col IN enum_type, where the values come from an existing type
++        if not self._match(TokenType.L_PAREN):
++            field = self._parse_column()
++            if not field:
++                self.raise_error("Expecting ( or a column after IN")
++
++            return self.expression(exp.In, this=value, field=field)
++
+         if self._match(TokenType.ANY):
+             exprs: t.List[exp.Expression] = ensure_list(exp.PivotAny(this=self._parse_order()))
+         else:
+diff --git a/tests/dialects/test_duckdb.py b/tests/dialects/test_duckdb.py
+index 2fd7fe9..3c16db4 100644
+--- a/tests/dialects/test_duckdb.py
++++ b/tests/dialects/test_duckdb.py
+@@ -1244,6 +1244,11 @@ class TestDuckDB(Validator):
+         # TODO: This is incorrect AST, DATE_PART creates a STRUCT of values but it's stored in 'year' arg
+         self.validate_identity("SELECT MAKE_DATE(DATE_PART(['year', 'month', 'day'], TODAY()))")
+ 
++    def test_pivot_in_enum_type(self):
++        self.validate_identity(
++            "SELECT * FROM (SELECT 'NL' AS country, 2000 AS year, 1005 AS population) PIVOT(SUM(population) FOR year IN year_enum GROUP BY country)"
++        )
++
+     def test_array_index(self):
+         with self.assertLogs(helper_logger) as cm:
+             self.validate_all(

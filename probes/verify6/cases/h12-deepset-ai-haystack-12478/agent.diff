@@ -1,0 +1,51 @@
+diff --git a/haystack/components/preprocessors/markdown_header_splitter.py b/haystack/components/preprocessors/markdown_header_splitter.py
+index 19c2096..6e8a454 100644
+--- a/haystack/components/preprocessors/markdown_header_splitter.py
++++ b/haystack/components/preprocessors/markdown_header_splitter.py
+@@ -237,12 +237,6 @@ class MarkdownHeaderSplitter:
+ 
+             content_for_splitting: str = doc.content
+ 
+-            if not self.keep_headers:  # skip header extraction if keep_headers
+-                # extract header information
+-                header_match = re.match(self._header_pattern, doc.content)
+-                if header_match:
+-                    content_for_splitting = doc.content[header_match.end() :]
+-
+             # track page from meta
+             current_page = doc.meta.get("page_number", 1)
+ 
+diff --git a/releasenotes/notes/fix-markdown-header-splitter-secondary-split-header-loss-3f2a1c7d9e8b4a10.yaml b/releasenotes/notes/fix-markdown-header-splitter-secondary-split-header-loss-3f2a1c7d9e8b4a10.yaml
+new file mode 100644
+index 0000000..03172a3
+--- /dev/null
++++ b/releasenotes/notes/fix-markdown-header-splitter-secondary-split-header-loss-3f2a1c7d9e8b4a10.yaml
+@@ -0,0 +1,6 @@
++---
++fixes:
++  - |
++    Fixed an issue in `MarkdownHeaderSplitter` where, with `keep_headers=False` and a `secondary_split`, the leading
++    header of a document that was returned unsplit was dropped from the output. Such documents are now returned
++    with their content intact.
+diff --git a/test/components/preprocessors/test_markdown_header_splitter.py b/test/components/preprocessors/test_markdown_header_splitter.py
+index 686c3e5..64b33f3 100644
+--- a/test/components/preprocessors/test_markdown_header_splitter.py
++++ b/test/components/preprocessors/test_markdown_header_splitter.py
+@@ -881,3 +881,17 @@ def test_whitespace_only_trailing_header_has_empty_header_metadata():
+     docs = MarkdownHeaderSplitter().run(documents=[Document(content=text)])["documents"]
+     assert "".join(doc.content for doc in docs) == text
+     assert docs[-1].meta["header"] == ""
++
++
++def test_secondary_split_keeps_leading_header_of_unsplit_document_when_header_not_split_level():
++    s = MarkdownHeaderSplitter(keep_headers=False, header_split_levels=[2], secondary_split="word", split_length=5)
++    out = s.run(documents=[Document(content="# Title\nsome content here")])["documents"]
++    assert "".join(d.content for d in out) == "# Title\nsome content here"
++    assert len(out) == 1
++
++
++def test_secondary_split_keeps_headers_of_header_only_document():
++    s = MarkdownHeaderSplitter(keep_headers=False, secondary_split="word", split_length=5)
++    out = s.run(documents=[Document(content="# Alpha\n# Beta")])["documents"]
++    assert len(out) == 1
++    assert out[0].content == "# Alpha\n# Beta"

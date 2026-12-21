@@ -1,0 +1,67 @@
+diff --git a/opentelemetry-sdk/src/opentelemetry/sdk/trace/__init__.py b/opentelemetry-sdk/src/opentelemetry/sdk/trace/__init__.py
+index 0e7e1f6..8e77c91 100644
+--- a/opentelemetry-sdk/src/opentelemetry/sdk/trace/__init__.py
++++ b/opentelemetry-sdk/src/opentelemetry/sdk/trace/__init__.py
+@@ -18,6 +18,7 @@ import atexit
+ import concurrent.futures
+ import json
+ import logging
++import os
+ import threading
+ import traceback
+ import typing
+@@ -238,9 +239,20 @@ class ConcurrentMultiSpanProcessor(SpanProcessor):
+         # iterating through it on "on_start" and "on_end".
+         self._span_processors = ()  # type: Tuple[SpanProcessor, ...]
+         self._lock = threading.Lock()
++        self._num_threads = num_threads
+         self._executor = concurrent.futures.ThreadPoolExecutor(
+             max_workers=num_threads
+         )
++        # The thread pool's worker threads do not survive a fork, so the
++        # executor must be re-created in the child process.
++        if hasattr(os, "register_at_fork"):
++            os.register_at_fork(after_in_child=self._at_fork_reinit)
++
++    def _at_fork_reinit(self) -> None:
++        self._lock = threading.Lock()
++        self._executor = concurrent.futures.ThreadPoolExecutor(
++            max_workers=self._num_threads
++        )
+ 
+     def add_span_processor(self, span_processor: SpanProcessor) -> None:
+         """Adds a SpanProcessor to the list handled by this instance."""
+diff --git a/opentelemetry-sdk/tests/trace/test_span_processor.py b/opentelemetry-sdk/tests/trace/test_span_processor.py
+index d1cf1e3..8542725 100644
+--- a/opentelemetry-sdk/tests/trace/test_span_processor.py
++++ b/opentelemetry-sdk/tests/trace/test_span_processor.py
+@@ -486,3 +486,29 @@ class TestConcurrentMultiSpanProcessor(
+         for mock_processor in mocks:
+             self.assertEqual(1, mock_processor.force_flush.call_count)
+         multi_processor.shutdown()
++
++    @mark.skipif(
++        not hasattr(__import__("os"), "fork"),
++        reason="os.fork is not available on this platform",
++    )
++    def test_concurrent_multi_span_processor_reinit_after_fork(self):
++        import os
++
++        multi_processor = trace.ConcurrentMultiSpanProcessor(2)
++        mock_processor = mock.Mock(spec=trace.SpanProcessor)
++        multi_processor.add_span_processor(mock_processor)
++        # make the parent create its worker threads before forking
++        multi_processor.on_end(mock.Mock())
++
++        pid = os.fork()
++        if pid == 0:  # child process
++            try:
++                multi_processor.on_end(mock.Mock())
++                multi_processor.force_flush()
++                os._exit(0 if mock_processor.on_end.call_count == 2 else 1)
++            except BaseException:  # pylint: disable=broad-except
++                os._exit(2)
++
++        _, status = os.waitpid(pid, 0)
++        self.assertEqual(os.waitstatus_to_exitcode(status), 0)
++        multi_processor.shutdown()

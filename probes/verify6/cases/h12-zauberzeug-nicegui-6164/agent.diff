@@ -1,0 +1,57 @@
+diff --git a/nicegui/observables.py b/nicegui/observables.py
+index 4311ec5..a70784d 100644
+--- a/nicegui/observables.py
++++ b/nicegui/observables.py
+@@ -11,6 +11,8 @@ from typing_extensions import Self
+ 
+ from . import events, helpers
+ 
++_MISSING: Any = object()
++
+ 
+ class ObservableCollection(abc.ABC):  # noqa: B024
+ 
+@@ -141,8 +143,12 @@ class ObservableDict(ObservableCollection, dict):
+         for key, value in self.items():
+             super().__setitem__(key, self._observe(value))
+ 
+-    def pop(self, k: Any, d: Any = None) -> Any:
+-        item = super().pop(k, d)
++    def pop(self, k: Any, d: Any = _MISSING) -> Any:
++        if k not in self:
++            if d is _MISSING:
++                raise KeyError(k)
++            return d
++        item = super().pop(k)
+         self._unobserve(item)
+         self._handle_change()
+         return item
+diff --git a/tests/test_observables.py b/tests/test_observables.py
+index a5497fd..a3c276f 100644
+--- a/tests/test_observables.py
++++ b/tests/test_observables.py
+@@ -4,6 +4,8 @@ import gc
+ import pickle
+ import weakref
+ 
++import pytest
++
+ from nicegui import ui
+ from nicegui.observables import ObservableDict, ObservableList, ObservableSet
+ from nicegui.testing import Screen, User
+@@ -306,3 +308,15 @@ def test_nested_observables_are_picklable():
+     root = ObservableList(restored, on_change=increment_counter)
+     root[0]['x'] = 1
+     assert count == 1, 'a restored tree should wire up freshly and notify exactly once'
++
++
++def test_observable_dict_pop_missing_key_follows_dict_contract():
++    reset_counter()
++    data = ObservableDict({'a': 1}, on_change=increment_counter)
++    with pytest.raises(KeyError):
++        data.pop('missing')
++    assert data.pop('missing', None) is None, 'an explicit None default should be returned'
++    assert data.pop('missing', 'default') == 'default'
++    assert count == 0, 'popping a missing key should not fire a change event'
++    assert data.pop('a') == 1
++    assert count == 1, 'popping an existing key should fire a change event'

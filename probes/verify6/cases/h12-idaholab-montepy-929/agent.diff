@@ -1,0 +1,38 @@
+diff --git a/montepy/input_parser/syntax_node.py b/montepy/input_parser/syntax_node.py
+index 741b072..95ecc3a 100644
+--- a/montepy/input_parser/syntax_node.py
++++ b/montepy/input_parser/syntax_node.py
+@@ -1257,6 +1257,10 @@ class ValueNode(SyntaxNodeBase):
+             return not math.isclose(
+                 self._print_value, self._og_value, rel_tol=rel_tol, abs_tol=abs_tol
+             )
++        if isinstance(self.value, enum.Enum) and isinstance(self._og_value, str):
++            # enums are matched case-insensitively (e.g. surface mnemonics),
++            # so a case-only difference should not count as a change.
++            return str(self.value.value).upper() != self._og_value.upper()
+         return self.value != self._og_value
+ 
+     def _avoid_rounding_truncation(self):
+diff --git a/tests/test_surfaces.py b/tests/test_surfaces.py
+index 66b2c9c..62664a9 100644
+--- a/tests/test_surfaces.py
++++ b/tests/test_surfaces.py
+@@ -252,6 +252,18 @@ def test_surface_format_for_mcnp():
+     assert surf.format_for_mcnp_input((6, 2, 0))[0] == answer
+ 
+ 
++def test_surface_format_preserves_mnemonic_case():
++    # unchanged mnemonics keep their original case when written
++    surf = Surface("1 sO 0")
++    assert surf.format_for_mcnp_input((6, 2, 0))[0] == "1 sO 0"
++    surf = Surface("2 So 2")
++    assert surf.format_for_mcnp_input((6, 2, 0))[0] == "2 So 2"
++    # a real change of surface type is written in upper case
++    surf = Surface("3 sO 0")
++    surf.surface_type = "CY"
++    assert surf.format_for_mcnp_input((6, 2, 0))[0].split()[1] == "CY"
++
++
+ def test_surface_str():
+     surf_white = Surface("+1 PZ 0.0")
+     assert str(surf_white) == "SURFACE: 1, PZ"

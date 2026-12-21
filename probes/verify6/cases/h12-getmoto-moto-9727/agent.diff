@@ -1,0 +1,73 @@
+diff --git a/moto/dynamodb/models/dynamo_type.py b/moto/dynamodb/models/dynamo_type.py
+index 0645743..ed2fe43 100644
+--- a/moto/dynamodb/models/dynamo_type.py
++++ b/moto/dynamodb/models/dynamo_type.py
+@@ -74,13 +74,20 @@ class DynamoType:
+             self.value = {k: DynamoType(v) for k, v in self.value.items()}
+ 
+     def __hash__(self) -> int:
++        if self.is_number():
++            # Numbers are compared by value, so "100" and "100.0" must hash alike
++            return hash((self.type, self.cast_value))
+         return hash((self.type, self.value))
+ 
+     def __eq__(self, other: "DynamoType") -> bool:  # type: ignore[override]
+-        return self.type == other.type and self.value == other.value
++        if self.type != other.type:
++            return False
++        if self.is_number():
++            return self.cast_value == other.cast_value
++        return self.value == other.value
+ 
+     def __ne__(self, other: "DynamoType") -> bool:  # type: ignore[override]
+-        return self.type != other.type or self.value != other.value
++        return not self.__eq__(other)
+ 
+     def __lt__(self, other: "DynamoType") -> bool:
+         return self.cast_value < other.cast_value
+diff --git a/tests/test_dynamodb/test_dynamodb_query.py b/tests/test_dynamodb/test_dynamodb_query.py
+index 2cf6e14..efe02c3 100644
+--- a/tests/test_dynamodb/test_dynamodb_query.py
++++ b/tests/test_dynamodb/test_dynamodb_query.py
+@@ -984,3 +984,41 @@ def test_key_condition_expression_with_brackets(table_name=None):
+         ExpressionAttributeValues={":0": "TEST", ":1": "ab", ":2": "ab"},
+     )
+     assert results["Items"] == [{"pk": "TEST", "sk": "ab"}]
++
++
++@mock_aws
++def test_query_pagination_numeric_exclusive_start_key_different_representation():
++    client = boto3.client("dynamodb", region_name="us-east-1")
++    client.create_table(
++        TableName="numeric_sk_repr_table",
++        KeySchema=[
++            {"AttributeName": "pk", "KeyType": "HASH"},
++            {"AttributeName": "sk", "KeyType": "RANGE"},
++        ],
++        AttributeDefinitions=[
++            {"AttributeName": "pk", "AttributeType": "S"},
++            {"AttributeName": "sk", "AttributeType": "N"},
++        ],
++        BillingMode="PAY_PER_REQUEST",
++    )
++    for sk in ["0", "100", "200", "300"]:
++        client.put_item(
++            TableName="numeric_sk_repr_table",
++            Item={"pk": {"S": "a"}, "sk": {"N": sk}},
++        )
++
++    key_condition = {
++        "TableName": "numeric_sk_repr_table",
++        "KeyConditionExpression": "pk = :p",
++        "ExpressionAttributeValues": {":p": {"S": "a"}},
++        "Limit": 2,
++    }
++    first = client.query(**key_condition)
++    assert [i["sk"]["N"] for i in first["Items"]] == ["0", "100"]
++
++    # Same number, but represented as "100.0" by the client
++    second = client.query(
++        **key_condition,
++        ExclusiveStartKey={"pk": {"S": "a"}, "sk": {"N": "100.0"}},
++    )
++    assert [i["sk"]["N"] for i in second["Items"]] == ["200", "300"]

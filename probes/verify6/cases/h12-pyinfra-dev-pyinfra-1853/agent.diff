@@ -1,0 +1,107 @@
+diff --git a/src/pyinfra/api/arguments.py b/src/pyinfra/api/arguments.py
+index 7411d9e..0d0d749 100644
+--- a/src/pyinfra/api/arguments.py
++++ b/src/pyinfra/api/arguments.py
+@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterable, Mapping
+ from typing_extensions import TypedDict
+ 
+ from pyinfra.api.exceptions import ArgumentTypeError
++from pyinfra.api.hiddenvalue import HiddenValue
+ from pyinfra.api.util import raise_if_bad_type
+ from pyinfra.context import ctx_config
+ 
+@@ -62,7 +63,7 @@ class ConnectorArguments(TypedDict, total=False):
+     # Shell arguments
+     _shell_executable: str
+     _chdir: str
+-    _env: Mapping[str, str]
++    _env: Mapping[str, str | HiddenValue]
+ 
+     # Connector control (outside of command generation)
+     _success_exit_codes: Iterable[int]
+diff --git a/src/pyinfra/api/arguments_typed.py b/src/pyinfra/api/arguments_typed.py
+index 964239d..9406c44 100644
+--- a/src/pyinfra/api/arguments_typed.py
++++ b/src/pyinfra/api/arguments_typed.py
+@@ -6,6 +6,7 @@ from collections.abc import Callable, Generator, Iterable, Mapping
+ from typing_extensions import ParamSpec, Protocol
+ 
+ if TYPE_CHECKING:
++    from pyinfra.api.hiddenvalue import HiddenValue
+     from pyinfra.api.operation import OperationMeta
+ 
+ P = ParamSpec("P")
+@@ -43,7 +44,7 @@ class PyinfraOperation(Generic[P], Protocol):
+         # Shell arguments
+         _shell_executable: None | str = None,
+         _chdir: None | str = None,
+-        _env: None | Mapping[str, str] = None,
++        _env: None | Mapping[str, str | HiddenValue] = None,
+         # Connector control
+         _success_exit_codes: Iterable[int] = (0,),
+         _timeout: None | int = None,
+diff --git a/src/pyinfra/connectors/util.py b/src/pyinfra/connectors/util.py
+index 641606f..6eea376 100644
+--- a/src/pyinfra/connectors/util.py
++++ b/src/pyinfra/connectors/util.py
+@@ -5,7 +5,7 @@ from getpass import getpass
+ from queue import Queue
+ from gevent.subprocess import PIPE, Popen
+ from typing import TYPE_CHECKING
+-from collections.abc import Callable, Iterable
++from collections.abc import Callable, Iterable, Mapping
+ 
+ import gevent
+ 
+@@ -385,7 +385,7 @@ def make_unix_command_for_host(
+ 
+ def make_unix_command(
+     command: StringCommand,
+-    _env=None,
++    _env: Mapping[str, str | HiddenValue] | None = None,
+     _chdir=None,
+     _shell_executable="sh",
+     # Su config
+@@ -428,7 +428,9 @@ def make_unix_command(
+             # Quote the whole `key=value` pair so arbitrary values cannot break
+             # out into additional shell tokens. Invalid identifiers in `key` will
+             # fail safely when the shell rejects the resulting `export` statement.
+-            env_bits.append(QuoteString(f"{key}={value}"))
++            # Build the pair as a StringCommand so HiddenValue values stay masked
++            # in logs but are unmasked in the executed command.
++            env_bits.append(QuoteString(StringCommand(key, "=", value, _separator="")))
+         env_bits.append("&&")
+         env_bits.append(command)
+         command = StringCommand(*env_bits)
+diff --git a/tests/test_connectors/test_util.py b/tests/test_connectors/test_util.py
+index 590c7f8..299f43b 100644
+--- a/tests/test_connectors/test_util.py
++++ b/tests/test_connectors/test_util.py
+@@ -1,7 +1,7 @@
+ from unittest import TestCase
+ from unittest.mock import MagicMock, patch
+ 
+-from pyinfra.api import Config, State
++from pyinfra.api import Config, HiddenValue, State
+ from pyinfra.connectors.util import (
+     CommandOutput,
+     OutputLine,
+@@ -147,6 +147,18 @@ class TestMakeUnixCommandConnectorUtil(TestCase):
+             == "sh -c 'export '\"'\"'KEY=value\"; id; echo \"'\"'\"' && uptime'"
+         )
+ 
++    def test_command_env_hidden_value(self):
++        command = make_unix_command(
++            "uptime",
++            _env={"TOKEN": HiddenValue("s3cret value")},
++        )
++        # The real value is used when executing, but is masked when printed.
++        assert command.get_raw_value() == (
++            "sh -c 'export '\"'\"'TOKEN=s3cret value'\"'\"' && uptime'"
++        )
++        assert "s3cret" not in str(command)
++        assert "TOKEN=*MASKED*" in str(command)
++
+     def test_command_chdir(self):
+         command = make_unix_command("uptime", _chdir="/opt/somedir")
+         assert command.get_raw_value() == "sh -c 'cd /opt/somedir && uptime'"

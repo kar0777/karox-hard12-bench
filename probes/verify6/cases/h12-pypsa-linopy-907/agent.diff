@@ -1,0 +1,78 @@
+diff --git a/linopy/expressions.py b/linopy/expressions.py
+index b7e0520..e5d46b6 100644
+--- a/linopy/expressions.py
++++ b/linopy/expressions.py
+@@ -181,6 +181,28 @@ def _expr_unwrap(
+ logger = logging.getLogger(__name__)
+ 
+ 
++def _stack_term_dims(
++    ds: Dataset, dims: list[Hashable], new_dim: Hashable
++) -> Dataset:
++    """
++    Stack ``dims`` of all data variables of ``ds`` into a single ``new_dim``.
++
++    Equivalent to ``ds.stack({new_dim: dims}, create_index=False)``, but the
++    size of the stacked dimension is computed explicitly. xarray reshapes with
++    ``-1`` there, which is ambiguous (and fails) when the array has no elements,
++    e.g. when a sibling dimension has size 0.
++    """
++    ds = ds.transpose(..., *dims)
++    new_size = int(np.prod([ds.sizes[d] for d in dims]))
++    variables = {}
++    for name, var in ds.data_vars.items():
++        lead = [d for d in var.dims if d not in dims]
++        values = var.values.reshape([ds.sizes[d] for d in lead] + [new_size])
++        variables[name] = xr.Variable([*lead, new_dim], values)
++    coords = {k: c for k, c in ds.coords.items() if not set(dims) & set(c.dims)}
++    return xr.Dataset(variables, coords=coords)
++
++
+ def _drop_coords_on_dims(ds: Dataset, dims: Iterable[Hashable]) -> Dataset:
+     """
+     Drop every coordinate touching the given dimensions.
+@@ -2135,10 +2157,12 @@ class BaseExpression(ABC):
+             ds = xr.Dataset({"vars": vars, "coeffs": coeffs, "const": const})
+         else:
+             dim = [d for d in dim if d != TERM_DIM]
+-            ds = (
+-                _drop_coords_on_dims(data[["coeffs", "vars"]], dim)
+-                .rename({TERM_DIM: STACKED_TERM_DIM})
+-                .stack({TERM_DIM: [STACKED_TERM_DIM] + dim}, create_index=False)
++            ds = _stack_term_dims(
++                _drop_coords_on_dims(data[["coeffs", "vars"]], dim).rename(
++                    {TERM_DIM: STACKED_TERM_DIM}
++                ),
++                [STACKED_TERM_DIM] + dim,
++                TERM_DIM,
+             )
+             ds = assign_multiindex_safe(ds, const=data.const.sum(dim))
+ 
+diff --git a/test/test_linear_expression.py b/test/test_linear_expression.py
+index 454245a..c08b18e 100644
+--- a/test/test_linear_expression.py
++++ b/test/test_linear_expression.py
+@@ -556,6 +556,23 @@ class TestCollapseAuxCoords:
+         assert "C" not in summed.coords
+ 
+ 
++def test_sum_over_dim_with_empty_sibling_dim_keeps_term_count() -> None:
++    m = Model()
++    x = m.add_variables(
++        coords=[
++            pd.RangeIndex(4, name="t"),
++            pd.Index([], name="cycle"),
++            pd.Index(["a", "b"], name="line"),
++        ],
++        name="x",
++    )
++    summed = x.sum("line")
++    assert dict(summed.sizes) == {"t": 4, "cycle": 0, "_term": 2}
++    assert summed.nterm == 2
++    assert summed.shape == (4, 0, 2)
++    assert x.sum("cycle").sizes["t"] == 4
++
++
+ def test_linear_expression_sum_warn_using_dims(z: Variable) -> None:
+     with pytest.warns(DeprecationWarning):
+         (1 * z).sum(dims="dim_0")

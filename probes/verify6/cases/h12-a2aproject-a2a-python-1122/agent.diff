@@ -1,0 +1,110 @@
+diff --git a/src/a2a/server/agent_execution/active_task.py b/src/a2a/server/agent_execution/active_task.py
+index 1420c7a..d0810fe 100644
+--- a/src/a2a/server/agent_execution/active_task.py
++++ b/src/a2a/server/agent_execution/active_task.py
+@@ -575,8 +575,12 @@ class ActiveTask:
+ 
+         finally:
+             self._request_queue.shutdown(immediate=True)
+-            await self._event_queue_agent.close(immediate=False)
+-            await self._event_queue_subscribers.close(immediate=False)
++            try:
++                await self._event_queue_agent.close(immediate=False)
++            finally:
++                # Subscribers must be released even if the producer is
++                # cancelled while the agent queue is still draining.
++                await self._event_queue_subscribers.close(immediate=False)
+             logger.debug('Producer[%s]: Completed', self._task_id)
+ 
+     async def _run_consumer(self) -> None:
+@@ -587,11 +591,24 @@ class ActiveTask:
+             self._is_finished.set()
+             self._request_queue.shutdown(immediate=True)
+             await self._event_queue_agent.close(immediate=True)
++            self._stop_producer()
+             async with self._lock:
+                 self._reference_count -= 1
+             logger.debug('Consumer[%s]: Finishing', self._task_id)
+             await self._maybe_cleanup()
+ 
++    def _stop_producer(self) -> None:
++        """Cancels the producer task on normal completion, if still running.
++
++        Mirrors the producer teardown performed by `cancel()`, so a producer
++        parked between turns is not left pending when the ActiveTask is
++        released (which would trigger a "Task was destroyed but it is pending"
++        warning). The producer is not awaited here: its graceful queue close
++        may wait on subscribers, and the consumer must not block on it.
++        """
++        if self._producer_task is not None:
++            self._producer_task.cancel()
++
+     async def subscribe(
+         self,
+         *,
+diff --git a/tests/server/agent_execution/test_active_task.py b/tests/server/agent_execution/test_active_task.py
+index ce9e2c0..d46db40 100644
+--- a/tests/server/agent_execution/test_active_task.py
++++ b/tests/server/agent_execution/test_active_task.py
+@@ -895,3 +895,61 @@ async def test_active_task_subscribe_request_parameter():
+     assert len(events) == 0
+ 
+     await active_task.cancel(request_context)
++
++
++@pytest.mark.timeout(5)
++@pytest.mark.asyncio
++async def test_active_task_producer_torn_down_on_normal_completion():
++    """The producer must not outlive the consumer on normal completion.
++
++    The agent reports a terminal state and then keeps running, so the
++    producer is still pending when the consumer finishes. Normal completion
++    must cancel and await it, mirroring the cancel() path, so it is never
++    garbage-collected while pending.
++    """
++    agent_executor = Mock()
++    task_manager = Mock()
++    request_context = Mock(spec=RequestContext)
++    completed = Task(
++        id='test-task-id',
++        status=TaskStatus(state=TaskState.TASK_STATE_COMPLETED),
++    )
++
++    active_task = ActiveTask(
++        agent_executor=agent_executor,
++        task_id='test-task-id',
++        task_manager=task_manager,
++        push_sender=Mock(),
++    )
++
++    async def execute_mock(req, q):
++        await q.enqueue_event(completed)
++        await asyncio.Event().wait()
++
++    agent_executor.execute = AsyncMock(side_effect=execute_mock)
++    task_manager.get_task = AsyncMock(
++        side_effect=[
++            Task(
++                id='test-task-id',
++                status=TaskStatus(state=TaskState.TASK_STATE_WORKING),
++            )
++        ]
++        + [completed] * 10
++    )
++    task_manager.save_task_event = AsyncMock()
++    task_manager.process = AsyncMock(side_effect=lambda x: x)
++
++    await active_task.enqueue_request(request_context)
++    await active_task.start(
++        call_context=ServerCallContext(), create_task_if_missing=True
++    )
++
++    assert active_task._consumer_task is not None
++    await active_task._consumer_task
++    producer = active_task._producer_task
++    assert producer is not None
++    for _ in range(10):
++        if producer.done():
++            break
++        await asyncio.sleep(0)
++    assert producer.done()

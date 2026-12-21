@@ -1,0 +1,114 @@
+diff --git a/smart_open/s3.py b/smart_open/s3.py
+index 67c2494..e179fcb 100644
+--- a/smart_open/s3.py
++++ b/smart_open/s3.py
+@@ -14,6 +14,7 @@ import functools
+ import itertools
+ import logging
+ import time
++import urllib.parse
+ from math import inf
+ 
+ from typing import (
+@@ -186,12 +187,26 @@ def parse_uri(uri_as_string):
+ 
+     bucket_id, key_id = uri.split('/', 1)
+ 
++    #
++    # A "?versionId=..." suffix on the object name selects a specific object
++    # version. Only a querystring carrying versionId is treated this way; any
++    # other question mark remains part of the key name.
++    #
++    version_id = None
++    if '?' in key_id:
++        maybe_key, query = key_id.rsplit('?', 1)
++        version_ids = urllib.parse.parse_qs(query).get('versionId')
++        if version_ids:
++            key_id = maybe_key
++            version_id = version_ids[-1]
++
+     return dict(
+         scheme=split_uri.scheme,
+         bucket_id=bucket_id,
+         key_id=key_id,
+         access_id=access_id,
+         access_secret=access_secret,
++        version_id=version_id,
+     )
+ 
+ 
+@@ -244,6 +259,18 @@ def _consolidate_params(uri, transport_params):
+ def open_uri(uri, mode, transport_params):
+     parsed_uri = parse_uri(uri)
+     parsed_uri, transport_params = _consolidate_params(parsed_uri, transport_params)
++
++    uri_version_id = parsed_uri.pop('version_id', None)
++    if uri_version_id is not None:
++        transport_version_id = transport_params.get('version_id')
++        if transport_version_id not in (None, uri_version_id):
++            raise ValueError(
++                'conflicting version_id: %r in URI, %r in transport_params' % (
++                    uri_version_id, transport_version_id,
++                )
++            )
++        transport_params = dict(transport_params, version_id=uri_version_id)
++
+     kwargs = smart_open.utils.check_kwargs(open, transport_params)
+     return open(parsed_uri['bucket_id'], parsed_uri['key_id'], mode, **kwargs)
+ 
+diff --git a/tests/test_s3.py b/tests/test_s3.py
+index f26a24f..d468e79 100644
+--- a/tests/test_s3.py
++++ b/tests/test_s3.py
+@@ -1159,6 +1159,19 @@ class OpenTest(unittest.TestCase):
+         self.assertEqual(r.read(), b"")
+ 
+ 
++class OpenUriVersionIdTest(unittest.TestCase):
++    def test_uri_versionid_is_passed_to_open(self):
++        with mock.patch('smart_open.s3.open', autospec=True) as mock_open:
++            smart_open.s3.open_uri('s3://buckety/pathy-like-path.txt?versionId=12345', 'rb', {})
++        mock_open.assert_called_once_with('buckety', 'pathy-like-path.txt', 'rb', version_id='12345')
++
++    def test_uri_versionid_conflicts_with_transport_param(self):
++        with self.assertRaises(ValueError):
++            smart_open.s3.open_uri(
++                's3://buckety/pathy-like-path.txt?versionId=12345', 'rb', {'version_id': '999'},
++            )
++
++
+ def populate_bucket(num_keys=10):
+     s3 = _resource('s3')
+     for key_number in range(num_keys):
+diff --git a/tests/test_smart_open.py b/tests/test_smart_open.py
+index 62decd1..fd91976 100644
+--- a/tests/test_smart_open.py
++++ b/tests/test_smart_open.py
+@@ -207,6 +207,27 @@ class ParseUriTest(unittest.TestCase):
+         parsed_uri = smart_open_lib._parse_uri(uri_str)
+         self.assertEqual(parsed_uri.key_id, "folder/picture1.jpg?bar")
+ 
++    def test_s3_uri_with_version_id_querystring(self):
++        """Does a versionId querystring on an S3 URI select the object version?"""
++        parsed_uri = smart_open_lib._parse_uri("s3://buckety/pathy-like-path.txt?versionId=12345")
++        self.assertEqual(parsed_uri.scheme, "s3")
++        self.assertEqual(parsed_uri.bucket_id, "buckety")
++        self.assertEqual(parsed_uri.key_id, "pathy-like-path.txt")
++        self.assertEqual(parsed_uri.version_id, "12345")
++
++    def test_s3_uri_with_version_id_querystring_and_credentials(self):
++        uri_str = "s3://accessid:access/secret@mybucket/mydir/mykey?versionId=a%2Bb"
++        parsed_uri = smart_open_lib._parse_uri(uri_str)
++        self.assertEqual(parsed_uri.access_id, "accessid")
++        self.assertEqual(parsed_uri.access_secret, "access/secret")
++        self.assertEqual(parsed_uri.key_id, "mydir/mykey")
++        self.assertEqual(parsed_uri.version_id, "a+b")
++
++    def test_s3_uri_question_mark_without_version_id_stays_in_key(self):
++        parsed_uri = smart_open_lib._parse_uri("s3://bucket-name/folder/picture1.jpg?foo=1")
++        self.assertEqual(parsed_uri.key_id, "folder/picture1.jpg?foo=1")
++        self.assertEqual(parsed_uri.version_id, None)
++
+     def test_webhdfs_uri_to_http(self):
+         parsed_uri = smart_open_lib._parse_uri("webhdfs://host:14000/path/file")
+         actual = webhdfs.convert_to_http_uri(parsed_uri)

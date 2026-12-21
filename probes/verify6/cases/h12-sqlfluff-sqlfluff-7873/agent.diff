@@ -1,0 +1,75 @@
+diff --git a/src/sqlfluff/cli/commands.py b/src/sqlfluff/cli/commands.py
+index c6f56ca..6abbe59 100644
+--- a/src/sqlfluff/cli/commands.py
++++ b/src/sqlfluff/cli/commands.py
+@@ -178,8 +178,9 @@ def set_logging_level(
+     # Don't propagate logging
+     fluff_logger.propagate = False
+ 
+-    # Enable colorama
+-    colorama.init()
++    # Enable colorama. If colour output has been requested (e.g. `--color`),
++    # don't strip ANSI codes, even when the output is not a TTY.
++    colorama.init(strip=False if not formatter.plain_output else None)
+ 
+     # Set up the log handler which is able to print messages without overlapping
+     # with progressbars.
+diff --git a/src/sqlfluff/cli/formatters.py b/src/sqlfluff/cli/formatters.py
+index 9f93e9b..04c9d07 100644
+--- a/src/sqlfluff/cli/formatters.py
++++ b/src/sqlfluff/cli/formatters.py
+@@ -104,9 +104,12 @@ class OutputStreamFormatter(FormatterInterface):
+     @staticmethod
+     def should_produce_plain_output(nocolor: bool) -> bool:
+         """Returns True if text output should be plain (not colored)."""
+-        # If `--color` is specified (nocolor is False), we ignore `NO_COLOR`
+-        env_nocolor = bool(os.getenv("NO_COLOR")) and nocolor is not False
+-        return nocolor or not sys.stdout.isatty() or env_nocolor
++        # An explicit `--nocolor` or `--color` takes precedence over the
++        # TTY detection and the `NO_COLOR` environment variable.
++        if nocolor is not None:
++            return nocolor
++        env_nocolor = bool(os.getenv("NO_COLOR"))
++        return not sys.stdout.isatty() or env_nocolor
+ 
+     def _dispatch(self, s: str) -> None:
+         """Dispatch a string to the callback.
+diff --git a/src/sqlfluff/core/config/fluffconfig.py b/src/sqlfluff/core/config/fluffconfig.py
+index 80bfe3c..23162c4 100644
+--- a/src/sqlfluff/core/config/fluffconfig.py
++++ b/src/sqlfluff/core/config/fluffconfig.py
+@@ -126,8 +126,11 @@ class FluffConfig:
+             defaults, configs or empty_config, overrides or empty_overrides
+         )
+         # Some configs require special treatment
++        # An explicit `nocolor = False` (i.e. `--color`) forces colour output,
++        # even when the output is not a TTY.
++        nocolor = self._configs["core"].get("nocolor", None)
+         self._configs["core"]["color"] = (
+-            False if self._configs["core"].get("nocolor", False) else None
++            False if nocolor else (True if nocolor is False else None)
+         )
+         # Handle inputs which are potentially comma separated strings
+         self._handle_comma_separated_values()
+diff --git a/test/cli/commands_test.py b/test/cli/commands_test.py
+index 1cd8433..7180a30 100644
+--- a/test/cli/commands_test.py
++++ b/test/cli/commands_test.py
+@@ -1836,6 +1836,17 @@ def test__cli__command_lint_nocolor(
+     assert contains_ansi_escape(out + file_contents) == has_color
+ 
+ 
++def test__cli__command_lint_forced_color_when_not_a_tty(capsys):
++    """Test that `--color` forces ANSI colour codes even when not a TTY."""
++    # No mocking of isatty or ANSI stripping here: stdout is captured, so it
++    # is not a TTY, as when output is piped (e.g. `sqlfluff lint --color | tee`).
++    fpath = "test/fixtures/linter/indentation_errors.sql"
++    with pytest.raises(SystemExit):
++        lint(["--dialect", "ansi", "--disable-progress-bar", "--color", fpath])
++    out = capsys.readouterr()[0]
++    assert contains_ansi_escape(out)
++
++
+ @pytest.mark.parametrize(
+     "serialize",
+     [

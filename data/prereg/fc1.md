@@ -15,3 +15,14 @@ Primary: seconds from the last source edit to the end, B/A geometric mean, and a
 - GO to one confirming Haiku run if the after-edit ratio is <= 0.80, the agent-time point estimate is <= 0.95 and solves B-A >= -2.
 - NO-GO if agent time B/A >= 1.05 or solves B-A <= -4. Otherwise: no Haiku run, look at the trials first.
 GLM decides nothing about adoption; it only decides whether money is spent.
+
+## Stage 1 result (run fc1s, 50903957597, 2026-12-21)
+final_check called in 6 of 6 trials, no tool error caused by KaroX: PASS (bar: 4). Solves 4/6. But 4 of 6 ran tests by hand after
+a "passed", 2 of them the whole suite (225-350 s after a check of 4-7 s). A wrong path in related_tests ended three calls.
+
+## Replay: does the last line of the result stop the extra runs? (written before it ran; $0, FreeInference)
+From each of the 6 sessions, the history up to the last final_check result, continued with GLM for up to 8 steps; commands other than
+tests get a stub (the trial's own diff, "All checks passed!", or no output). A = the result as it was. B = plus one sentence: the
+change is verified, the whole suite is CI's job, no more tests unless the code is edited or the user asked. 4 samples per case and arm.
+Primary: share of continuations that run tests again before the final answer. ADOPT B if it falls by >= 40% of A's share and the
+share of whole-suite runs does not rise; otherwise keep A.

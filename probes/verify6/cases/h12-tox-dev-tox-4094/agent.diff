@@ -1,0 +1,84 @@
+diff --git a/src/tox/config/set_env.py b/src/tox/config/set_env.py
+index ef0be8f..8a31afa 100644
+--- a/src/tox/config/set_env.py
++++ b/src/tox/config/set_env.py
+@@ -1,7 +1,7 @@
+ from __future__ import annotations
+ 
+ import sys
+-from collections.abc import Callable, Iterator, Mapping
++from collections.abc import Callable, Iterable, Iterator, Mapping
+ from pathlib import Path
+ 
+ from packaging.markers import Marker
+@@ -43,10 +43,11 @@ class SetEnv:
+         from .loader.replacer import MatchExpression, find_replace_expr  # ruff:ignore[import-outside-top-level]
+ 
+         if isinstance(raw, dict):
+-            self._parse_dict(raw)
++            self._parse_entries(raw.items())
+             return
+         if isinstance(raw, list):
+-            self._parse_dict({key: value for entry in raw for key, value in entry.items()})
++            # keep entries in order without merging them into a dict: a dict drops repeated ``file`` entries
++            self._parse_entries((key, value) for entry in raw for key, value in entry.items())
+             return
+         keys_after_file: set[str] = set()
+         for line in raw.splitlines():  # ruff:ignore[too-many-nested-blocks]
+@@ -75,9 +76,9 @@ class SetEnv:
+                         else:
+                             self._markers.pop(key, None)
+ 
+-    def _parse_dict(self, raw: dict[str, str | SetEnvEntry]) -> None:
++    def _parse_entries(self, entries: Iterable[tuple[str, str | SetEnvEntry]]) -> None:
+         keys_after_file: set[str] = set()
+-        for key, value in raw.items():
++        for key, value in entries:
+             if not isinstance(value, str):
+                 if "value" in value:
+                     self._raw[key] = value["value"]
+diff --git a/tests/config/test_set_env.py b/tests/config/test_set_env.py
+index de5202c..0f2f06f 100644
+--- a/tests/config/test_set_env.py
++++ b/tests/config/test_set_env.py
+@@ -311,6 +311,40 @@ def test_set_env_file_does_not_override_later_values(tox_project: ToxProjectCrea
+     assert content["EXTRA"] == "from_file"
+ 
+ 
++def test_set_env_list_keeps_every_file_entry(tox_project: ToxProjectCreator) -> None:
++    toml = """\
++    [env_run_base]
++    package = "skip"
++    set_env = {file = "base.env", KEEP = "yes"}
++
++    [env.magic]
++    skip_install = true
++    set_env = [
++        {replace = "ref", of = ["env_run_base", "set_env"]},
++        {file = "extra.env"},
++    ]
++    """
++    project = tox_project({"tox.toml": toml, "base.env": "BASE=1", "extra.env": "EXTRA=2"})
++    result = project.run("c", "-e", "magic", "-k", "set_env")
++    result.assert_success()
++    set_env = result.env_conf("magic")["set_env"]
++    content = {k: set_env.load(k) for k in set_env}
++    assert {k: content[k] for k in ("BASE", "KEEP", "EXTRA")} == {"BASE": "1", "KEEP": "yes", "EXTRA": "2"}
++
++
++def test_set_env_list_file_entries_in_order(tox_project: ToxProjectCreator) -> None:
++    toml = """\
++    [env.magic]
++    skip_install = true
++    set_env = [{FOO = "1"}, {file = "f.env"}, {FOO = "2"}]
++    """
++    project = tox_project({"tox.toml": toml, "f.env": "FOO=fromfile"})
++    result = project.run("c", "-e", "magic", "-k", "set_env")
++    result.assert_success()
++    set_env = result.env_conf("magic")["set_env"]
++    assert set_env.load("FOO") == "2"
++
++
+ def test_set_env_environment_file_missing(tox_project: ToxProjectCreator) -> None:
+     project = tox_project({"tox.ini": "[testenv]\npackage=skip\nset_env=file|magic.txt"})
+     result = project.run("r")

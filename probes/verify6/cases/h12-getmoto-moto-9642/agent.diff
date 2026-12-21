@@ -1,0 +1,95 @@
+diff --git a/moto/sns/models.py b/moto/sns/models.py
+index ae99620..ff4e7c0 100644
+--- a/moto/sns/models.py
++++ b/moto/sns/models.py
+@@ -73,6 +73,19 @@ class SMS(BaseModel):
+         self.message = message
+ 
+ 
++_BOOLEAN_TOPIC_ATTRIBUTES = ("fifo_topic", "content_based_deduplication")
++
++
++def _normalise_topic_attribute_value(attribute_name: str, value: Any) -> Any:
++    # AWS returns these flags in lowercase ("true"/"false"), but clients may
++    # send them as e.g. "True" (str(True)) or as Python booleans
++    if attribute_name in _BOOLEAN_TOPIC_ATTRIBUTES and isinstance(
++        value, (str, bool)
++    ):
++        return str(value).lower()
++    return value
++
++
+ class Topic(CloudFormationModel):
+     def __init__(self, name: str, sns_backend: "SNSBackend"):
+         self.name = name
+@@ -572,7 +585,9 @@ class SNSBackend(BaseBackend):
+                 setattr(
+                     candidate_topic,
+                     camelcase_to_underscores(attribute),
+-                    attributes[attribute],
++                    _normalise_topic_attribute_value(
++                        camelcase_to_underscores(attribute), attributes[attribute]
++                    ),
+                 )
+         if tags:
+             candidate_topic._tags = tags
+@@ -626,7 +641,11 @@ class SNSBackend(BaseBackend):
+         self, topic_arn: str, attribute_name: str, attribute_value: str
+     ) -> None:
+         topic = self.get_topic(topic_arn)
+-        setattr(topic, attribute_name, attribute_value)
++        setattr(
++            topic,
++            attribute_name,
++            _normalise_topic_attribute_value(attribute_name, attribute_value),
++        )
+ 
+     def subscribe(self, topic_arn: str, endpoint: str, protocol: str) -> Subscription:
+         topic = self.get_topic(topic_arn)
+diff --git a/tests/test_sns/test_topics.py b/tests/test_sns/test_topics.py
+index 46fa524..a30ac95 100644
+--- a/tests/test_sns/test_topics.py
++++ b/tests/test_sns/test_topics.py
+@@ -607,6 +607,42 @@ def test_topic_fifo_get_attributes():
+     assert attributes["ContentBasedDeduplication"] == "true"
+ 
+ 
++@mock_aws
++def test_topic_fifo_attributes_are_case_insensitive():
++    client = boto3.client("sns", region_name="us-east-1")
++    topic_arn = client.create_topic(
++        Name="test-topic-fifo-case.fifo",
++        Attributes={
++            "FifoTopic": str(True),
++            "ContentBasedDeduplication": str(False),
++            "FifoThroughputScope": "Topic",
++        },
++    )["TopicArn"]
++
++    attributes = client.get_topic_attributes(TopicArn=topic_arn)["Attributes"]
++    assert attributes["FifoTopic"] == "true"
++    assert attributes["ContentBasedDeduplication"] == "false"
++
++    # MessageGroupId is accepted for a FIFO topic created with "True"
++    client.publish(
++        TopicArn=topic_arn,
++        Message="hello",
++        MessageDeduplicationId="dedup-1",
++        MessageGroupId="group-1",
++    )
++
++    client.set_topic_attributes(
++        TopicArn=topic_arn,
++        AttributeName="ContentBasedDeduplication",
++        AttributeValue="True",
++    )
++    attributes = client.get_topic_attributes(TopicArn=topic_arn)["Attributes"]
++    assert attributes["ContentBasedDeduplication"] == "true"
++
++    # Content-based deduplication is on, so no MessageDeduplicationId is needed
++    client.publish(TopicArn=topic_arn, Message="hello", MessageGroupId="group-1")
++
++
+ @mock_aws
+ def test_topic_get_attributes():
+     client = boto3.client("sns", region_name="us-east-1")

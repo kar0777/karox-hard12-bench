@@ -1,0 +1,66 @@
+diff --git a/copier/_main.py b/copier/_main.py
+index 6267aa1..383145c 100644
+--- a/copier/_main.py
++++ b/copier/_main.py
+@@ -30,6 +30,7 @@ from typing import (
+ )
+ from unicodedata import normalize
+ 
++from jinja2 import TemplateError
+ from jinja2.loaders import FileSystemLoader
+ from jinja2.sandbox import SandboxedEnvironment
+ from jinja2.utils import import_string
+@@ -1128,10 +1129,16 @@ class Worker:
+         # With an empty suffix, the templated sibling always exists.
+         if templated_sibling.exists() and self.template.templates_suffix:
+             return
++        original_relpath = relpath
+         if self.template.templates_suffix and is_template:
+             relpath = relpath.with_suffix("")
+ 
+-        yield from self._render_parts(relpath.parts, is_template=is_template)
++        try:
++            yield from self._render_parts(relpath.parts, is_template=is_template)
++        except TemplateError as error:
++            raise UserMessageError(
++                f'Error rendering template path "{original_relpath}": {error}'
++            ) from error
+ 
+     def _render_string(
+         self, string: str, extra_context: AnyByStrDict | None = None
+diff --git a/tests/test_dynamic_file_structures.py b/tests/test_dynamic_file_structures.py
+index f86bc8d..0654758 100644
+--- a/tests/test_dynamic_file_structures.py
++++ b/tests/test_dynamic_file_structures.py
+@@ -3,7 +3,11 @@ import warnings
+ import pytest
+ 
+ import copier
+-from copier.errors import MultipleYieldTagsError, YieldTagInFileError
++from copier.errors import (
++    MultipleYieldTagsError,
++    UserMessageError,
++    YieldTagInFileError,
++)
+ from tests.helpers import build_file_tree
+ 
+ 
+@@ -247,3 +251,18 @@ def test_raise_multiple_yield_tags(tmp_path_factory: pytest.TempPathFactory) ->
+             defaults=True,
+             overwrite=True,
+         )
++
++
++def test_invalid_jinja_in_path_error_names_path(
++    tmp_path_factory: pytest.TempPathFactory,
++) -> None:
++    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
++    build_file_tree(
++        {
++            src / "copier.yml": "",
++            src / "some-{{{{ jinja_error }}}}" / "file.txt": "",
++        }
++    )
++
++    with pytest.raises(UserMessageError, match="some-{{{{ jinja_error }}}}"):
++        copier.run_copy(str(src), dst, defaults=True, overwrite=True)

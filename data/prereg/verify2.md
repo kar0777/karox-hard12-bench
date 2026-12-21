@@ -37,3 +37,15 @@ union of serial's new and related failures.
 # verify5 — 6.0.0b8.dev13 (written 2026-12-21 before its run)
 A second review found 10 more defects in dev12, mostly rare ones (tests compared by JUnit name although pytest's rootdir differs
 between runs, ...). dev13 names every test by its path. 24 fresh tasks (seed 1225), rule (a)-(e) unchanged, as verify4 for (b).
+
+**verify5 result (run 50910819957): NO-GO by (b), 16 of 20 equal.** (a), (c), (d), (e) hold (tool / longest run 1.08, CPU 0.98, simulated 0.69).
+- kubeflow-13398, -13780: a real defect. For an editable namespace package the snapshot's import path was one level too deep, and
+  `import kubernetes` found kfp/kubernetes. Fixed in dev15.
+- scrapy-7259: serial restores tests/utils/decorators.py to the old version, so its old runs cannot load; the tool lays changed test
+  helpers over the snapshot. Its verdict was right, but a changed file without tests counted as a failure. Fixed in dev15.
+- django-ninja-1761: same test, two names (JUnit's starts at pytest's rootdir). Evaluator fixed: a serial name may be a suffix.
+verify3 (dev11) and verify4 (dev12) were GO (23/24 and 20/22 equal; simulated 0.739 and 0.684).
+
+# verify6 — 6.0.0b8.dev15 (written 2026-12-22 before its run)
+24 fresh tasks (seed 1226) + the four above, rule (a)-(e) unchanged; scrapy-7259 is expected to differ for the reason given and counts
+as differing. dev15 also has the 180 s limit with partial results (the probe passes 900) and no TERM=dumb.

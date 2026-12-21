@@ -1,0 +1,48 @@
+diff --git a/conan/internal/graph/graph_builder.py b/conan/internal/graph/graph_builder.py
+index acc543b..283a24e 100644
+--- a/conan/internal/graph/graph_builder.py
++++ b/conan/internal/graph/graph_builder.py
+@@ -16,6 +16,7 @@ from conan.internal.model.options import Options, _PackageOptions
+ from conan.internal.model.pkg_type import PackageType
+ from conan.api.model import RecipeReference
+ from conan.internal.model.requires import Requirement
++from conan.internal.model.version_range import VersionRange
+ 
+ 
+ class DepsGraphBuilder:
+@@ -314,8 +315,18 @@ class DepsGraphBuilder:
+                 continue  # no match in name
+             if pattern.version != "*":  # we need to check versions
+                 rrange = require.version_range
+-                valid = rrange.contains(pattern.version, self._resolve_prereleases) if rrange else \
+-                    require.ref.version == pattern.version
++                pversion = repr(pattern.version)
++                if pversion[0] == "[" and pversion[-1] == "]":  # the pattern itself is a range
++                    prange = VersionRange(pversion[1:-1])
++                    if rrange:
++                        valid = rrange.intersection(prange) is not None
++                    else:
++                        valid = prange.contains(require.ref.version, self._resolve_prereleases)
++                else:
++                    if rrange:
++                        valid = rrange.contains(pattern.version, self._resolve_prereleases)
++                    else:
++                        valid = require.ref.version == pattern.version
+                 if not valid:
+                     continue
+             if pattern.user != "*" and pattern.user != require.ref.user:
+diff --git a/test/integration/graph/test_replace_requires.py b/test/integration/graph/test_replace_requires.py
+index eafa4c7..b6d8b47 100644
+--- a/test/integration/graph/test_replace_requires.py
++++ b/test/integration/graph/test_replace_requires.py
+@@ -36,6 +36,10 @@ from conan.test.utils.tools import TestClient
+     ("dep/[>=1.0 <2]", "dep/2.1", "dep/2.1@system", "dep/1.1"),
+     # PATTERN - PATTERN REPLACE
+     ("dep/[>=1.3 <2]", "dep/*", "dep/[>=1.0 <1.9]", "dep/1.1"),
++    # RANGE PATTERNS: overlapping range on the require side, or fixed version in the pattern range
++    ("dep/[>=1.0 <2]", "dep/[>=0.5 <1.5]", "dep/1.1@system", "dep/1.1@system"),
++    ("dep/1.3", "dep/[>=1.0 <2]", "dep/1.5", "dep/1.5"),
++    ("dep/[>=1.0 <2]", "dep/[>=2 <3]", "dep/2.1@system", "dep/1.1"),
+     # DIRECT REPLACE OF PINNED VERSIONS
+     ("dep/1.3", "dep/1.3", "dep/1.5", "dep/1.5"),
+ ])

@@ -1,0 +1,80 @@
+diff --git a/moto/kafka/models.py b/moto/kafka/models.py
+index b674929..9bcb727 100644
+--- a/moto/kafka/models.py
++++ b/moto/kafka/models.py
+@@ -211,7 +211,14 @@ class KafkaBackend(BaseBackend, TaggableResourcesMixin):
+         next_token: str | None,
+     ) -> tuple[list[dict[str, Any]], str | None]:
+         cluster_info_list = []
+-        for cluster_arn in self.clusters.keys():
++        for cluster_arn, cluster in self.clusters.items():
++            if cluster_name_filter and not cluster.cluster_name.startswith(
++                cluster_name_filter
++            ):
++                continue
++            if cluster_type_filter and cluster_type_filter != "ALL":
++                if cluster.cluster_type != cluster_type_filter:
++                    continue
+             cluster_info = self.describe_cluster_v2(cluster_arn)
+             cluster_info_list.append(cluster_info)
+ 
+@@ -310,6 +317,8 @@ class KafkaBackend(BaseBackend, TaggableResourcesMixin):
+                 "clusterType": cluster.cluster_type,
+             }
+             for cluster_arn, cluster in self.clusters.items()
++            if not cluster_name_filter
++            or cluster.cluster_name.startswith(cluster_name_filter)
+         ]
+ 
+         return cluster_info_list, None
+diff --git a/tests/test_kafka/test_kafka.py b/tests/test_kafka/test_kafka.py
+index bedd4bf..7187cd5 100644
+--- a/tests/test_kafka/test_kafka.py
++++ b/tests/test_kafka/test_kafka.py
+@@ -440,3 +440,46 @@ def test_list_clusters_pagination_terminates():
+ 
+     assert len(pages) == 1
+     assert len(pages[0]["ClusterInfoList"]) == 3
++
++
++@mock_aws
++def test_list_clusters_filters_by_name_prefix_and_type():
++    client = boto3.client("kafka", region_name="eu-west-1")
++    provisioned = {
++        "BrokerNodeGroupInfo": {
++            "InstanceType": "kafka.m5.large",
++            "ClientSubnets": ["subnet-0123456789abcdef0"],
++            "SecurityGroups": ["sg-0123456789abcdef0"],
++        },
++        "KafkaVersion": "2.8.1",
++        "NumberOfBrokerNodes": 3,
++    }
++    for name in ("analytics-batch", "billing"):
++        client.create_cluster_v2(ClusterName=name, Provisioned=provisioned)
++
++    names = [
++        c["ClusterName"]
++        for c in client.list_clusters(ClusterNameFilter="analytics")["ClusterInfoList"]
++    ]
++    assert names == ["analytics-batch"]
++
++    # The filter matches the start of the name, not a substring.
++    assert client.list_clusters(ClusterNameFilter="batch")["ClusterInfoList"] == []
++
++    v2_names = [
++        c["ClusterName"]
++        for c in client.list_clusters_v2(ClusterNameFilter="analytics")[
++            "ClusterInfoList"
++        ]
++    ]
++    assert v2_names == ["analytics-batch"]
++
++    assert (
++        client.list_clusters_v2(ClusterTypeFilter="SERVERLESS")["ClusterInfoList"]
++        == []
++    )
++    all_names = [
++        c["ClusterName"]
++        for c in client.list_clusters_v2(ClusterTypeFilter="ALL")["ClusterInfoList"]
++    ]
++    assert sorted(all_names) == ["analytics-batch", "billing"]

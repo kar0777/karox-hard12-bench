@@ -1,0 +1,123 @@
+diff --git a/sympy/combinatorics/homomorphisms.py b/sympy/combinatorics/homomorphisms.py
+index 7211654..b6e79b6 100644
+--- a/sympy/combinatorics/homomorphisms.py
++++ b/sympy/combinatorics/homomorphisms.py
+@@ -22,6 +22,7 @@ def __init__(self, domain, codomain, images):
+         self.codomain = codomain
+         self.images = images
+         self._inverses = None
++        self._inverse_search = None
+         self._kernel = None
+         self._image = None
+ 
+@@ -60,6 +61,58 @@ def _invs(self):
+ 
+         return inverses
+ 
++    def _invert_fp(self, g):
++        '''
++        Return a preimage of the reduced element ``g`` of the image of
++        `self`, where the codomain is an FpGroup.
++
++        Explanation
++        ===========
++
++        The elements of an FpGroup image are not in general words in the
++        generators of the codomain, so the preimages are found by a
++        breadth-first search over products of the images of the generators
++        (and their inverses). The search is performed lazily and its results
++        are cached, so it stops as soon as ``g`` is reached.
++
++        '''
++        codomain = self.codomain
++        if self._inverses is None:
++            self._inverses = {codomain.identity: self.domain.identity}
++            self._inverse_search = self._search_fp_image()
++        # `equals` is used since the rewriting system of the codomain
++        # need not be confluent, so an element may have several reduced forms
++        for h, w in self._inverses.items():
++            if codomain.equals(g, h):
++                return w
++        for h, w in self._inverse_search:
++            if codomain.equals(g, h):
++                return w
++        raise ValueError("%s is not in the image of the homomorphism" % (g,))
++
++    def _search_fp_image(self):
++        '''
++        Generator yielding ``(h, w)`` for each new reduced element ``h`` of
++        the image of `self` reached by the breadth-first search, where ``w``
++        is a preimage of ``h``.
++
++        '''
++        codomain = self.codomain
++        table = self._inverses
++        gens = []
++        for k, v in self.images.items():
++            if not v.is_identity:
++                gens.append((v, k))
++                gens.append((v**-1, k**-1))
++        queue = [codomain.identity]
++        for e in queue:
++            for v, k in gens:
++                h = codomain.reduce(e*v)
++                if not any(codomain.equals(h, x) for x in table):
++                    table[h] = table[e]*k
++                    queue.append(h)
++                    yield h, table[h]
++
+     def invert(self, g):
+         '''
+         Return an element of the preimage of ``g`` or of each element
+@@ -79,15 +132,12 @@ def invert(self, g):
+         from sympy.combinatorics.free_groups import FreeGroupElement
+         if isinstance(g, (Permutation, FreeGroupElement)):
+             if isinstance(self.codomain, FpGroup):
+-                g = self.codomain.reduce(g)
++                return self._invert_fp(self.codomain.reduce(g))
+             if self._inverses is None:
+                 self._inverses = self._invs()
+             image = self.image()
+             w = self.domain.identity
+-            if isinstance(self.codomain, PermutationGroup):
+-                gens = image.generator_product(g)[::-1]
+-            else:
+-                gens = g
++            gens = image.generator_product(g)[::-1]
+             # the following can't be "for s in gens:"
+             # because that would be equivalent to
+             # "for s in gens.array_form:" when g is
+diff --git a/sympy/combinatorics/tests/test_homomorphisms.py b/sympy/combinatorics/tests/test_homomorphisms.py
+index fa7d7f7..a5e6ef6 100644
+--- a/sympy/combinatorics/tests/test_homomorphisms.py
++++ b/sympy/combinatorics/tests/test_homomorphisms.py
+@@ -117,3 +117,29 @@ def test_check_homomorphism():
+     b = Permutation(1,3)
+     G = PermutationGroup([a, b])
+     raises(ValueError, lambda: homomorphism(G, G, [a], [a]))
++
++
++def test_fp_group_isomorphisms_with_non_generator_images():
++    # Isomorphisms between FpGroups whose images of the generators are not
++    # the generators of the codomain (see issue 28593).
++    F, r, s = free_group("r, s")
++    G = FpGroup(F, [r**3, s**2, s*r*s*r])
++    F2, a, b = free_group("a, b")
++    H = FpGroup(F2, [a**2, b**2, (a*b)**3])
++    assert is_isomorphic(G, H)
++    check, T = group_isomorphism(G, H)
++    assert check and T.is_isomorphism()
++    for h in [a, b, a*b, b*a, (a*b)**2, a*b*a]:
++        assert H.equals(T(T.invert(h)), h)
++
++    F, a, b = free_group("a, b")
++    G = FpGroup(F, [a**4, b**2, (a*b)**3])
++    F2, s, t, u = free_group("s, t, u")
++    H = FpGroup(F2, [s**2, t**2, u**2, (s*t)**3, (t*u)**3, (s*u)**2])
++    assert is_isomorphic(G, H)
++
++    F, x, y = free_group("x, y")
++    G = FpGroup(F, [x**4, y**4, x**2*y**-2, x*y*(y*x)**-1])
++    F2, p, q = free_group("p, q")
++    H = FpGroup(F2, [p**4, q**2, (p*q)**2])
++    assert not is_isomorphic(G, H)

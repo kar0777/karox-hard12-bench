@@ -1,0 +1,85 @@
+diff --git a/nicegui/binding.py b/nicegui/binding.py
+index 7e032d8..cccb1d1 100644
+--- a/nicegui/binding.py
++++ b/nicegui/binding.py
+@@ -2,6 +2,7 @@ from __future__ import annotations
+ 
+ import asyncio
+ import dataclasses
++import math
+ import time
+ from collections import defaultdict
+ from collections.abc import Callable, Iterable, Mapping, MutableMapping
+@@ -32,6 +33,13 @@ T = TypeVar('T')
+ _MISSING = object()
+ 
+ 
++def _values_differ(a: Any, b: Any) -> bool:
++    """Compare two values for binding purposes, treating NaN as equal to NaN (unlike ``!=``)."""
++    if isinstance(a, float) and isinstance(b, float) and math.isnan(a) and math.isnan(b):
++        return False
++    return a != b
++
++
+ def _get_attribute(obj: object | Mapping, name: tuple[str, ...]) -> Any:
+     try:
+         for key in name:
+@@ -79,7 +87,8 @@ def _refresh_step() -> None:
+         (source_obj, source_name, target_obj, target_name, transform) = link
+         if (source_value := _get_attribute(source_obj, source_name)) is not _MISSING:
+             value = transform(source_value) if transform else source_value
+-            if (target_value := _get_attribute(target_obj, target_name)) is _MISSING or target_value != value:
++            target_value = _get_attribute(target_obj, target_name)
++            if target_value is _MISSING or _values_differ(target_value, value):
+                 _set_attribute(target_obj, target_name, value)
+                 _propagate(target_obj, target_name)
+         del link, source_obj, target_obj  # pylint: disable=modified-iterating-list
+@@ -112,7 +121,7 @@ def _propagate_recursively(source_obj: Any, source_name: tuple[str, ...]) -> Non
+             continue
+ 
+         target_value = transform(source_value) if transform else source_value
+-        if (current := _get_attribute(target_obj, target_name)) is _MISSING or current != target_value:
++        if (current := _get_attribute(target_obj, target_name)) is _MISSING or _values_differ(current, target_value):
+             _set_attribute(target_obj, target_name, target_value)
+             _propagate_recursively(target_obj, target_name)
+ 
+@@ -276,7 +285,7 @@ class BindableProperty:
+         attribute_name = self._attribute_name
+         has_attr = hasattr(owner, attribute_name)
+         previous_value = getattr(owner, attribute_name) if has_attr else None
+-        value_changed = has_attr and previous_value != value
++        value_changed = has_attr and _values_differ(previous_value, value)
+         if has_attr and not value_changed:
+             return
+         setattr(owner, attribute_name, value)
+diff --git a/tests/test_binding.py b/tests/test_binding.py
+index f460931..714040c 100644
+--- a/tests/test_binding.py
++++ b/tests/test_binding.py
+@@ -1,5 +1,6 @@
+ import copy
+ import gc
++import math
+ import pickle
+ import weakref
+ from typing import Any
+@@ -479,3 +480,19 @@ async def test_nested_binding(data_type: str, initialize: bool, user: User):
+             assert data['config'].volume == 50
+         else:
+             assert data == {'config': {'volume': 50}}
++
++
++async def test_two_way_binding_to_nan_does_not_recurse(user: User):
++    @binding.bindable_dataclass
++    class Model:
++        x: float = 0.0
++    model = Model()
++
++    @ui.page('/')
++    def page():
++        ui.input().bind_value(model, 'x')
++        ui.button('NaN', on_click=lambda: setattr(model, 'x', float('nan')))
++
++    await user.open('/')
++    user.find('NaN').click()
++    assert math.isnan(model.x)

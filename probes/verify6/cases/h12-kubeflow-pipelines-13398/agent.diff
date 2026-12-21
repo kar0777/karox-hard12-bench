@@ -1,0 +1,46 @@
+diff --git a/sdk/python/kfp/cli/component.py b/sdk/python/kfp/cli/component.py
+index 02665e4..ec816ed 100644
+--- a/sdk/python/kfp/cli/component.py
++++ b/sdk/python/kfp/cli/component.py
+@@ -113,14 +113,19 @@ class ComponentBuilder():
+                 f'Building KFP package from local directory {kfp_package_path}')
+             temp_dir = pathlib.Path(tempfile.mkdtemp())
+             try:
+-                subprocess.run([
+-                    'python3',
+-                    kfp_package_path / 'setup.py',
+-                    'bdist_wheel',
+-                    '--dist-dir',
+-                    str(temp_dir),
+-                ],
+-                               cwd=kfp_package_path)
++                subprocess.run(
++                    [
++                        sys.executable,
++                        '-m',
++                        'pip',
++                        'wheel',
++                        '--no-deps',
++                        '--wheel-dir',
++                        str(temp_dir),
++                        str(kfp_package_path),
++                    ],
++                    check=True,
++                )
+                 wheel_files = list(temp_dir.glob('*.whl'))
+                 if len(wheel_files) != 1:
+                     logging.error(
+diff --git a/sdk/python/kfp/cli/component_test.py b/sdk/python/kfp/cli/component_test.py
+index fb0af92..46374fa 100644
+--- a/sdk/python/kfp/cli/component_test.py
++++ b/sdk/python/kfp/cli/component_test.py
+@@ -607,9 +607,6 @@ class Test(unittest.TestCase):
+                 COPY . .
+                 '''))
+ 
+-    @unittest.skip(
+-        "Skipping this test as it's failing. Refer to https://github.com/kubeflow/pipelines/issues/11038"
+-    )
+     def test_dockerfile_can_contain_custom_kfp_package(self):
+         component = _make_component(
+             func_name='train', target_image='custom-image')

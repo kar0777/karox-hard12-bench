@@ -1,0 +1,117 @@
+diff --git a/src/pipecat/frames/frames.proto b/src/pipecat/frames/frames.proto
+index 6e69629..e1b59f9 100644
+--- a/src/pipecat/frames/frames.proto
++++ b/src/pipecat/frames/frames.proto
+@@ -41,11 +41,17 @@ message MessageFrame {
+     string data = 1;
+ }
+ 
++message InterruptionFrame {
++  uint64 id = 1;
++  string name = 2;
++}
++
+ message Frame {
+   oneof frame {
+     TextFrame text = 1;
+     AudioRawFrame audio = 2;
+     TranscriptionFrame transcription = 3;
+     MessageFrame message = 4;
++    InterruptionFrame interruption = 5;
+   }
+ }
+diff --git a/src/pipecat/frames/protobufs/frames_pb2.py b/src/pipecat/frames/protobufs/frames_pb2.py
+index 44a4ccc..01cd4e0 100644
+--- a/src/pipecat/frames/protobufs/frames_pb2.py
++++ b/src/pipecat/frames/protobufs/frames_pb2.py
+@@ -19,7 +19,7 @@ _sym_db = _symbol_database.Default()
+ 
+ 
+ DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(
+-    b'\n\x0c\x66rames.proto\x12\x07pipecat"3\n\tTextFrame\x12\n\n\x02id\x18\x01 \x01(\x04\x12\x0c\n\x04name\x18\x02 \x01(\t\x12\x0c\n\x04text\x18\x03 \x01(\t"}\n\rAudioRawFrame\x12\n\n\x02id\x18\x01 \x01(\x04\x12\x0c\n\x04name\x18\x02 \x01(\t\x12\r\n\x05\x61udio\x18\x03 \x01(\x0c\x12\x13\n\x0bsample_rate\x18\x04 \x01(\r\x12\x14\n\x0cnum_channels\x18\x05 \x01(\r\x12\x10\n\x03pts\x18\x06 \x01(\x04H\x00\x88\x01\x01\x42\x06\n\x04_pts"`\n\x12TranscriptionFrame\x12\n\n\x02id\x18\x01 \x01(\x04\x12\x0c\n\x04name\x18\x02 \x01(\t\x12\x0c\n\x04text\x18\x03 \x01(\t\x12\x0f\n\x07user_id\x18\x04 \x01(\t\x12\x11\n\ttimestamp\x18\x05 \x01(\t"\x1c\n\x0cMessageFrame\x12\x0c\n\x04\x64\x61ta\x18\x01 \x01(\t"\xbd\x01\n\x05\x46rame\x12"\n\x04text\x18\x01 \x01(\x0b\x32\x12.pipecat.TextFrameH\x00\x12\'\n\x05\x61udio\x18\x02 \x01(\x0b\x32\x16.pipecat.AudioRawFrameH\x00\x12\x34\n\rtranscription\x18\x03 \x01(\x0b\x32\x1b.pipecat.TranscriptionFrameH\x00\x12(\n\x07message\x18\x04 \x01(\x0b\x32\x15.pipecat.MessageFrameH\x00\x42\x07\n\x05\x66rameb\x06proto3'
++    b'\n\x0cframes.proto\x12\x07pipecat"3\n\tTextFrame\x12\n\n\x02id\x18\x01 \x01(\x04\x12\x0c\n\x04name\x18\x02 \x01(\t\x12\x0c\n\x04text\x18\x03 \x01(\t"}\n\rAudioRawFrame\x12\n\n\x02id\x18\x01 \x01(\x04\x12\x0c\n\x04name\x18\x02 \x01(\t\x12\r\n\x05audio\x18\x03 \x01(\x0c\x12\x13\n\x0bsample_rate\x18\x04 \x01(\r\x12\x14\n\x0cnum_channels\x18\x05 \x01(\r\x12\x10\n\x03pts\x18\x06 \x01(\x04H\x00\x88\x01\x01B\x06\n\x04_pts"`\n\x12TranscriptionFrame\x12\n\n\x02id\x18\x01 \x01(\x04\x12\x0c\n\x04name\x18\x02 \x01(\t\x12\x0c\n\x04text\x18\x03 \x01(\t\x12\x0f\n\x07user_id\x18\x04 \x01(\t\x12\x11\n\ttimestamp\x18\x05 \x01(\t"\x1c\n\x0cMessageFrame\x12\x0c\n\x04data\x18\x01 \x01(\t"7\n\x11InterruptionFrame\x12\x0e\n\x02id\x18\x01 \x01(\x04R\x02id\x12\x12\n\x04name\x18\x02 \x01(\tR\x04name"\xff\x01\n\x05Frame\x12"\n\x04text\x18\x01 \x01(\x0b2\x12.pipecat.TextFrameH\x00\x12\'\n\x05audio\x18\x02 \x01(\x0b2\x16.pipecat.AudioRawFrameH\x00\x124\n\rtranscription\x18\x03 \x01(\x0b2\x1b.pipecat.TranscriptionFrameH\x00\x12(\n\x07message\x18\x04 \x01(\x0b2\x15.pipecat.MessageFrameH\x00\x12@\n\x0cinterruption\x18\x05 \x01(\x0b2\x1a.pipecat.InterruptionFrameH\x00R\x0cinterruptionB\x07\n\x05frameb\x06proto3'
+ )
+ 
+ _globals = globals()
+@@ -27,14 +27,16 @@ _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
+ _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, "frames_pb2", _globals)
+ if not _descriptor._USE_C_DESCRIPTORS:
+     DESCRIPTOR._loaded_options = None
+-    _globals["_TEXTFRAME"]._serialized_start = 25
+-    _globals["_TEXTFRAME"]._serialized_end = 76
+-    _globals["_AUDIORAWFRAME"]._serialized_start = 78
+-    _globals["_AUDIORAWFRAME"]._serialized_end = 203
+-    _globals["_TRANSCRIPTIONFRAME"]._serialized_start = 205
+-    _globals["_TRANSCRIPTIONFRAME"]._serialized_end = 301
+-    _globals["_MESSAGEFRAME"]._serialized_start = 303
+-    _globals["_MESSAGEFRAME"]._serialized_end = 331
+-    _globals["_FRAME"]._serialized_start = 334
+-    _globals["_FRAME"]._serialized_end = 523
++    _globals["_TEXTFRAME"]._serialized_start=25
++    _globals["_TEXTFRAME"]._serialized_end=76
++    _globals["_AUDIORAWFRAME"]._serialized_start=78
++    _globals["_AUDIORAWFRAME"]._serialized_end=203
++    _globals["_TRANSCRIPTIONFRAME"]._serialized_start=205
++    _globals["_TRANSCRIPTIONFRAME"]._serialized_end=301
++    _globals["_MESSAGEFRAME"]._serialized_start=303
++    _globals["_MESSAGEFRAME"]._serialized_end=331
++    _globals["_INTERRUPTIONFRAME"]._serialized_start=333
++    _globals["_INTERRUPTIONFRAME"]._serialized_end=388
++    _globals["_FRAME"]._serialized_start=391
++    _globals["_FRAME"]._serialized_end=646
+ # @@protoc_insertion_point(module_scope)
+diff --git a/src/pipecat/serializers/protobuf.py b/src/pipecat/serializers/protobuf.py
+index 44c6600..cbdb619 100644
+--- a/src/pipecat/serializers/protobuf.py
++++ b/src/pipecat/serializers/protobuf.py
+@@ -16,6 +16,7 @@ from pipecat.frames.frames import (
+     Frame,
+     InputAudioRawFrame,
+     InputTransportMessageFrame,
++    InterruptionFrame,
+     OutputAudioRawFrame,
+     OutputTransportMessageFrame,
+     OutputTransportMessageUrgentFrame,
+@@ -49,6 +50,7 @@ class ProtobufFrameSerializer(FrameSerializer):
+         OutputAudioRawFrame: "audio",
+         TranscriptionFrame: "transcription",
+         MessageFrame: "message",
++        InterruptionFrame: "interruption",
+     }
+     SERIALIZABLE_FIELDS = {v: k for k, v in SERIALIZABLE_TYPES.items()}
+ 
+@@ -57,6 +59,7 @@ class ProtobufFrameSerializer(FrameSerializer):
+         InputAudioRawFrame: "audio",
+         TranscriptionFrame: "transcription",
+         MessageFrame: "message",
++        InterruptionFrame: "interruption",
+     }
+     DESERIALIZABLE_FIELDS = {v: k for k, v in DESERIALIZABLE_TYPES.items()}
+ 
+diff --git a/tests/test_protobuf_serializer.py b/tests/test_protobuf_serializer.py
+index 14d7d1a..d050037 100644
+--- a/tests/test_protobuf_serializer.py
++++ b/tests/test_protobuf_serializer.py
+@@ -7,6 +7,7 @@
+ import unittest
+ 
+ from pipecat.frames.frames import (
++    InterruptionFrame,
+     OutputAudioRawFrame,
+     TextFrame,
+     TranscriptionFrame,
+@@ -39,6 +40,14 @@ class TestProtobufFrameSerializer(unittest.IsolatedAsyncioTestCase):
+         self.assertEqual(frame.sample_rate, audio_frame.sample_rate)
+         self.assertEqual(frame.num_channels, audio_frame.num_channels)
+ 
++    async def test_interruption_frame_roundtrip_is_serializable(self):
++        interruption_frame = InterruptionFrame()
++        data = await self.serializer.serialize(interruption_frame)
++        self.assertIsNotNone(data)
++
++        frame = await self.serializer.deserialize(data)
++        self.assertIsInstance(frame, InterruptionFrame)
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

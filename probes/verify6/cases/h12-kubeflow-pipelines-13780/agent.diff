@@ -1,0 +1,191 @@
+diff --git a/sdk/python/kfp/cli/component_test.py b/sdk/python/kfp/cli/component_test.py
+index 46374fa..7a3c5c1 100644
+--- a/sdk/python/kfp/cli/component_test.py
++++ b/sdk/python/kfp/cli/component_test.py
+@@ -527,9 +527,9 @@ class Test(unittest.TestCase):
+ 
+                 WORKDIR /usr/local/src/kfp/components
+                 COPY runtime-requirements.txt runtime-requirements.txt
+-                RUN pip install --index-url https://pypi.org/simple --trusted-host https://pypi.org/simple --no-cache-dir -r runtime-requirements.txt
++                RUN pip install --index-url https://pypi.org/simple --no-cache-dir -r runtime-requirements.txt
+ 
+-                RUN pip install --index-url https://pypi.org/simple --trusted-host https://pypi.org/simple --no-cache-dir kfp==1.2.3
++                RUN pip install --index-url https://pypi.org/simple --no-cache-dir kfp==1.2.3
+                 COPY . .
+                 '''))
+ 
+@@ -558,9 +558,9 @@ class Test(unittest.TestCase):
+ 
+                 WORKDIR /usr/local/src/kfp/components
+                 COPY runtime-requirements.txt runtime-requirements.txt
+-                RUN pip install --index-url https://pypi.org/simple --extra-index-url https://example.com/pypi/simple --trusted-host https://pypi.org/simple --trusted-host https://example.com/pypi/simple --no-cache-dir -r runtime-requirements.txt
++                RUN pip install --index-url https://pypi.org/simple --extra-index-url https://example.com/pypi/simple --no-cache-dir -r runtime-requirements.txt
+ 
+-                RUN pip install --index-url https://pypi.org/simple --extra-index-url https://example.com/pypi/simple --trusted-host https://pypi.org/simple --trusted-host https://example.com/pypi/simple --no-cache-dir kfp==1.2.3
++                RUN pip install --index-url https://pypi.org/simple --extra-index-url https://example.com/pypi/simple --no-cache-dir kfp==1.2.3
+                 COPY . .
+                 '''))
+ 
+diff --git a/sdk/python/kfp/dsl/component_factory.py b/sdk/python/kfp/dsl/component_factory.py
+index 826fa59..dae4697 100644
+--- a/sdk/python/kfp/dsl/component_factory.py
++++ b/sdk/python/kfp/dsl/component_factory.py
+@@ -95,9 +95,7 @@ def make_index_url_options(pip_index_urls: Optional[List[str]],
+             - '--index-url url ' if pip_index_urls contains 1 URL.
+             - The above followed by '--extra-index-url url ' for each additional URL in pip_index_urls
+             if pip_index_urls contains more than 1 URL.
+-            - If pip_trusted_hosts is None:
+-                - The above followed by '--trusted-host url ' for each URL in pip_index_urls.
+-            - If pip_trusted_hosts is an empty List.
++            - If pip_trusted_hosts is None or an empty List.
+                 - No --trusted-host information will be added
+             - If pip_trusted_hosts contains any URLs:
+                 - The above followed by '--trusted-host url ' for each URL in pip_trusted_hosts.
+@@ -114,11 +112,7 @@ def make_index_url_options(pip_index_urls: Optional[List[str]],
+     options.extend(f'--extra-index-url {extra_index_url}'
+                    for extra_index_url in extra_index_urls)
+ 
+-    if pip_trusted_hosts is None:
+-        options.extend([f'--trusted-host {index_url}'])
+-        options.extend(f'--trusted-host {extra_index_url}'
+-                       for extra_index_url in extra_index_urls)
+-    elif len(pip_trusted_hosts) > 0:
++    if pip_trusted_hosts:
+         options.extend(f'--trusted-host {trusted_host}'
+                        for trusted_host in pip_trusted_hosts)
+ 
+diff --git a/sdk/python/kfp/dsl/component_factory_test.py b/sdk/python/kfp/dsl/component_factory_test.py
+index afb1a0e..14b9b34 100644
+--- a/sdk/python/kfp/dsl/component_factory_test.py
++++ b/sdk/python/kfp/dsl/component_factory_test.py
+@@ -185,9 +185,8 @@ class TestGetPackagesToInstallCommand(unittest.TestCase):
+                 '\n'
+                 'PIP_DISABLE_PIP_VERSION_CHECK=1 python3 -m pip install --quiet '
+                 '--no-warn-script-location --index-url https://myurl.org/simple '
+-                "--trusted-host https://myurl.org/simple 'package1' 'package2'  &&  python3 "
+-                '-m pip install --quiet --no-warn-script-location --index-url '
+-                'https://myurl.org/simple --trusted-host https://myurl.org/simple kfp '
++                "'package1' 'package2'  &&  python3 -m pip install --quiet "
++                '--no-warn-script-location --index-url https://myurl.org/simple kfp '
+                 '\'--no-deps\' \'typing-extensions>=3.7.4,<5; python_version<"3.9"\' && "$0" '
+                 '"$@"\n'
+             ]))
+@@ -220,6 +219,20 @@ class TestGetPackagesToInstallCommand(unittest.TestCase):
+                 'python_version<"3.9"\' && "$0" "$@"\n'
+             ]))
+ 
++    def test_make_index_url_options_multiple_urls_without_trusted_hosts_adds_no_trusted_host(
++            self):
++        index_url_options = component_factory.make_index_url_options(
++            pip_index_urls=['https://myurl.org/simple', 'https://other.org/simple'],
++            pip_trusted_hosts=None,
++        )
++
++        self.assertEqual(
++            index_url_options,
++            '--index-url https://myurl.org/simple '
++            '--extra-index-url https://other.org/simple ',
++        )
++        self.assertNotIn('--trusted-host', index_url_options)
++
+     def test_with_packages_to_install_with_pip_index_url_and_empty_trusted_host(
+             self):
+         packages_to_install = ['package1', 'package2']
+diff --git a/test_data/compiled-workflows/component_with_pip_index_urls.yaml b/test_data/compiled-workflows/component_with_pip_index_urls.yaml
+index c887441..d9072d9 100644
+--- a/test_data/compiled-workflows/component_with_pip_index_urls.yaml
++++ b/test_data/compiled-workflows/component_with_pip_index_urls.yaml
+@@ -12,9 +12,9 @@ spec:
+         ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip || python3
+         -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1
+         python3 -m pip install --quiet --no-warn-script-location --index-url https://pypi.org/simple
+-        --trusted-host https://pypi.org/simple ''yapf''  \u0026\u0026  python3 -m
++        ''yapf''  \u0026\u0026  python3 -m
+         pip install --quiet --no-warn-script-location --index-url https://pypi.org/simple
+-        --trusted-host https://pypi.org/simple ''kfp==2.14.3'' ''--no-deps'' ''typing-extensions\u003e=3.7.4,\u003c5;
++        ''kfp==2.14.3'' ''--no-deps'' ''typing-extensions\u003e=3.7.4,\u003c5;
+         python_version\u003c\"3.9\"'' \u0026\u0026 \"$0\" \"$@\"\n","sh","-ec","program_path=$(mktemp
+         -d)\n\nprintf \"%s\" \"$0\" \u003e \"$program_path/ephemeral_component.py\"\n_KFP_RUNTIME=true
+         python3 -m kfp.dsl.executor_main                         --component_module_path                         \"$program_path/ephemeral_component.py\"                         \"$@\"\n","\nimport
+diff --git a/test_data/compiled-workflows/component_with_pip_install.yaml b/test_data/compiled-workflows/component_with_pip_install.yaml
+index ef6423b..99dae04 100644
+--- a/test_data/compiled-workflows/component_with_pip_install.yaml
++++ b/test_data/compiled-workflows/component_with_pip_install.yaml
+@@ -12,9 +12,9 @@ spec:
+         ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip || python3
+         -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1
+         python3 -m pip install --quiet --no-warn-script-location --index-url https://pypi.org/simple
+-        --trusted-host https://pypi.org/simple ''yapf''  \u0026\u0026  python3 -m
++        ''yapf''  \u0026\u0026  python3 -m
+         pip install --quiet --no-warn-script-location --index-url https://pypi.org/simple
+-        --trusted-host https://pypi.org/simple ''kfp==2.14.3'' ''--no-deps'' ''typing-extensions\u003e=3.7.4,\u003c5;
++        ''kfp==2.14.3'' ''--no-deps'' ''typing-extensions\u003e=3.7.4,\u003c5;
+         python_version\u003c\"3.9\"'' \u0026\u0026 \"$0\" \"$@\"\n","sh","-ec","program_path=$(mktemp
+         -d)\n\nprintf \"%s\" \"$0\" \u003e \"$program_path/ephemeral_component.py\"\n_KFP_RUNTIME=true
+         python3 -m kfp.dsl.executor_main                         --component_module_path                         \"$program_path/ephemeral_component.py\"                         \"$@\"\n","\nimport
+diff --git a/test_data/compiled-workflows/component_with_pip_install_in_venv.yaml b/test_data/compiled-workflows/component_with_pip_install_in_venv.yaml
+index 0812eff..0b9d20e 100644
+--- a/test_data/compiled-workflows/component_with_pip_install_in_venv.yaml
++++ b/test_data/compiled-workflows/component_with_pip_install_in_venv.yaml
+@@ -12,10 +12,10 @@ spec:
+         ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip || python3
+         -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1
+         python3 -m pip install --quiet --no-warn-script-location --index-url https://pypi.org/simple
+-        --trusted-host https://pypi.org/simple ''yapf''  \u0026\u0026  \nexport PIP_DISABLE_PIP_VERSION_CHECK=1\ntmp=$(mktemp
++        ''yapf''  \u0026\u0026  \nexport PIP_DISABLE_PIP_VERSION_CHECK=1\ntmp=$(mktemp
+         -d)\npython3 -m venv \"$tmp/venv\" --system-site-packages\n. \"$tmp/venv/bin/activate\"\n
+         python3 -m pip install --quiet --no-warn-script-location --index-url https://pypi.org/simple
+-        --trusted-host https://pypi.org/simple ''kfp==2.14.3'' ''--no-deps'' ''typing-extensions\u003e=3.7.4,\u003c5;
++        ''kfp==2.14.3'' ''--no-deps'' ''typing-extensions\u003e=3.7.4,\u003c5;
+         python_version\u003c\"3.9\"'' \u0026\u0026 \"$0\" \"$@\"\n","sh","-ec","program_path=$(mktemp
+         -d)\n\nprintf \"%s\" \"$0\" \u003e \"$program_path/ephemeral_component.py\"\n_KFP_RUNTIME=true
+         python3 -m kfp.dsl.executor_main                         --component_module_path                         \"$program_path/ephemeral_component.py\"                         \"$@\"\n","\nimport
+diff --git a/test_data/sdk_compiled_pipelines/valid/essential/component_with_pip_index_urls.yaml b/test_data/sdk_compiled_pipelines/valid/essential/component_with_pip_index_urls.yaml
+index b0cb231..ea8107a 100644
+--- a/test_data/sdk_compiled_pipelines/valid/essential/component_with_pip_index_urls.yaml
++++ b/test_data/sdk_compiled_pipelines/valid/essential/component_with_pip_index_urls.yaml
+@@ -18,9 +18,9 @@ deploymentSpec:
+         - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+           \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+           \ python3 -m pip install --quiet --no-warn-script-location --index-url https://pypi.org/simple\
+-          \ --trusted-host https://pypi.org/simple 'yapf'  &&  python3 -m pip install\
++          \ 'yapf'  &&  python3 -m pip install\
+           \ --quiet --no-warn-script-location --index-url https://pypi.org/simple\
+-          \ --trusted-host https://pypi.org/simple 'kfp==2.14.3' '--no-deps' 'typing-extensions>=3.7.4,<5;\
++          \ 'kfp==2.14.3' '--no-deps' 'typing-extensions>=3.7.4,<5;\
+           \ python_version<\"3.9\"' && \"$0\" \"$@\"\n"
+         - sh
+         - -ec
+diff --git a/test_data/sdk_compiled_pipelines/valid/essential/component_with_pip_install.yaml b/test_data/sdk_compiled_pipelines/valid/essential/component_with_pip_install.yaml
+index 96aa320..cb630ac 100644
+--- a/test_data/sdk_compiled_pipelines/valid/essential/component_with_pip_install.yaml
++++ b/test_data/sdk_compiled_pipelines/valid/essential/component_with_pip_install.yaml
+@@ -18,9 +18,9 @@ deploymentSpec:
+         - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+           \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+           \ python3 -m pip install --quiet --no-warn-script-location --index-url https://pypi.org/simple\
+-          \ --trusted-host https://pypi.org/simple 'yapf'  &&  python3 -m pip install\
++          \ 'yapf'  &&  python3 -m pip install\
+           \ --quiet --no-warn-script-location --index-url https://pypi.org/simple\
+-          \ --trusted-host https://pypi.org/simple 'kfp==2.14.3' '--no-deps' 'typing-extensions>=3.7.4,<5;\
++          \ 'kfp==2.14.3' '--no-deps' 'typing-extensions>=3.7.4,<5;\
+           \ python_version<\"3.9\"' && \"$0\" \"$@\"\n"
+         - sh
+         - -ec
+diff --git a/test_data/sdk_compiled_pipelines/valid/essential/component_with_pip_install_in_venv.yaml b/test_data/sdk_compiled_pipelines/valid/essential/component_with_pip_install_in_venv.yaml
+index 04a67bf..ade61b5 100644
+--- a/test_data/sdk_compiled_pipelines/valid/essential/component_with_pip_install_in_venv.yaml
++++ b/test_data/sdk_compiled_pipelines/valid/essential/component_with_pip_install_in_venv.yaml
+@@ -18,10 +18,10 @@ deploymentSpec:
+         - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+           \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+           \ python3 -m pip install --quiet --no-warn-script-location --index-url https://pypi.org/simple\
+-          \ --trusted-host https://pypi.org/simple 'yapf'  &&  \nexport PIP_DISABLE_PIP_VERSION_CHECK=1\n\
++          \ 'yapf'  &&  \nexport PIP_DISABLE_PIP_VERSION_CHECK=1\n\
+           tmp=$(mktemp -d)\npython3 -m venv \"$tmp/venv\" --system-site-packages\n\
+           . \"$tmp/venv/bin/activate\"\n python3 -m pip install --quiet --no-warn-script-location\
+-          \ --index-url https://pypi.org/simple --trusted-host https://pypi.org/simple\
++          \ --index-url https://pypi.org/simple\
+           \ 'kfp==2.14.3' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"\
+           3.9\"' && \"$0\" \"$@\"\n"
+         - sh
