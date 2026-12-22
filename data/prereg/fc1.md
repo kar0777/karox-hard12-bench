@@ -111,3 +111,9 @@ Wheel dev24 in both arms (A no flags, B `--final-check`), after verify10 meets i
 stage 2 are unchanged; 2 tasks per chunk, one arm per job, parallel 1, FreeInference. The rule is applied once, when all 48 trials are in; void
 trials are repeated once for both arms. Changes from dev21 (smoke) to dev24: a stricter parser, edited tests count as new, files that cannot be loaded
 are named apart, an extraction race; none of them came from A/B data.
+
+**fc1g2 started 2026-12-22 04:29 (run 50963438284). Power note, written before any trial was read:** the log time ratio of two KaroX trials of one task has
+sd 0.66-0.72 (ts1, tc1h, 169 pairs; data/power.py). 24 pairs show x0.67 with 80% power, x0.85 needs ~130-150 pairs. So stage 2 is a rough screen, and
+its rule is applied as written. Extension, decided now: if it ends between GO and NO-GO, 24 fresh FAIR tasks of pools 10-13 (seed 1229) are added
+once on the same wheel, and the same rule is applied to all 48 pairs. A Haiku confirmation for x0.80 needs ~70-80 pairs, about $7-8 of real spend
+for both arms: it is proposed to the user with that price, not started on its own.
