@@ -82,3 +82,8 @@ trial ends on a tool error of KaroX, and at least 3 of 6 are solved (stage 1: 4)
 **Amendment (02:52, the run had just started and was cancelled, nothing of it read):** data/broad_cover.py on 327 recorded Haiku trials: dev20 would have
 answered only 11% of the test time, because Haiku writes compound commands (suite; git stash; suite; git stash pop; git diff). dev21 also
 answers commands whose other parts only read, and every stash comparison: 53%, 220 of 327 trials. Smoke run 2 uses dev21; rule unchanged.
+
+**dev22 (written 2026-12-22 03:30, smoke run 2 on dev21 still running, nothing of it read):** the fourth review found commands dev21 could have held back
+although they write files or set the environment. dev22 answers only what is known to be read-only; coverage on the 327 recorded trials falls from
+53% to 41% of the test time. A test the change edited and that still fails is FAILED, no longer "old". If the smoke run passes its rule, the A/B uses
+dev22 in both arms.

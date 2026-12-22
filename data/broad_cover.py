@@ -16,8 +16,8 @@ for run,arm in(('rt1_run','karox6b'),('rt1r_run','karox6b'),('tc1h_run','karox6'
       p=parse(c);k='broad' if p else 'other';d=b-a;T[k]+=d;N[k]+=1
       if p:
         h=1
-        if p[0] in seen:T['broad repeated']+=d
-        seen.add(p[0])
+        if p.key in seen:T['broad repeated']+=d
+        seen.add(p.key)
       elif d>60:miss.append((d,c))
     hit+=h
 print('trials',tasks,'with a broad run',hit);print({k:round(v) for k,v in T.items()},dict(N))
