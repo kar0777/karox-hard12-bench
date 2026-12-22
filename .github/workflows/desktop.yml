@@ -47,7 +47,7 @@ jobs:
             npm i -g --silent pnpm@10.33.2
             git init -q "$HOME/zcode-src"; cd "$HOME/zcode-src"
             git fetch -q --depth 1 https://github.com/zai-org/ZCode.git "$(cd "$GITHUB_WORKSPACE"; get zcode_commit)"; git checkout -q FETCH_HEAD
-            (pnpm install --frozen-lockfile && pnpm --filter @zcode/cli... build) > "$HOME/zcode-build.log" 2>&1 || { tail -60 "$HOME/zcode-build.log"; exit 1; }
+            (i="pnpm install --frozen-lockfile --config.side-effects-cache=false"; { $i || $i || $i; } && pnpm --filter @zcode/cli... build) > "$HOME/zcode-build.log" 2>&1 || { tail -60 "$HOME/zcode-build.log"; exit 1; }
             z="$PWD/apps/zcode-cli/packages/cli/dist/zcode.cjs"; echo "ZCODE_CJS=$z" >> "$GITHUB_ENV"; node "$z" --version; node "$z" doctor --json ;;
           esac
       - name: Run it

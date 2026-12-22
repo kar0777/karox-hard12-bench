@@ -1,7 +1,7 @@
 {
  "task": "smoke",
  "result": "cube.html",
- "runs": ["zcode-1", "claude_code-1"],
+ "runs": ["zcode-1"],
  "site": "https://freeinference.org",
  "model": "glm-5.3-flash",
  "context_window": 1000000,
