@@ -84,3 +84,8 @@ both true: the model's own new test fails in that container. One evaluator fix a
 broke them)" is an incomplete verdict, the pattern had counted it as FAILED. Without it: 8 and 2.
 Open: "your change broke them" for sqlglot-7549 and mempalace-1546 does not match why these tasks failed their hidden tests. diag1 checks whether
 those tests depend on the place of the snapshot.
+
+**diag1 (2026-12-22):** sqlglot-7549: test_execute_tables passes on the original in place, in a copy and in a snapshot, and fails twice on the change: a real
+regression in a recorded KaroX patch, found by final_check. mempalace-1546: the tests fail on the original in place too and pass only in a
+copy (they index into the path's parents): a false accusation. dev20 says "passed on a copy of the original code, so your change probably
+broke them".
