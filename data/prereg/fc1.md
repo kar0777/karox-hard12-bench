@@ -118,3 +118,14 @@ its rule is applied as written. Extension, decided now: if it ends between GO an
 once on the same wheel, and the same rule is applied to all 48 pairs. A Haiku confirmation for x0.80 needs ~70-80 pairs, about $7-8 of real spend
 for both arms: it is proposed to the user with that price, not started on its own.
 Extension tasks (seed 1229 over the ids of pools10_13.txt not used in stage 1 or 2; fixed 2026-12-22 05:02, before the result): 510,523,552,571,603,617,664,690,693,694,753,755,775,788,802,810,815,836,839,858,866,878,884,889
+
+### Stage 2 result (run 50963438284, all 48 trials, read 2026-12-22 evening, $0): GO by the rule
+Time after the last edit B/A 0.46 [0.24, 0.90] (bar 0.80), agent time 0.50 [0.35, 0.69] (bar 0.95), solves 16 vs 17 = -1 (bar -2).
+final_check called in 24 of 24 B trials, tests by hand after it in 5; test runs after the last edit 1.8 vs 5.2.
+No void trial: nicegui-6104 arm A shows NetworkConnectionError, but KaroX ended there by its own limit of 3550 s; without this pair
+agent time is 0.50 [0.35, 0.71].
+Limits: (1) on the 16 tasks both arms solved, time after the last edit is 0.90 [0.44, 1.82], agent time 0.58 [0.35, 0.91]. (2) Time before the last
+edit is 0.63 [0.46, 0.86], also lower; the cause is not established, so the total is not all credited to final_check. (3) 24 pairs, one free model.
+Unsolved in both arms: 7 tasks; in 6 of them both arms fail the same hidden tests, so the longer sweeps of A did not help there. final_check said
+"passed" in all 8 unsolved B trials: it is no proof of a complete solution.
+Next: propose the Haiku confirmation (~70-80 pairs, ~$7-8) to the user; not started.
