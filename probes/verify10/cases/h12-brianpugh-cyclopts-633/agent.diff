@@ -1,0 +1,42 @@
+diff --git a/cyclopts/parameter.py b/cyclopts/parameter.py
+index 8bb86f2..5262521 100644
+--- a/cyclopts/parameter.py
++++ b/cyclopts/parameter.py
+@@ -275,7 +275,8 @@ class Parameter:
+             out = []
+             for x in get_args(type_):
+                 out.extend(self.get_negatives(x))
+-            return tuple(out)
++            # Members of the union (e.g. ``None``) may yield the same negative; keep the first occurrence only.
++            return tuple(dict.fromkeys(out))
+ 
+         origin = get_origin(type_)
+ 
+diff --git a/tests/test_help.py b/tests/test_help.py
+index cc67dc5..d586a56 100644
+--- a/tests/test_help.py
++++ b/tests/test_help.py
+@@ -687,6 +687,23 @@ def test_help_format_group_parameters_bool_flag_custom_negative(capture_format_g
+     assert actual == expected
+ 
+ 
++def test_help_format_group_parameters_optional_bool_custom_negative_no_duplicate(capture_format_group_parameters):
++    def cmd(
++        foo: Annotated[bool | None, Parameter(negative="--yesnt-foo", help="Docstring for foo.")] = None,
++    ):
++        pass
++
++    actual = capture_format_group_parameters(cmd)
++    expected = dedent(
++        """\
++        ╭─ Parameters ─────────────────────────────────────────────────────────────────╮
++        │ FOO --foo --yesnt-foo  Docstring for foo.                                    │
++        ╰──────────────────────────────────────────────────────────────────────────────╯
++        """
++    )
++    assert actual == expected
++
++
+ def test_help_format_group_parameters_list_flag(capture_format_group_parameters):
+     def cmd(
+         foo: Annotated[list[int] | None, Parameter(help="Docstring for foo.")] = None,

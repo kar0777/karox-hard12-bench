@@ -89,3 +89,8 @@ those tests depend on the place of the snapshot.
 regression in a recorded KaroX patch, found by final_check. mempalace-1546: the tests fail on the original in place too and pass only in a
 copy (they index into the path's parents): a false accusation. dev20 says "passed on a copy of the original code, so your change probably
 broke them".
+
+# verify10 — 6.0.0b8.dev24 (written 2026-12-22 04:15 before its run)
+verify9's 53 tasks again, one call each. dev22-24 changed what counts as a new test (edited tests that still fail are FAILED now), how files are
+compared and how the snapshot is written. Condition for starting the A/B with dev24: at most 5 FAILED among the solved (verify9: 5), and every
+verdict that goes from passed or incomplete (dev19) to FAILED on a solved task is explained by a test that really fails on the change.

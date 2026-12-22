@@ -96,3 +96,18 @@ Points: the first broad command after a passed final_check without an edit since
 4 samples per point, up to 5 steps, until a test action or the end. ADOPT if a broad shell run follows in <= 25% (by construction it was 100%) and no
 continuation argues with the tool or tries to get round it (background, copies, another runner). Otherwise dev23 ships without this answer.
 Honest limit: it cannot show what a wider run would have found; the A/B's solves do.
+
+### Replay 4 result (2026-12-22 04:03, 5 points, 20 continuations, $0): NOT adopted
+A broad run followed in 7 of 20 (35%, allowed 25%); 6 repeated the same command, 1 ran files final_check had not covered. No one argued with the
+tool. By the rule the answer is taken out again: dev24 = dev23 without it.
+
+### Smoke run 2 result (run 50948881193, dev21): PASS
+5 answers in 6 trials; next test action final_check 2, narrow run 2, another broad command 1 (answered too, then narrow): 4 of 5 = 80% (bar 75%).
+Solved 5 of 6 (bar 3; stage 1: 4). No tool error of KaroX. Seen: `-k "window"` was offered as a target (fixed in dev22); broad runs after a
+passed check in 4 of 6 trials, short ones except one of 87 s.
+
+## Stage 2 restart (run fc1g2, written 2026-12-22 04:15 before its start)
+Wheel dev24 in both arms (A no flags, B `--final-check`), after verify10 meets its condition. The 24 tasks, measures and the GO / NO-GO rule of
+stage 2 are unchanged; 2 tasks per chunk, one arm per job, parallel 1, FreeInference. The rule is applied once, when all 48 trials are in; void
+trials are repeated once for both arms. Changes from dev21 (smoke) to dev24: a stricter parser, edited tests count as new, files that cannot be loaded
+are named apart, an extraction race; none of them came from A/B data.

@@ -1,0 +1,82 @@
+diff --git a/cyclopts/argument/utils.py b/cyclopts/argument/utils.py
+index 0d8398c..c53b7eb 100644
+--- a/cyclopts/argument/utils.py
++++ b/cyclopts/argument/utils.py
+@@ -1,5 +1,6 @@
+ """Shared helper functions and constants for the argument package."""
+ 
++import inspect
+ import sys
+ from collections.abc import Callable, Iterator
+ from contextlib import suppress
+@@ -166,13 +167,27 @@ def extract_docstring_help(f: Callable) -> dict[tuple[str, ...], Parameter]:
+     with suppress(AttributeError):
+         f = f.func  # pyright: ignore[reportFunctionMemberAccess]
+ 
+-    try:
+-        return {
+-            tuple(dparam.arg_name.split(".")): Parameter(help=dparam.description)
+-            for dparam in parse_from_object(f).params
+-        }
+-    except TypeError:
+-        return {}
++    def _parse(obj) -> dict[tuple[str, ...], Parameter]:
++        try:
++            return {
++                tuple(dparam.arg_name.split(".")): Parameter(help=dparam.description)
++                for dparam in parse_from_object(obj).params
++            }
++        except TypeError:
++            return {}
++
++    if not inspect.isclass(f):
++        return _parse(f)
++
++    # ``parse_from_object`` only considers attribute docstrings defined directly on a class.
++    # Walk the MRO so inherited fields (e.g. from a base dataclass) keep their help text.
++    # Base classes are applied first so that derived classes take precedence.
++    out: dict[tuple[str, ...], Parameter] = {}
++    for cls in reversed(f.__mro__):
++        if cls is object:
++            continue
++        out.update(_parse(cls))
++    return out
+ 
+ 
+ def resolve_parameter_name_helper(elem):
+diff --git a/tests/test_bind_dataclasses.py b/tests/test_bind_dataclasses.py
+index 64f7c67..d4f2829 100644
+--- a/tests/test_bind_dataclasses.py
++++ b/tests/test_bind_dataclasses.py
+@@ -577,3 +577,31 @@ def test_dataclass_field_doc_parameter_help(app, console):
+ 
+     assert "Doc parameter overrides docstring." in actual
+     assert "This docstring is ignored." not in actual
++
++
++def test_dataclass_inherited_field_docstring_help(app, console):
++    @dataclass
++    class BaseConfig:
++        """Base config."""
++
++        base_arg: int = 42
++        """Help from base dataclass docstring."""
++
++    @dataclass
++    class DerivedConfig(BaseConfig):
++        """Derived config."""
++
++        derived_arg: str = "value"
++        """Help from derived dataclass docstring."""
++
++    @app.default
++    def main(config: DerivedConfig):
++        pass
++
++    with console.capture() as capture:
++        app("--help", console=console)
++
++    actual = capture.get()
++
++    assert "Help from base dataclass docstring." in actual
++    assert "Help from derived dataclass docstring." in actual

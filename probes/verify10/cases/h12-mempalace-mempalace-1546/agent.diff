@@ -1,0 +1,66 @@
+diff --git a/mempalace/mcp_server.py b/mempalace/mcp_server.py
+index 67d4d7b..c14bdf1 100644
+--- a/mempalace/mcp_server.py
++++ b/mempalace/mcp_server.py
+@@ -1031,17 +1031,17 @@ def tool_create_tunnel(
+         source_room = sanitize_name(source_room, "source_room")
+         target_wing = sanitize_name(target_wing, "target_wing")
+         target_room = sanitize_name(target_room, "target_room")
++        return create_tunnel(
++            source_wing,
++            source_room,
++            target_wing,
++            target_room,
++            label=label,
++            source_drawer_id=source_drawer_id,
++            target_drawer_id=target_drawer_id,
++        )
+     except ValueError as e:
+         return {"error": str(e)}
+-    return create_tunnel(
+-        source_wing,
+-        source_room,
+-        target_wing,
+-        target_room,
+-        label=label,
+-        source_drawer_id=source_drawer_id,
+-        target_drawer_id=target_drawer_id,
+-    )
+ 
+ 
+ def tool_list_tunnels(wing: str = None):
+diff --git a/tests/test_mcp_server.py b/tests/test_mcp_server.py
+index 4a1aae2..f9c305f 100644
+--- a/tests/test_mcp_server.py
++++ b/tests/test_mcp_server.py
+@@ -1386,6 +1386,30 @@ class TestWriteTools:
+         assert len(mcp_server.tool_list_tunnels(wing="my-wing")) == 1
+         assert len(mcp_server.tool_list_tunnels(wing="my_wing")) == 1
+ 
++    def test_tool_create_tunnel_returns_value_error_as_error_dict(self, monkeypatch):
++        """A ValueError raised by ``create_tunnel`` must reach the caller as a
++        JSON error dict, not escape the tool and become a generic
++        'Internal tool error' from the MCP layer."""
++        from mempalace import mcp_server
++
++        def _raise_missing_room(*args, **kwargs):
++            raise ValueError(
++                "Target room 'does-not-exist-probe' does not exist in wing 'wing_minerva'"
++            )
++
++        monkeypatch.setattr(mcp_server, "create_tunnel", _raise_missing_room)
++
++        result = mcp_server.tool_create_tunnel(
++            source_wing="wing_minerva",
++            source_room="fx-invariants",
++            target_wing="wing_minerva",
++            target_room="does-not-exist-probe",
++        )
++
++        assert result == {
++            "error": "Target room 'does-not-exist-probe' does not exist in wing 'wing_minerva'"
++        }
++
+ 
+ # ── KG Tools ────────────────────────────────────────────────────────────
+ 

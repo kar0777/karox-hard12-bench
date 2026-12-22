@@ -1,0 +1,146 @@
+diff --git a/src/a2a/server/request_handlers/default_request_handler.py b/src/a2a/server/request_handlers/default_request_handler.py
+index 5e21fe8..ebb4f49 100644
+--- a/src/a2a/server/request_handlers/default_request_handler.py
++++ b/src/a2a/server/request_handlers/default_request_handler.py
+@@ -117,26 +117,33 @@ class DefaultRequestHandler(RequestHandler):
+         if not task:
+             raise ServerError(error=TaskNotFoundError())
+ 
+-        # Apply historyLength parameter if specified
+-        if params.history_length is not None and task.history:
+-            # Limit history to the most recent N messages
+-            limited_history = (
+-                task.history[-params.history_length :]
+-                if params.history_length > 0
+-                else []
+-            )
+-            # Create a new task instance with limited history
+-            task = Task(
+-                id=task.id,
+-                context_id=task.context_id,
+-                status=task.status,
+-                artifacts=task.artifacts,
+-                history=limited_history,
+-                metadata=task.metadata,
+-                kind=task.kind,
+-            )
++        return self._apply_history_length(task, params.history_length)
++
++    def _apply_history_length(
++        self, task: Task, history_length: int | None
++    ) -> Task:
++        """Returns a copy of the task limited to the most recent `history_length` messages.
++
++        The stored task is left untouched; a new `Task` is returned when the
++        history has to be trimmed.
++        """
++        if history_length is None or not task.history:
++            return task
+ 
+-        return task
++        # Limit history to the most recent N messages
++        limited_history = (
++            task.history[-history_length:] if history_length > 0 else []
++        )
++        # Create a new task instance with limited history
++        return Task(
++            id=task.id,
++            context_id=task.context_id,
++            status=task.status,
++            artifacts=task.artifacts,
++            history=limited_history,
++            metadata=task.metadata,
++            kind=task.kind,
++        )
+ 
+     async def on_cancel_task(
+         self, params: TaskIdParams, context: ServerCallContext | None = None
+@@ -363,6 +370,12 @@ class DefaultRequestHandler(RequestHandler):
+ 
+         if isinstance(result, Task):
+             self._validate_task_id_match(task_id, result.id)
++            history_length = (
++                params.configuration.history_length
++                if params.configuration
++                else None
++            )
++            result = self._apply_history_length(result, history_length)
+ 
+         await self._send_push_notification_if_needed(task_id, result_aggregator)
+ 
+diff --git a/tests/server/request_handlers/test_default_request_handler.py b/tests/server/request_handlers/test_default_request_handler.py
+index 6765000..d140123 100644
+--- a/tests/server/request_handlers/test_default_request_handler.py
++++ b/tests/server/request_handlers/test_default_request_handler.py
+@@ -2559,3 +2559,71 @@ async def test_on_message_send_stream_task_id_provided_but_task_not_found():
+         f'Task {task_id} was specified but does not exist'
+         in exc_info.value.error.message
+     )
++
++
++@pytest.mark.asyncio
++@pytest.mark.parametrize(
++    ('history_length', 'expected_texts'),
++    [
++        (None, ['m1', 'm2', 'm3']),
++        (0, []),
++        (1, ['m3']),
++        (2, ['m2', 'm3']),
++        (10, ['m1', 'm2', 'm3']),
++    ],
++)
++async def test_on_message_send_applies_history_length_to_returned_task(
++    history_length, expected_texts
++):
++    """message/send must honour configuration.historyLength on the returned Task."""
++    history = [
++        Message(
++            role=Role.agent,
++            message_id=f'hist_{t}',
++            parts=[Part(root=TextPart(text=t))],
++            task_id='task_hl',
++            context_id='ctx_hl',
++        )
++        for t in ['m1', 'm2', 'm3']
++    ]
++    stored_task = Task(
++        id='task_hl',
++        context_id='ctx_hl',
++        status=TaskStatus(state=TaskState.working),
++        history=history,
++    )
++    final_task = stored_task.model_copy(deep=True)
++
++    request_handler = DefaultRequestHandler(
++        agent_executor=AsyncMock(spec=AgentExecutor),
++        task_store=AsyncMock(spec=TaskStore),
++    )
++    params = MessageSendParams(
++        message=Message(
++            role=Role.user,
++            message_id='msg_hl',
++            parts=[Part(root=TextPart(text='Hello'))],
++            task_id='task_hl',
++            context_id='ctx_hl',
++        ),
++        configuration=MessageSendConfiguration(history_length=history_length),
++    )
++
++    with (
++        patch(
++            'a2a.server.request_handlers.default_request_handler.TaskManager.get_task',
++            return_value=stored_task,
++        ),
++        patch(
++            'a2a.server.request_handlers.default_request_handler.ResultAggregator.consume_and_break_on_interrupt',
++            return_value=(final_task, False),
++        ),
++    ):
++        result = await request_handler.on_message_send(
++            params, create_server_call_context()
++        )
++
++    assert isinstance(result, Task)
++    assert [m.parts[0].root.text for m in result.history] == expected_texts
++    # The stored/aggregated task must not be mutated by trimming.
++    assert len(final_task.history) == 3

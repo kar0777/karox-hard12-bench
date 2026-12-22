@@ -1,0 +1,34 @@
+diff --git a/src/pybamm/expression_tree/operations/latexify.py b/src/pybamm/expression_tree/operations/latexify.py
+index 0dde022..6bd0e58 100644
+--- a/src/pybamm/expression_tree/operations/latexify.py
++++ b/src/pybamm/expression_tree/operations/latexify.py
+@@ -63,7 +63,10 @@ class Latexify:
+         """
+         geo = []
+ 
+-        if not var.domain:
++        # Variables on the current collector (e.g. X-averaged quantities) have no
++        # spatial range to display, as its geometry is a position rather than an
++        # interval with a minimum and maximum
++        if not var.domain or var.domain[0] == "current collector":
+             return geo
+ 
+         rng_min = None
+diff --git a/tests/unit/test_expression_tree/test_operations/test_latexify.py b/tests/unit/test_expression_tree/test_operations/test_latexify.py
+index dddbe2a..00901c4 100644
+--- a/tests/unit/test_expression_tree/test_operations/test_latexify.py
++++ b/tests/unit/test_expression_tree/test_operations/test_latexify.py
+@@ -81,6 +81,13 @@ class TestLatexify:
+         func = str(model.latexify())
+         assert "Voltage [V]" not in func
+ 
++    def test_latexify_lithium_plating_current_collector_variables(self):
++        # Lithium plating variables live on the current collector domain, which
++        # has no min/max range to display
++        model = pybamm.lithium_ion.SPM(options={"lithium plating": "irreversible"})
++        func = str(model.latexify())
++        assert "lithium plating concentration" in func
++
+     @pytest.mark.skipif(
+         platform.system() in ["Windows", "Darwin"], reason="Only run for Linux"
+     )

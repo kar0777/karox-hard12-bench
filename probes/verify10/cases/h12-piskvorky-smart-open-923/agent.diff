@@ -1,0 +1,104 @@
+diff --git a/smart_open/azure.py b/smart_open/azure.py
+index e90db6c..44b9989 100644
+--- a/smart_open/azure.py
++++ b/smart_open/azure.py
+@@ -284,11 +284,20 @@ class Reader(io.BufferedIOBase):
+             new_position = self._position + offset
+         else:
+             new_position = self._size + offset
++
++        #
++        # The unread bytes in _current_part are the ones ending at the raw reader's position.
++        # If the new position falls within them, skip ahead in the buffer instead of downloading again.
++        #
++        buffer_start = self._raw_reader._position - len(self._current_part)
++        if buffer_start <= new_position <= self._raw_reader._position:
++            self._current_part.read(new_position - buffer_start)
++        else:
++            self._raw_reader.seek(new_position)
++            self._current_part.empty()
+         self._position = new_position
+-        self._raw_reader.seek(new_position)
+         logger.debug('current_pos: %r', self._position)
+ 
+-        self._current_part.empty()
+         return self._position
+ 
+     def tell(self):
+diff --git a/smart_open/http.py b/smart_open/http.py
+index f512739..82c4cfc 100644
+--- a/smart_open/http.py
++++ b/smart_open/http.py
+@@ -264,6 +264,14 @@ class SeekableBufferedInputBase(BufferedInputBase):
+         if self._current_pos == new_pos:
+             return self._current_pos
+ 
++        #
++        # Forward seek within the unread buffered data: no need for a new request.
++        #
++        if not self.closed and self._current_pos < new_pos <= self._current_pos + len(self._read_buffer):
++            self._read_buffer.read(new_pos - self._current_pos)
++            self._current_pos = new_pos
++            return self._current_pos
++
+         logger.debug("http seeking from current_pos: %d to new_pos: %d", self._current_pos, new_pos)
+ 
+         self._current_pos = new_pos
+diff --git a/tests/test_azure.py b/tests/test_azure.py
+index ebcc5ae..b00c3ea 100644
+--- a/tests/test_azure.py
++++ b/tests/test_azure.py
+@@ -15,6 +15,7 @@ import unittest
+ import uuid
+ from collections import OrderedDict
+ from typing import Literal
++from unittest import mock
+ 
+ import azure.common
+ import azure.core.exceptions
+@@ -456,6 +457,22 @@ class ReaderTest(unittest.TestCase):
+         self.assertEqual(seek, 6)
+         self.assertEqual(fin.read(6), u'wořld'.encode('utf-8'))
+ 
++    def test_seek_within_buffer_avoids_download(self):
++        """Does seeking forward within already-buffered data skip downloading the blob again?"""
++        content = u"hello wořld\nhow are you?".encode('utf8')
++        blob_name = "test_seek_within_buffer_avoids_download_%s" % BLOB_NAME
++        put_to_container(blob_name, contents=content)
++
++        fin = smart_open.azure.Reader(CONTAINER_NAME, blob_name, CLIENT)
++        self.assertEqual(fin.read(5), b'hello')  # fills the buffer with the whole blob
++
++        with mock.patch.object(fin._raw_reader, 'seek', wraps=fin._raw_reader.seek) as raw_seek:
++            self.assertEqual(fin.seek(6), 6)
++            self.assertEqual(fin.read(6), u'wořld'.encode('utf-8'))
++            self.assertEqual(fin.seek(-4, whence=smart_open.constants.WHENCE_END), len(content) - 4)
++            self.assertEqual(fin.read(), b'you?')
++        self.assertEqual(raw_seek.call_count, 0)  # every seek landed within the buffer
++
+     def test_seek_end(self):
+         """Does seeking from the end of Azure Blob Storage files work correctly?"""
+         content = u"hello wořld\nhow are you?".encode('utf8')
+diff --git a/tests/test_http.py b/tests/test_http.py
+index a58449f..29ecebe 100644
+--- a/tests/test_http.py
++++ b/tests/test_http.py
+@@ -169,6 +169,18 @@ class HttpTest(unittest.TestCase):
+         assert reader.read() == BYTES
+ 
+ 
++@responses.activate
++def test_seek_within_buffer_avoids_request():
++    """Does seeking forward within already-buffered data avoid a new HTTP request?"""
++    responses.add_callback(responses.GET, HTTPS_URL, callback=request_callback)
++    with smart_open.open(HTTPS_URL, 'rb') as fin:
++        assert fin.read(size=5) == BYTES[:5]  # the whole (small) file ends up in the read buffer
++        assert len(responses.calls) == 1
++        assert fin.seek(10) == 10
++        assert fin.read(size=10) == BYTES[10:20]
++        assert len(responses.calls) == 1
++
++
+ @responses.activate
+ def test_seek_implicitly_enabled(numbytes=10):
+     """Can we seek even if the server hasn't explicitly allowed it?"""

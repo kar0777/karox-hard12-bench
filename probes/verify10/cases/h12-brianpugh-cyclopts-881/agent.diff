@@ -1,0 +1,56 @@
+diff --git a/cyclopts/bind.py b/cyclopts/bind.py
+index 8a20a3d..c0268ba 100644
+--- a/cyclopts/bind.py
++++ b/cyclopts/bind.py
+@@ -8,7 +8,7 @@ from contextlib import suppress
+ from functools import partial
+ from typing import TYPE_CHECKING, Any, NamedTuple, get_origin
+ 
+-from cyclopts._convert import _bool
++from cyclopts._convert import _abstract_to_concrete_type_mapping, _bool
+ from cyclopts.annotations import resolve_optional
+ from cyclopts.argument import Argument, ArgumentCollection
+ from cyclopts.exceptions import (
+@@ -352,7 +352,10 @@ def _parse_kw_and_flags(
+                             )
+                         # Allow empty iterables (e.g., --urls with no values behaves like --empty-urls)
+                         hint = resolve_optional(match.argument.hint)
+-                        empty_container = (get_origin(hint) or hint)()
++                        container_type = get_origin(hint) or hint
++                        # Abstract types (e.g. collections.abc.Sequence) cannot be instantiated.
++                        container_type = _abstract_to_concrete_type_mapping.get(container_type, container_type)
++                        empty_container = container_type()
+                         match.argument.append(
+                             CliToken(keyword=match.matched_token, implicit_value=empty_container, keys=match.keys)
+                         )
+diff --git a/tests/test_bind_empty_iterable.py b/tests/test_bind_empty_iterable.py
+index 2a10740..2eee122 100644
+--- a/tests/test_bind_empty_iterable.py
++++ b/tests/test_bind_empty_iterable.py
+@@ -289,3 +289,26 @@ def test_consume_multiple_tuple_negative_raises():
+     """Tuple with negative values should raise ValueError."""
+     with pytest.raises(ValueError, match="non-negative"):
+         Parameter(consume_multiple=(-1, 3))
++
++
++@pytest.mark.parametrize(
++    "hint_name,expected",
++    [
++        ("Sequence", []),
++        ("MutableSequence", []),
++        ("Iterable", []),
++        ("Set", set()),
++        ("MutableSet", set()),
++    ],
++)
++def test_empty_keyword_abstract_collection_type_no_values(app, hint_name, expected, assert_parse_args):
++    """Keyword without values for an abstract collection type should bind an empty concrete container."""
++    import collections.abc
++
++    hint = getattr(collections.abc, hint_name)[int]
++
++    @app.default
++    def foo(*, values: Annotated[hint, Parameter(consume_multiple=True, allow_repeating=False)]):
++        pass
++
++    assert_parse_args(foo, "--values", values=expected)

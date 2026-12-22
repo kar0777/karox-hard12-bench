@@ -1,0 +1,53 @@
+diff --git a/src/qwenpaw/app/chats/manager.py b/src/qwenpaw/app/chats/manager.py
+index 44c976b..a57bff9 100644
+--- a/src/qwenpaw/app/chats/manager.py
++++ b/src/qwenpaw/app/chats/manager.py
+@@ -129,7 +129,14 @@ class ChatManager:
+                 logger.debug(
+                     f"get_or_create_chat: Found existing chat: {existing.id}",
+                 )
+-                return existing
++                # A new message is arriving on this chat: refresh updated_at
++                # so the session list reflects the latest activity.
++                refreshed = await self._patch_locked(
++                    existing.id,
++                    ChatUpdate(),
++                    existing=existing,
++                )
++                return refreshed or existing
+ 
+             # Create new
+             logger.debug(
+diff --git a/tests/unit/app/chats/test_manager.py b/tests/unit/app/chats/test_manager.py
+index 81a09fe..8b1dc00 100644
+--- a/tests/unit/app/chats/test_manager.py
++++ b/tests/unit/app/chats/test_manager.py
+@@ -151,6 +151,28 @@ async def test_get_or_create_chat_invalid_source_falls_back_to_chat(
+     assert spec.source == SessionSource.chat
+ 
+ 
++@pytest.mark.asyncio
++async def test_get_or_create_chat_refreshes_updated_at_for_existing_chat(
++    manager: ChatManager,
++):
++    first = await manager.get_or_create_chat(
++        session_id="console:refresh-ts",
++        user_id="u-refresh",
++    )
++    before = first.updated_at
++
++    again = await manager.get_or_create_chat(
++        session_id="console:refresh-ts",
++        user_id="u-refresh",
++    )
++
++    assert again.id == first.id
++    assert again.updated_at > before
++    persisted = await manager.get_chat(first.id)
++    assert persisted is not None
++    assert persisted.updated_at > before
++
++
+ # ---------------------------------------------------------------------------
+ # patch_chat / patch_chat_if_name_matches
+ # ---------------------------------------------------------------------------
