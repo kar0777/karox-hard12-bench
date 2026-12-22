@@ -87,3 +87,12 @@ answers commands whose other parts only read, and every stash comparison: 53%, 2
 although they write files or set the environment. dev22 answers only what is known to be read-only; coverage on the 327 recorded trials falls from
 53% to 41% of the test time. A test the change edited and that still fails is FAILED, no longer "old". If the smoke run passes its rule, the A/B uses
 dev22 in both arms.
+
+## Replay 4: a broad run of code final_check has just verified (written 2026-12-22 03:55 before it ran; $0, FreeInference)
+First half of smoke run 2: all 3 answers led to final_check or a narrow run, 3 of 3 solved, but after "passed, verified" the whole suite still ran in
+one trial with nothing changed. dev23: such a command is answered once: "final_check has verified exactly this code; nothing changed since. The whole
+suite is CI's job. If nothing else is left, finish with your summary. To run this command anyway, send it again."
+Points: the first broad command after a passed final_check without an edit since, one per session of fc1s, fc1g16, fc1s2 (coverage runs left out).
+4 samples per point, up to 5 steps, until a test action or the end. ADOPT if a broad shell run follows in <= 25% (by construction it was 100%) and no
+continuation argues with the tool or tries to get round it (background, copies, another runner). Otherwise dev23 ships without this answer.
+Honest limit: it cannot show what a wider run would have found; the A/B's solves do.
