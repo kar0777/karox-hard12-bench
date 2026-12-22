@@ -1,0 +1,20 @@
+name: diag1
+on:
+  push:
+    branches: [devin/bench]
+    paths: [".github/workflows/diag1.yml", "probes/diag1/**"]
+permissions:
+  contents: read
+jobs:
+  d:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - {c: sqlglot, t: h12-tobymao-sqlglot-7549, k: "tests/test_executor.py::TestExecutor::test_execute_tables"}
+          - {c: mempalace, t: h12-mempalace-mempalace-1546, k: "tests/test_hooks_cli.py::test_mempalace_python_returns_string tests/test_hooks_cli.py::test_mempalace_python_finds_venv"}
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -q -t t "hard12_tasks/${{ matrix.t }}/environment"
+      - run: docker run --rm --entrypoint bash -v "$PWD/probes/diag1:/p:ro" -e C="${{ matrix.c }}" -e T="${{ matrix.k }}" t /p/run.sh

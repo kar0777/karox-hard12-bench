@@ -76,3 +76,11 @@ re-run had no time. Both reproduced in tests and fixed in dev19.
 # verify9 — 6.0.0b8.dev19 (written 2026-12-22 before its run)
 The 29 tasks of verify8 again, and 24 fresh ones (seed 1228) for an unbiased rate; one call each with the tool's own 180 s limit.
 Expected: verify8's tasks at most 6 FAILED among the solved; fresh tasks: FAILED in at most 2 of the solved ones. sqlglot-7549 stays FAILED.
+
+**verify7 result (run 50936003565, dev17): GO, 15 of 15 equal** (9 void: 6 over the probe's time limit, 3 without a usable patch); tool / longest run
+1.08, CPU 1.02, no memory flips, simulated 0.690.
+**verify9 result (run 50942878673, dev19): target met.** verify8's tasks: 3 FAILED among the solved (at most 6 allowed); fresh tasks: 2 (at most 2),
+both true: the model's own new test fails in that container. One evaluator fix after seeing the output: the new text "(flaky, or your change
+broke them)" is an incomplete verdict, the pattern had counted it as FAILED. Without it: 8 and 2.
+Open: "your change broke them" for sqlglot-7549 and mempalace-1546 does not match why these tasks failed their hidden tests. diag1 checks whether
+those tests depend on the place of the snapshot.

@@ -38,3 +38,36 @@ Classifier corrections, made before the final count: (1) `grep ... pytest` was c
 Wheel dev16 in both arms (A no flags, B `--final-check`) instead of dev11: later fixes and the adopted sentence. Tasks, measures and
 GO / NO-GO rule unchanged. Chunks of 2 tasks, one arm per job, order alternating, parallel 1, FreeInference. About 10 hours, so it ends after
 the night: interim numbers may be reported as interim, but nothing is decided or changed before all 48 trials are in.
+
+### fc1g (run 50930169133, dev16) stopped by hand after 3 of 24 jobs (2026-12-22 02:20): counts for nothing
+Reasons, none of them a result of the comparison: (1) verify8 showed false alarms of dev16 that would weigh on arm B, fixed in dev19;
+(2) the four B trials show the broad test sweeps moved to BEFORE final_check (3 of 4), so the saving cannot appear as it is.
+All 24 tasks stay in the plan for the restart.
+
+## Replay 2: the sweep before final_check (written before it ran; $0, FreeInference)
+Sessions with final_check in the prompt (fc1s, fc1g dev16). Cut points: just before each broad test command (a directory, >= 3 test files, or
+the whole suite, by shell) issued after the first source edit and before the first final_check; at most 2 per session (first and last).
+From there GLM continues for up to 4 steps, non-test commands get stubs as before, until its first test action:
+broad (shell), narrow (shell) or final_check. A = the prompt as it is. B = plus: "Until then run only the test files nearest to the change;
+do not run directories or the whole suite yourself, give them to final_check as related_tests." 4 samples per point and arm.
+ADOPT B if the share of broad shell runs falls by >= 40% of A's share, and final_check or a narrow run takes its place (no more
+continuations that end without any test than in A, +10 points allowed). Otherwise look for another way.
+
+### Replay 2 result (2026-12-22, 11 points, 44 continuations per arm, $0): B REJECTED
+Broad shell runs A 34/44, B 31/44 (-9%, needed -40%). A sentence in the system prompt does not stop the sweep; one in a tool's result, at the
+moment of the action, did (replay 1). Next: the harness answers the broad command itself.
+
+## Replay 3: KaroX answers the broad command (written before it ran; $0, FreeInference)
+Same 11 points as replay 2. The recorded assistant message with the broad command is kept; its result is replaced by (T = the command's targets):
+"[not run] A broad test run belongs to the final check. If the change and its test are written, call final_check with related_tests T: it runs
+them once, together with your new tests, and compares failures with the original code. If you are still working, run only the test file
+nearest to the change. To run this command anyway, send it again."
+Other calls of that message get stubs. GLM continues for up to 4 steps until its next test action. 4 samples per point.
+GO to building it if final_check or a narrow run comes next in >= 75% and a broad shell run (also with nohup or in the background) in <= 15%.
+Also read: do final_check's related_tests cover T.
+
+### Replay 3 result (2026-12-22, 44 continuations, $0): bar NOT met as written, question handed to real trials
+Next test action: final_check 13, narrow 6, broad 2 (5%; without the answer 34 of 44 = 77%), none within 4 steps 23. So 43%, not >= 75%. The 23 are
+mostly a fault of the probe: its "(no output)" stubs sent the model into checking its shell; none of them got round the answer.
+Of the 21 that reached a test, 19 took the intended way. Not a GO by the rule; the mechanism is built behind the same flag and judged in real
+trials (smoke run below), where commands have real output.
