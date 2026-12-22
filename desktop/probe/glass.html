@@ -1,0 +1,16 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;overflow:hidden;background:linear-gradient(#0a1628,#1a3a5c)}</style>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script></head><body><script type="module">
+import * as THREE from 'three';
+const r=new THREE.WebGLRenderer({antialias:true,alpha:true});r.setSize(innerWidth,innerHeight);r.shadowMap.enabled=true;r.toneMapping=THREE.ACESFilmicToneMapping;document.body.appendChild(r.domElement);
+const g=r.getContext(),x=g.getExtension('WEBGL_debug_renderer_info');console.log('GPU',x?g.getParameter(x.UNMASKED_RENDERER_WEBGL):'?');
+const s=new THREE.Scene(),c=new THREE.PerspectiveCamera(45,innerWidth/innerHeight,.1,100);c.position.set(5,3,9);c.lookAt(0,0,0);
+const e=new THREE.Scene();for(let i=0;i<4;i++){const m=new THREE.Mesh(new THREE.BoxGeometry(3,3,.1),new THREE.MeshBasicMaterial({color:0xffffff}));m.position.set(6*Math.cos(i*1.6),3,6*Math.sin(i*1.6));m.lookAt(0,0,0);e.add(m);}
+s.environment=new THREE.PMREMGenerator(r).fromScene(e).texture;
+const m=new THREE.MeshPhysicalMaterial({color:0xe0f7fa,transmission:.95,roughness:.05,thickness:.15,ior:1.5,transparent:true,opacity:.2,depthWrite:false});
+for(const [w,h,d,X,Y,Z] of [[6,4,.1,0,0,1.5],[6,4,.1,0,0,-1.5],[.1,4,3,-3,0,0],[.1,4,3,3,0,0],[6,.1,3,0,-2,0]]){const p=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);p.position.set(X,Y,Z);s.add(p);}
+const l=new THREE.DirectionalLight(0xfff8e1,3);l.position.set(3,6,5);l.castShadow=true;s.add(l,new THREE.HemisphereLight(0xb3e5fc,0x223344,1.5));
+const inst=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.12,1),new THREE.MeshStandardMaterial({color:0xa1887f}),400),o=new THREE.Object3D();
+for(let i=0;i<400;i++){o.position.set((i*.618%1-.5)*5.7,-1.85,(i*.377%1-.5)*2.7);o.updateMatrix();inst.setMatrixAt(i,o.matrix);}inst.receiveShadow=true;s.add(inst);
+const f=new THREE.Mesh(new THREE.SphereGeometry(.5,48,32),new THREE.MeshStandardMaterial({color:0xff6d00}));f.scale.set(1,.55,.35);f.castShadow=true;s.add(f);
+let n=0,t0=performance.now();requestAnimationFrame(function a(t){f.position.x=Math.sin(t/900)*2;f.rotation.y=t/2000;r.render(s,c);n++;if(n%30==0)console.log('frames',n);requestAnimationFrame(a);});
+</script></body></html>

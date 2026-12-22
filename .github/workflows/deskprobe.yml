@@ -1,0 +1,27 @@
+name: deskprobe
+# $0, no model: which GitHub machine draws a glass WebGL scene like an ordinary PC
+on:
+  push:
+    branches: [devin/bench]
+    paths: ["desktop/probe/**", ".github/workflows/deskprobe.yml"]
+permissions:
+  contents: read
+jobs:
+  p:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm, macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -q wheels/karox6-6.0.0b8.dev26-py3-none-any.whl
+      - run: python -X utf8 desktop/probe/probe.py out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "probe-${{ matrix.os }}", path: out}
