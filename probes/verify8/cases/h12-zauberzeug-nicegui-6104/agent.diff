@@ -1,0 +1,138 @@
+diff --git a/nicegui/elements/editor.js b/nicegui/elements/editor.js
+index 96678dd..b7e3c03 100644
+--- a/nicegui/elements/editor.js
++++ b/nicegui/elements/editor.js
+@@ -7,6 +7,7 @@ export default {
+     </q-editor>
+   `,
+   props: {
++    _value_version: Number,
+     value: String,
+     id: String,
+   },
+@@ -21,9 +22,9 @@ export default {
+     if (element) element.props.value = this.inputValue;
+   },
+   watch: {
+-    value(newValue) {
++    _value_version() {
+       this.emitting = false;
+-      this.inputValue = newValue;
++      this.inputValue = this.value;
+       this.$nextTick(() => (this.emitting = true));
+     },
+     inputValue(newValue) {
+diff --git a/nicegui/elements/input.js b/nicegui/elements/input.js
+index 6bebd0f..55b055a 100644
+--- a/nicegui/elements/input.js
++++ b/nicegui/elements/input.js
+@@ -17,6 +17,7 @@ export default {
+     </datalist>
+   `,
+   props: {
++    _value_version: Number,
+     _autocomplete: Array,
+     value: String,
+     id: String,
+@@ -32,9 +33,9 @@ export default {
+     if (element) element.props.value = this.inputValue;
+   },
+   watch: {
+-    value(newValue) {
++    _value_version() {
+       this.emitting = false;
+-      this.inputValue = newValue;
++      this.inputValue = this.value;
+       this.$nextTick(() => (this.emitting = true));
+     },
+     inputValue(newValue) {
+diff --git a/nicegui/elements/mixins/value_element.py b/nicegui/elements/mixins/value_element.py
+index 85d6286..8508aa1 100644
+--- a/nicegui/elements/mixins/value_element.py
++++ b/nicegui/elements/mixins/value_element.py
+@@ -134,6 +134,7 @@ class ValueElement(Element, Generic[ValueT]):
+         with self._props.suspend_updates():
+             self._props[self.VALUE_PROP] = self._value_to_model_value(value)
+         if self._send_update_on_value_change:
++            self._increment_value_version()
+             self.update()
+         args = ValueChangeEventArguments(sender=self, client=self.client,
+                                          value=self._value_to_event_value(value),
+@@ -141,6 +142,11 @@ class ValueElement(Element, Generic[ValueT]):
+         for handler in self._change_handlers:
+             handle_event(handler, args)
+ 
++    def _increment_value_version(self) -> None:
++        """Mark a server-side value change so that clients keeping their own value while typing adopt it."""
++        if self.LOOPBACK is False:
++            self._props['_value_version'] = self._props.get('_value_version', 0) + 1
++
+     def _event_args_to_value(self, e: GenericEventArguments) -> ValueT:
+         return e.args
+ 
+diff --git a/nicegui/elements/number.py b/nicegui/elements/number.py
+index bf5ad24..2f7c99e 100644
+--- a/nicegui/elements/number.py
++++ b/nicegui/elements/number.py
+@@ -140,6 +140,7 @@ class Number(LabelElement, ValidationElement[float | None], DisableableElement):
+         if self.precision is not None:
+             value = float(round(value, self.precision))
+         self.value = float(self.format % value) if self.format else value
++        self._increment_value_version()
+         self.update()
+ 
+     def _event_args_to_value(self, e: GenericEventArguments) -> float | None:
+diff --git a/nicegui/static/nicegui.js b/nicegui/static/nicegui.js
+index 0cd9657..2144aff 100644
+--- a/nicegui/static/nicegui.js
++++ b/nicegui/static/nicegui.js
+@@ -505,6 +505,14 @@ function createApp(elements, options) {
+               continue;
+             }
+             replaceUndefinedAttributes(element);
++            const previous = this.elements[id];
++            if (
++              previous?.props?.loopback === false &&
++              previous.props._value_version === element.props._value_version
++            ) {
++              // NOTE: the value was not changed by the server, so the server value may be stale while typing
++              if ("model-value" in previous.props) element.props["model-value"] = previous.props["model-value"];
++            }
+             this.elements[id] = element;
+           }
+ 
+diff --git a/tests/test_input.py b/tests/test_input.py
+index b44e6a8..e9fe198 100644
+--- a/tests/test_input.py
++++ b/tests/test_input.py
+@@ -6,7 +6,7 @@ from selenium.webdriver.common.by import By
+ from selenium.webdriver.common.keys import Keys
+ 
+ from nicegui import ui
+-from nicegui.testing import Screen
++from nicegui.testing import Screen, User
+ 
+ 
+ def test_input(screen: Screen):
+@@ -256,3 +256,21 @@ def test_prefix_and_suffix(screen: Screen):
+     screen.click('Change')
+     screen.should_contain('NewPrefix')
+     screen.should_contain('NewSuffix')
++
++
++async def test_client_typing_does_not_bump_value_version_but_programmatic_change_does(user: User) -> None:
++    input_ = None
++
++    @ui.page('/')
++    def page():
++        nonlocal input_
++        input_ = ui.input('Name', validation=lambda value: None if len(value) >= 3 else 'Too short')
++
++    await user.open('/')
++    version = input_._props.get('_value_version', 0)  # pylint: disable=protected-access
++    user.find(ui.input).trigger('update:value', 'abc')  # simulates the browser sending a change
++    await user.should_see('abc')
++    assert input_._props.get('_value_version', 0) == version  # pylint: disable=protected-access
++
++    input_.set_value('xyz')
++    assert input_._props.get('_value_version', 0) == version + 1  # pylint: disable=protected-access

@@ -1,0 +1,56 @@
+diff --git a/nicegui/elements/mixins/sortable_element.py b/nicegui/elements/mixins/sortable_element.py
+index a20c69e..58ec0c4 100644
+--- a/nicegui/elements/mixins/sortable_element.py
++++ b/nicegui/elements/mixins/sortable_element.py
+@@ -1,12 +1,10 @@
+ from __future__ import annotations
+ 
+-from typing import TYPE_CHECKING, Any
++from typing import Any
+ 
+ from ...element import Element
+-
+-if TYPE_CHECKING:
+-    from ...events import Handler, SortableEventArguments
+-    from ..sortable import Sortable
++from ...events import Handler, SortableEventArguments
++from ..sortable import Sortable  # registers the ESM module in the importmap before any page is rendered
+ 
+ 
+ class SortableElement(Element):
+@@ -42,7 +40,6 @@ class SortableElement(Element):
+         :param group: shared group name or config dict for cross-container dragging
+         :param ghost_class: CSS class applied to the drop placeholder (default: "opacity-50")
+         """
+-        from ..sortable import Sortable  # pylint: disable=import-outside-toplevel
+         if self._sortable is not None:
+             raise RuntimeError('This element is already sortable.')
+         with self.client.layout:
+diff --git a/tests/test_sortable.py b/tests/test_sortable.py
+index 31ea8df..1d294b4 100644
+--- a/tests/test_sortable.py
++++ b/tests/test_sortable.py
+@@ -112,3 +112,23 @@ def test_make_sortable_twice_raises(screen: Screen):
+             col.make_sortable()
+ 
+     screen.open('/')
++
++
++def test_sortable_created_in_dialog_on_click(screen: Screen):
++    @ui.page('/')
++    def page():
++        def open_dialog():
++            with ui.dialog() as dialog, ui.card():
++                with ui.card().classes('card') as card:
++                    ui.label('A')
++                    ui.label('B')
++                    ui.label('C')
++                card.make_sortable()
++                ui.button('Close', on_click=dialog.close)
++            dialog.open()
++        ui.button('Open', on_click=open_dialog)
++
++    screen.open('/')
++    screen.click('Open')
++    _drag(screen, screen.find('A'), screen.find('B'), dy=5)
++    _assert_order(screen, 'card', ['B', 'A', 'C'])

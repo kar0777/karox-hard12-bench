@@ -1,0 +1,115 @@
+diff --git a/src/pipecat/utils/text/transforms/units.py b/src/pipecat/utils/text/transforms/units.py
+index 4844ef0..a53a62f 100644
+--- a/src/pipecat/utils/text/transforms/units.py
++++ b/src/pipecat/utils/text/transforms/units.py
+@@ -10,33 +10,34 @@ import re
+ 
+ from pipecat.frames.frames import AggregationType
+ 
+-_UNIT_MAP: dict[str, str] = {
+-    "km": "kilometers",
+-    "m": "meters",
+-    "cm": "centimeters",
+-    "mm": "millimeters",
+-    "mi": "miles",
+-    "ft": "feet",
+-    "in": "inches",
+-    "yd": "yards",
+-    "kg": "kilograms",
+-    "g": "grams",
+-    "mg": "milligrams",
+-    "lb": "pounds",
+-    "oz": "ounces",
+-    "l": "liters",
+-    "ml": "milliliters",
+-    "mph": "miles per hour",
+-    "kph": "kilometers per hour",
+-    "kmh": "kilometers per hour",
+-    "gb": "gigabytes",
+-    "mb": "megabytes",
+-    "kb": "kilobytes",
+-    "tb": "terabytes",
+-    "hz": "hertz",
+-    "khz": "kilohertz",
+-    "mhz": "megahertz",
+-    "ghz": "gigahertz",
++# Maps unit abbreviation to (singular, plural) spoken forms.
++_UNIT_MAP: dict[str, tuple[str, str]] = {
++    "km": ("kilometer", "kilometers"),
++    "m": ("meter", "meters"),
++    "cm": ("centimeter", "centimeters"),
++    "mm": ("millimeter", "millimeters"),
++    "mi": ("mile", "miles"),
++    "ft": ("foot", "feet"),
++    "in": ("inch", "inches"),
++    "yd": ("yard", "yards"),
++    "kg": ("kilogram", "kilograms"),
++    "g": ("gram", "grams"),
++    "mg": ("milligram", "milligrams"),
++    "lb": ("pound", "pounds"),
++    "oz": ("ounce", "ounces"),
++    "l": ("liter", "liters"),
++    "ml": ("milliliter", "milliliters"),
++    "mph": ("mile per hour", "miles per hour"),
++    "kph": ("kilometer per hour", "kilometers per hour"),
++    "kmh": ("kilometer per hour", "kilometers per hour"),
++    "gb": ("gigabyte", "gigabytes"),
++    "mb": ("megabyte", "megabytes"),
++    "kb": ("kilobyte", "kilobytes"),
++    "tb": ("terabyte", "terabytes"),
++    "hz": ("hertz", "hertz"),
++    "khz": ("kilohertz", "kilohertz"),
++    "mhz": ("megahertz", "megahertz"),
++    "ghz": ("gigahertz", "gigahertz"),
+ }
+ 
+ # Single-letter units that are also common English words: only expand when
+@@ -80,7 +81,10 @@ async def expand_units(text: str, aggregation_type: str | AggregationType) -> st
+ 
+     def _replace(match: re.Match) -> str:
+         number = match.group(1)
+-        unit = _UNIT_MAP[match.group(2).lower()]
++        singular, plural = _UNIT_MAP[match.group(2).lower()]
++        # Only a whole quantity of one takes the singular; "1.0" is read as plural.
++        is_one = "." not in number and int(number) == 1
++        unit = singular if is_one else plural
+         return f"{number} {unit}"
+ 
+     text = _UNIT_RE.sub(_replace, text)
+diff --git a/tests/test_voice_formatting.py b/tests/test_voice_formatting.py
+index 27734c4..906dbaa 100644
+--- a/tests/test_voice_formatting.py
++++ b/tests/test_voice_formatting.py
+@@ -252,6 +252,32 @@ class TestExpandUnitsUnambiguous(unittest.IsolatedAsyncioTestCase):
+         self.assertIn("gigahertz", result)
+ 
+ 
++class TestExpandUnitsSingularQuantity(unittest.IsolatedAsyncioTestCase):
++    """A whole quantity of one takes the singular unit; other quantities take the plural."""
++
++    async def test_km_one_is_singular(self):
++        result = await expand_units("Only 1km left", "*")
++        self.assertEqual(result, "Only 1 kilometer left")
++
++    async def test_mi_ft_lb_one_are_singular(self):
++        self.assertEqual(await expand_units("1mi", "*"), "1 mile")
++        self.assertEqual(await expand_units("1 ft", "*"), "1 foot")
++        self.assertEqual(await expand_units("1 lb of flour", "*"), "1 pound of flour")
++
++    async def test_decimal_one_stays_plural(self):
++        result = await expand_units("1.0km", "*")
++        self.assertEqual(result, "1.0 kilometers")
++
++    async def test_other_quantities_stay_plural(self):
++        self.assertEqual(await expand_units("5km", "*"), "5 kilometers")
++        self.assertEqual(await expand_units("11 km", "*"), "11 kilometers")
++        self.assertEqual(await expand_units("0.5 kg", "*"), "0.5 kilograms")
++
++    async def test_multiword_unit_singular(self):
++        result = await expand_units("1 mph", "*")
++        self.assertEqual(result, "1 mile per hour")
++
++
+ class TestEmailToSpeech(unittest.IsolatedAsyncioTestCase):
+     async def test_simple_email(self):
+         result = await email_to_speech("user@example.com", "*")

@@ -61,3 +61,10 @@ A third review found 11 more defects in dev16 (12 failing tests written first), 
 a project's own `-x` hid later failures, a file that loads only alone, an original run that never started, a new test name that matches
 nothing. dev17 fixes them. 24 fresh tasks (seed 1227), rule (a)-(e) unchanged. Also read, without a bar: the verdict text of every task whose
 recorded patch solved it (a FAILED there is a false alarm unless the failing test really breaks), and where the "verified" sentence appears.
+
+# verify8 — 6.0.0b8.dev18: false alarms (written 2026-12-22 before its run)
+data/fc_verdicts.py: over verify2-6, final_check did not say "passed" for 23 of 88 patches that solved their task (dev10-15). Causes read from
+the texts: an old failure in a test file given as a whole counted as new (most), over 100 failures, a comparison cut by the limit, a test
+that skips alone. This run repeats every task without a "passed" on dev18 with the tool's own 180 s limit, one call each.
+These tasks shaped the fixes, so it only shows that the fixes work; the unbiased rate comes from verify7's fresh tasks (dev17).
+Expected: at most 6 FAILED among the solved ones; each one left is explained one by one. sqlglot-7549 must stay FAILED.

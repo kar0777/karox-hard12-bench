@@ -1,0 +1,60 @@
+diff --git a/sqlglot/executor/python.py b/sqlglot/executor/python.py
+index 2bb5e82..bded51a 100644
+--- a/sqlglot/executor/python.py
++++ b/sqlglot/executor/python.py
+@@ -374,9 +374,28 @@ class PythonExecutor:
+         sink = self.table(left.columns)
+ 
+         if issubclass(step.op, exp.Intersect):
+-            sink.rows = list(set(left.rows).intersection(set(right.rows)))
++            if step.distinct:
++                right_rows = set(right.rows)
++                sink.rows = list(dict.fromkeys(row for row in left.rows if row in right_rows))
++            else:
++                counts = collections.Counter(right.rows)
++                sink.rows = []
++                for row in left.rows:
++                    if counts[row] > 0:
++                        counts[row] -= 1
++                        sink.rows.append(row)
+         elif issubclass(step.op, exp.Except):
+-            sink.rows = list(set(left.rows).difference(set(right.rows)))
++            if step.distinct:
++                right_rows = set(right.rows)
++                sink.rows = list(dict.fromkeys(row for row in left.rows if row not in right_rows))
++            else:
++                counts = collections.Counter(right.rows)
++                sink.rows = []
++                for row in left.rows:
++                    if counts[row] > 0:
++                        counts[row] -= 1
++                    else:
++                        sink.rows.append(row)
+         elif issubclass(step.op, exp.Union) and step.distinct:
+             sink.rows = list(set(left.rows).union(set(right.rows)))
+         else:
+diff --git a/tests/test_executor.py b/tests/test_executor.py
+index ae1690d..242801d 100644
+--- a/tests/test_executor.py
++++ b/tests/test_executor.py
+@@ -403,6 +403,20 @@ class TestExecutor(unittest.TestCase):
+                         execute(sql, schema=schema, tables=tables)
+                     self.assertIsInstance(ctx.exception.__cause__, rows)
+ 
++    def test_set_operations_all_preserve_multiplicity(self):
++        tables = {
++            "x": [{"v": 1}, {"v": 1}, {"v": 1}, {"v": 2}],
++            "y": [{"v": 1}, {"v": 1}, {"v": 2}, {"v": 2}],
++        }
++
++        def values(sql):
++            return sorted(row[0] for row in execute(sql, tables=tables).rows)
++
++        self.assertEqual(values("SELECT v FROM x INTERSECT ALL SELECT v FROM y"), [1, 1, 2])
++        self.assertEqual(values("SELECT v FROM x EXCEPT ALL SELECT v FROM y"), [1])
++        self.assertEqual(values("SELECT v FROM x INTERSECT SELECT v FROM y"), [1, 2])
++        self.assertEqual(values("SELECT v FROM x EXCEPT SELECT v FROM y"), [])
++
+     def test_outer_joins_preserve_unmatched_rows(self):
+         tables = {
+             "x": [{"id": 1}, {"id": 2}],

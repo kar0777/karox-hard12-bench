@@ -1,0 +1,140 @@
+diff --git a/src/psyclone/generator.py b/src/psyclone/generator.py
+index 2865f5d..7eb4286 100644
+--- a/src/psyclone/generator.py
++++ b/src/psyclone/generator.py
+@@ -620,13 +620,22 @@ def main(arguments):
+     args = parser.parse_args(arguments)
+ 
+     # Set the logging system up.
++    # Only the PSyclone logger is configured here, leaving the root logger
++    # (and hence any logging set up by the application) untouched.
+     loglevel = LOG_LEVELS[args.log_level]
++    psyclone_logger = logging.getLogger("psyclone")
++    psyclone_logger.setLevel(loglevel)
++    # Remove any handlers added by a previous call to this function.
++    for handler in psyclone_logger.handlers[:]:
++        psyclone_logger.removeHandler(handler)
++        handler.close()
+     if args.log_file:
+-        logname = args.log_file
+-        logging.basicConfig(filename=logname,
+-                            level=loglevel)
++        handler = logging.FileHandler(args.log_file)
+     else:
+-        logging.basicConfig(level=loglevel)
++        handler = logging.StreamHandler(sys.stderr)
++    handler.setFormatter(logging.Formatter(
++        "%(levelname)s:%(name)s:%(message)s"))
++    psyclone_logger.addHandler(handler)
+     logger = logging.getLogger(__name__)
+     logger.debug("Logging system initialised. Level is %s.", args.log_level)
+ 
+diff --git a/src/psyclone/tests/conftest.py b/src/psyclone/tests/conftest.py
+index f31d0dc..6918da8 100644
+--- a/src/psyclone/tests/conftest.py
++++ b/src/psyclone/tests/conftest.py
+@@ -39,6 +39,7 @@
+ ''' Module which performs pytest set-up so that we can specify
+     command-line options. Also creates certain test fixtures. '''
+ 
++import logging
+ import os
+ import copy
+ import pytest
+@@ -258,6 +259,23 @@ def fixture_tear_down_config():
+     Config._instance = None
+ 
+ 
++@pytest.fixture(name="restore_psyclone_logger", scope="function",
++                autouse=True)
++def fixture_restore_psyclone_logger():
++    '''generator.main() configures the level and handlers of the 'psyclone'
++    logger. Restore them after each test so that this does not leak into
++    other tests.'''
++    psy_logger = logging.getLogger("psyclone")
++    orig_level = psy_logger.level
++    orig_handlers = psy_logger.handlers[:]
++    yield
++    for handler in psy_logger.handlers[:]:
++        if handler not in orig_handlers:
++            handler.close()
++    psy_logger.handlers[:] = orig_handlers
++    psy_logger.setLevel(orig_level)
++
++
+ @pytest.fixture(scope='function')
+ def clear_module_manager_instance():
+     '''For tests that assume that there is no pre-existing ModuleManager
+diff --git a/src/psyclone/tests/generator_test.py b/src/psyclone/tests/generator_test.py
+index 75b08a6..ec54a72 100644
+--- a/src/psyclone/tests/generator_test.py
++++ b/src/psyclone/tests/generator_test.py
+@@ -50,6 +50,7 @@ from pathlib import Path
+ import re
+ import shutil
+ import stat
++import sys
+ from sys import modules
+ from typing import Optional
+ import pytest
+@@ -841,6 +842,28 @@ def test_main_api(capsys, caplog):
+                 caplog.record_tuples[0][2])
+ 
+ 
++def test_generator_logging_only_sets_psyclone_logger(tmpdir):
++    ''' Test that main() configures the 'psyclone' logger and leaves the
++    root logger level unchanged. '''
++    filename = str(tmpdir.join("test.f90"))
++    with open(filename, "w", encoding="utf-8") as wfile:
++        wfile.write("subroutine a()\nend subroutine\n")
++    root = logging.getLogger()
++    psy_logger = logging.getLogger("psyclone")
++    orig_root_level = root.level
++    try:
++        root.setLevel(logging.WARNING)
++        main([filename, "-api", "dynamo0.3", "--log-level", "DEBUG"])
++        assert psy_logger.level == logging.DEBUG
++        assert root.level == logging.WARNING
++        # Default (OFF) must not change the root logger level.
++        main([filename, "-api", "dynamo0.3"])
++        assert psy_logger.level == sys.maxsize
++        assert root.level == logging.WARNING
++    finally:
++        root.setLevel(orig_root_level)
++
++
+ def test_keep_comments_and_keep_directives(capsys, caplog, tmpdir_factory):
+     ''' Test the keep comments and keep directives arguments to main. '''
+     filename = str(tmpdir_factory.mktemp('psyclone_test').join("test.f90"))
+@@ -900,7 +923,7 @@ end subroutine a
+     assert output == correct
+ 
+     with caplog.at_level(logging.WARNING):
+-        main([filename, "--keep-directives"])
++        main([filename, "--keep-directives", "--log-level", "WARNING"])
+     assert ("keep_directives requires keep_comments so "
+             "PSyclone enabled keep_comments." in caplog.text)
+ 
+@@ -1301,7 +1324,7 @@ end subroutine test"""
+         with open(inputfile, "w", encoding='utf-8') as my_file:
+             my_file.write(code)
+         with pytest.raises(SystemExit) as error:
+-            main([inputfile])
++            main([inputfile, "--log-level", "INFO"])
+         assert error.value.code == 1
+         _, err = capsys.readouterr()
+         assert "Failed to create PSyIR from file " in err
+diff --git a/src/psyclone/tests/gocean1p0_config_test.py b/src/psyclone/tests/gocean1p0_config_test.py
+index d64b45c..c9631cd 100644
+--- a/src/psyclone/tests/gocean1p0_config_test.py
++++ b/src/psyclone/tests/gocean1p0_config_test.py
+@@ -89,7 +89,8 @@ def test_command_line(capsys, caplog):
+     # Check that --config with a parameter is accepted but logs a warning
+     # about the deprecated access_mapping entry.
+     with caplog.at_level(logging.WARN):
+-        main(options+["--config", config_file, f90_file])
++        main(options+["--config", config_file, f90_file,
++                      "--log-level", "WARNING"])
+     assert ("Configuration file contains an ACCESS_MAPPING entry. This is "
+             "deprecated" in caplog.text)
+ 

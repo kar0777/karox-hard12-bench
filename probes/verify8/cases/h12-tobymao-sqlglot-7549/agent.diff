@@ -1,0 +1,52 @@
+diff --git a/sqlglot/optimizer/qualify_columns.py b/sqlglot/optimizer/qualify_columns.py
+index ea09866..986201c 100644
+--- a/sqlglot/optimizer/qualify_columns.py
++++ b/sqlglot/optimizer/qualify_columns.py
+@@ -560,6 +560,23 @@ def _convert_columns_to_dots(scope: Scope, resolver: Resolver) -> None:
+ 
+         column_table: str | exp.Identifier | None = column.table
+         dot_parts = column.meta.pop("dot_parts", [])
++
++        if column_table and column_table in scope.sources:
++            # e.g. LATERAL VIEW EXPLODE(items) ci AS ci, where `ci.name` is a field lookup on the
++            # column `ci` of the source `ci`, rather than a reference to a column `name` of `ci`
++            source_columns = resolver.get_source_columns(column_table)
++            if (
++                source_columns
++                and "*" not in source_columns
++                and column.name not in source_columns
++                and column_table in source_columns
++            ):
++                table_identifier = column.args["table"]
++                new_column = exp.column(table_identifier.copy(), table=table_identifier.copy())
++                column.replace(exp.Dot.build([new_column, column.this]))
++                converted = True
++            continue
++
+         if (
+             column_table
+             and column_table not in scope.sources
+diff --git a/tests/test_optimizer.py b/tests/test_optimizer.py
+index 07c7333..653c608 100644
+--- a/tests/test_optimizer.py
++++ b/tests/test_optimizer.py
+@@ -661,6 +661,19 @@ class TestOptimizer(unittest.TestCase):
+             pushdown_ctes,
+         )
+ 
++    def test_qualify_columns__lateral_explode_struct_field_same_name_as_alias(self):
++        schema = {"my_table": {"items": "ARRAY<STRUCT<name:STRING>>"}}
++        expr = optimizer.optimize(
++            "SELECT ci.name FROM my_table LATERAL VIEW EXPLODE(items) ci AS ci",
++            schema=schema,
++            dialect="spark",
++        )
++        self.assertEqual(
++            expr.sql("spark"),
++            "SELECT `ci`.`ci`.`name` AS `name` FROM `my_table` AS `my_table` "
++            "LATERAL VIEW EXPLODE(`my_table`.`items`) ci AS `ci`",
++        )
++
+     def test_qualify_columns__invalid(self):
+         for sql in load_sql_fixtures("optimizer/qualify_columns__invalid.sql"):
+             with self.subTest(sql):
