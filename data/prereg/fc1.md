@@ -117,3 +117,4 @@ sd 0.66-0.72 (ts1, tc1h, 169 pairs; data/power.py). 24 pairs show x0.67 with 80%
 its rule is applied as written. Extension, decided now: if it ends between GO and NO-GO, 24 fresh FAIR tasks of pools 10-13 (seed 1229) are added
 once on the same wheel, and the same rule is applied to all 48 pairs. A Haiku confirmation for x0.80 needs ~70-80 pairs, about $7-8 of real spend
 for both arms: it is proposed to the user with that price, not started on its own.
+Extension tasks (seed 1229 over the ids of pools10_13.txt not used in stage 1 or 2; fixed 2026-12-22 05:02, before the result): 510,523,552,571,603,617,664,690,693,694,753,755,775,788,802,810,815,836,839,858,866,878,884,889
