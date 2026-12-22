@@ -72,9 +72,13 @@ mostly a fault of the probe: its "(no output)" stubs sent the model into checkin
 Of the 21 that reached a test, 19 took the intended way. Not a GO by the rule; the mechanism is built behind the same flag and judged in real
 trials (smoke run below), where commands have real output.
 
-## Smoke run 2 (run fc1s2, dev20, written 2026-12-22 03:10 before it ran)
+## Smoke run 2 (run fc1s2, dev20, written 2026-12-22 02:45 before it ran)
 dev20 = dev19 + KaroX answers a broad pytest command by shell once with the ready final_check call (after a source file changed, at most 2 per
 session; sent again it runs). Tasks of stage 1 again (495,501,587,608,748,820), `--final-check`, FreeInference, 2 jobs side by side: times do
 not count. Read: what follows each "[not run]", broad shell runs per trial after the first source edit (stage 1 for comparison), solves.
 Start the A/B (stage 2, dev20 in both arms) if after at least 75% of the answers the next test action is final_check or a narrow run, no
 trial ends on a tool error of KaroX, and at least 3 of 6 are solved (stage 1: 4). If fewer than 3 answers occur, look and decide openly.
+
+**Amendment (02:52, the run had just started and was cancelled, nothing of it read):** data/broad_cover.py on 327 recorded Haiku trials: dev20 would have
+answered only 11% of the test time, because Haiku writes compound commands (suite; git stash; suite; git stash pop; git diff). dev21 also
+answers commands whose other parts only read, and every stash comparison: 53%, 220 of 327 trials. Smoke run 2 uses dev21; rule unchanged.
