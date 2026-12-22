@@ -1,0 +1,120 @@
+diff --git a/sqllineage/core/parser/sqlfluff/models.py b/sqllineage/core/parser/sqlfluff/models.py
+index 5d7b748..604add6 100644
+--- a/sqllineage/core/parser/sqlfluff/models.py
++++ b/sqllineage/core/parser/sqlfluff/models.py
+@@ -7,6 +7,7 @@ from sqllineage.core.models import Column, Schema, SubQuery, Table
+ from sqllineage.core.parser.sqlfluff.utils import (
+     extract_column_qualifier,
+     extract_identifier,
++    extract_teradata_format_phrase_column,
+     is_subquery,
+     is_wildcard,
+     list_child_segments,
+@@ -114,6 +115,8 @@ class SqlFluffColumn(Column):
+                     ):
+                         if cqt := extract_column_qualifier(sub_segment):
+                             column_name = cqt.column
++                    elif cqt := extract_teradata_format_phrase_column(sub_segment):
++                        column_name = cqt.column
+                     elif sub_segment.type == "expression":
+                         # special handling for postgres style type cast, col as target column name instead of col::type
+                         if len(sub2_segments := list_child_segments(sub_segment)) == 1:
+@@ -155,6 +158,8 @@ class SqlFluffColumn(Column):
+             if cqt := extract_column_qualifier(segment):
+                 col_list = [cqt]
+         elif segment.type in FUNCTION_SEGMENT_TYPE:
++            if cqt := extract_teradata_format_phrase_column(segment):
++                return [cqt]
+             for bracketed in segment.recursive_crawl("bracketed"):
+                 # the bracketed could be in function_contents or over_clause in case of window function
+                 col_list += SqlFluffColumn._get_column_from_parenthesis(bracketed)
+diff --git a/sqllineage/core/parser/sqlfluff/utils.py b/sqllineage/core/parser/sqlfluff/utils.py
+index 35e7365..6d83b42 100644
+--- a/sqllineage/core/parser/sqlfluff/utils.py
++++ b/sqllineage/core/parser/sqlfluff/utils.py
+@@ -262,6 +262,43 @@ def extract_column_qualifier(segment: BaseSegment) -> Optional[ColumnQualifierTu
+     return cqt
+ 
+ 
++TERADATA_FORMAT_PHRASES = ["TITLE", "FORMAT"]
++
++
++def extract_teradata_format_phrase_column(
++    segment: BaseSegment,
++) -> Optional[ColumnQualifierTuple]:
++    """
++    Teradata allows column format phrases like `col (TITLE 'name')` or `col (FORMAT 'fmt')`.
++    They are parsed as a function call, but they are only presentation attributes of the column.
++    Return the column qualifier of the underlying column if the segment is such a phrase.
++    """
++    if segment.type != "function":
++        return None
++    function_contents = segment.get_child("function_contents")
++    bracketed = function_contents.get_child("bracketed") if function_contents else None
++    if bracketed is None:
++        return None
++    expression = bracketed.get_child("expression")
++    if expression is None:
++        return None
++    data_type = expression.get_child("data_type")
++    data_type_identifier = (
++        data_type.get_child("data_type_identifier") if data_type else None
++    )
++    if (
++        data_type_identifier is None
++        or data_type_identifier.raw_upper not in TERADATA_FORMAT_PHRASES
++    ):
++        return None
++    if (function_name := segment.get_child("function_name")) is None:
++        return None
++    identifiers = list_child_segments(function_name)
++    column = identifiers[-1].raw
++    parent = identifiers[-2].raw if len(identifiers) > 1 else None
++    return ColumnQualifierTuple(column, parent)
++
++
+ def extract_innermost_bracketed(bracketed_segment: BaseSegment) -> BaseSegment:
+     # in case of subquery in nested parenthesis like: `SELECT * FROM ((table))`, find the innermost one first
+     while True:
+diff --git a/tests/sql/column/test_column_select_column_dialect_specific.py b/tests/sql/column/test_column_select_column_dialect_specific.py
+index 3ef8bd5..a01a138 100644
+--- a/tests/sql/column/test_column_select_column_dialect_specific.py
++++ b/tests/sql/column/test_column_select_column_dialect_specific.py
+@@ -26,3 +26,37 @@ FROM Production.Product"""
+         dialect=dialect,
+         test_sqlparse=False,
+     )
++
++
++@pytest.mark.parametrize("dialect", ["teradata"])
++def test_teradata_column_format_phrase_is_ignored(dialect: str):
++    """
++    Teradata TITLE and FORMAT phrases only affect how a column is displayed, they should not break column lineage
++    https://docs.teradata.com/r/Enterprise_IntelliFlex_VMware/SQL-Data-Types-and-Literals/Data-Type-Formats-and-Format-Phrases/TITLE/Examples/Example-Using-the-TITLE-Phrase-in-a-SELECT-Statement
++    """
++    sql = """CREATE VIEW an_client_desc AS
++SELECT id, name, region (TITLE 'REGION DU CLIENT'), c.amount (FORMAT '9,999.99') AS amt
++FROM TEST_DATA."client" c"""
++    assert_column_lineage_equal(
++        sql,
++        [
++            (
++                ColumnQualifierTuple("id", "test_data.client"),
++                ColumnQualifierTuple("id", "an_client_desc"),
++            ),
++            (
++                ColumnQualifierTuple("name", "test_data.client"),
++                ColumnQualifierTuple("name", "an_client_desc"),
++            ),
++            (
++                ColumnQualifierTuple("region", "test_data.client"),
++                ColumnQualifierTuple("region", "an_client_desc"),
++            ),
++            (
++                ColumnQualifierTuple("amount", "test_data.client"),
++                ColumnQualifierTuple("amt", "an_client_desc"),
++            ),
++        ],
++        dialect=dialect,
++        test_sqlparse=False,
++    )

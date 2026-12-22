@@ -1,0 +1,53 @@
+diff --git a/dbt/adapters/databricks/impl.py b/dbt/adapters/databricks/impl.py
+index 4d69644..51543f0 100644
+--- a/dbt/adapters/databricks/impl.py
++++ b/dbt/adapters/databricks/impl.py
+@@ -247,8 +247,9 @@ class DatabricksAdapter(SparkAdapter):
+         self.add_catalog_integration(constants.DEFAULT_UNITY_CATALOG)
+         self.add_catalog_integration(constants.DEFAULT_HIVE_METASTORE_CATALOG)
+ 
+-        # Store the use_managed_iceberg flag in GlobalState for the session
+-        GlobalState.set_use_managed_iceberg(bool(self.behavior.use_managed_iceberg))
++        # Store the use_managed_iceberg flag in GlobalState for the session.
++        # `.no_warn` avoids a BehaviorChangeEvent for projects that never use Iceberg.
++        GlobalState.set_use_managed_iceberg(bool(self.behavior.use_managed_iceberg.no_warn))
+ 
+     @property
+     def _behavior_flags(self) -> list[BehaviorFlag]:
+diff --git a/dbt/include/databricks/macros/relations/file_format.sql b/dbt/include/databricks/macros/relations/file_format.sql
+index 4f938e6..bbb4abf 100644
+--- a/dbt/include/databricks/macros/relations/file_format.sql
++++ b/dbt/include/databricks/macros/relations/file_format.sql
+@@ -13,7 +13,7 @@
+   {% endif %}
+   
+   {#-- Use managed Iceberg if behavior flag is enabled and table_format is iceberg --#}
+-  {% if adapter.behavior.use_managed_iceberg and table_format == 'iceberg' %}
++  {% if table_format == 'iceberg' and adapter.behavior.use_managed_iceberg %}
+     using iceberg
+   {% else %}
+     using {{ file_format }}
+diff --git a/tests/unit/test_adapter.py b/tests/unit/test_adapter.py
+index 23ce774..4984a3b 100644
+--- a/tests/unit/test_adapter.py
++++ b/tests/unit/test_adapter.py
+@@ -1238,6 +1238,19 @@ class TestManagedIcebergBehaviorFlag(DatabricksAdapterBase):
+             adapter.compare_dbr_version = Mock(return_value=1)
+             return adapter
+ 
++    def test_init_does_not_fire_behavior_change_event_for_non_iceberg_project(self):
++        """Creating the adapter must not warn about use_managed_iceberg when Iceberg isn't used"""
++        with patch("dbt_common.behavior_flags.fire_event") as fire_event:
++            with patch("dbt.adapters.databricks.connections.DatabricksConnectionManager"):
++                DatabricksAdapter(self._get_config(), get_context("spawn"))
++
++        fired_flags = [
++            call.args[0].flag_name
++            for call in fire_event.call_args_list
++            if getattr(call.args[0], "flag_name", None) == "use_managed_iceberg"
++        ]
++        assert fired_flags == []
++
+     @pytest.fixture
+     def mock_config(self):
+         config = Mock()

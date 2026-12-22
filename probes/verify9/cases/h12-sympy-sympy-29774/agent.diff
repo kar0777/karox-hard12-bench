@@ -1,0 +1,44 @@
+diff --git a/sympy/matrices/expressions/matmul.py b/sympy/matrices/expressions/matmul.py
+index a4af9f2..8ca2d15 100644
+--- a/sympy/matrices/expressions/matmul.py
++++ b/sympy/matrices/expressions/matmul.py
+@@ -135,6 +135,15 @@ def as_coeff_mmul(self):
+         coeff, matrices = self.as_coeff_matrices()
+         return coeff, MatMul(*matrices)
+ 
++    def _eval_power(self, e):
++        # For integer exponents the scalar coefficient can be raised
++        # separately, (c*A*B)**n == c**n * (A*B)**n, as Mul does for
++        # commutative factors.
++        coeff, matrices = self.as_coeff_matrices()
++        if coeff is S.One or not e.is_integer:
++            return MatPow(self, e)
++        return coeff**e * MatPow(MatMul(*matrices), e).doit()
++
+     def expand(self, **kwargs):
+         expanded = super(MatMul, self).expand(**kwargs)
+         return self._evaluate(expanded)
+diff --git a/sympy/matrices/expressions/tests/test_matmul.py b/sympy/matrices/expressions/tests/test_matmul.py
+index 7a7b0e5..8ec7916 100644
+--- a/sympy/matrices/expressions/tests/test_matmul.py
++++ b/sympy/matrices/expressions/tests/test_matmul.py
+@@ -184,3 +184,19 @@ def test_shape_error():
+     A = MatrixSymbol('A', 2, 2)
+     B = MatrixSymbol('B', 3, 3)
+     raises(ShapeError, lambda: MatMul(A, B))
++
++
++def test_matmul_integer_power_distributes_scalar():
++    from sympy.core.symbol import symbols
++    n = symbols("n", integer=True, positive=True)
++    a = symbols("a")
++    B = MatrixSymbol("B", n, n)
++    C = MatrixSymbol("C", n, n)
++    assert (a*B)**2 == a**2*B**2
++    assert (a*B)**-2 == a**-2*B**-2
++    assert (-a*B)**3 == -a**3*B**3
++    assert (2*B*C)**3 == 8*(B*C)**3
++    assert (a*B)**n == a**n*B**n
++    # non-integer exponent keeps the power unsplit
++    k = symbols("k")
++    assert (a*B)**k == MatPow(a*B, k)

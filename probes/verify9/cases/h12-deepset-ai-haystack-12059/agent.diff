@@ -1,0 +1,72 @@
+diff --git a/haystack/hooks/tool_result_offloading/stores.py b/haystack/hooks/tool_result_offloading/stores.py
+index eb23c54..e1dce19 100644
+--- a/haystack/hooks/tool_result_offloading/stores.py
++++ b/haystack/hooks/tool_result_offloading/stores.py
+@@ -54,10 +54,18 @@ class FileSystemToolResultStore(ToolResultStore):
+         """
+         Read back the content previously written to `reference`.
+ 
++        The resolved reference must stay within the root directory: a path that points outside it (including a symlink
++        inside the root that targets a location outside it) is rejected.
++
+         :param reference: A path returned by `write`.
+         :returns: The stored content.
++        :raises ValueError: If `reference` resolves to a location outside the store root.
+         """
+-        return Path(reference).read_text(encoding="utf-8")
++        root = self.root.resolve()
++        path = Path(reference).resolve()
++        if not path.is_relative_to(root):
++            raise ValueError(f"Reference '{reference}' resolves outside the store root '{root}'.")
++        return path.read_text(encoding="utf-8")
+ 
+     def to_dict(self) -> dict[str, Any]:
+         """
+diff --git a/releasenotes/notes/filesystem-tool-result-store-read-root-check-3c1f7a9e2b4d6e8f.yaml b/releasenotes/notes/filesystem-tool-result-store-read-root-check-3c1f7a9e2b4d6e8f.yaml
+new file mode 100644
+index 0000000..5b87a0a
+--- /dev/null
++++ b/releasenotes/notes/filesystem-tool-result-store-read-root-check-3c1f7a9e2b4d6e8f.yaml
+@@ -0,0 +1,6 @@
++---
++fixes:
++  - |
++    `FileSystemToolResultStore.read()` now only reads references that resolve to a location within the store root,
++    matching `write()`. Paths outside the root, including symlinks inside the root that point outside it, raise a
++    `ValueError` instead of returning the file contents.
+diff --git a/test/hooks/tool_result_offloading/test_stores.py b/test/hooks/tool_result_offloading/test_stores.py
+index 6522639..94d6716 100644
+--- a/test/hooks/tool_result_offloading/test_stores.py
++++ b/test/hooks/tool_result_offloading/test_stores.py
+@@ -42,6 +42,31 @@ class TestFileSystemToolResultStore:
+         reference = store.write(key="a.txt", content="round trip")
+         assert store.read(reference) == "round trip"
+ 
++    def test_read_rejects_path_outside_root(self, tmp_path):
++        store = FileSystemToolResultStore(root=tmp_path / "root")
++        outside = tmp_path / "outside.txt"
++        outside.write_text("secret", encoding="utf-8")
++        with pytest.raises(ValueError, match="outside the store root"):
++            store.read(str(outside))
++
++    def test_read_rejects_parent_traversal_reference(self, tmp_path):
++        store = FileSystemToolResultStore(root=tmp_path / "root")
++        store.write(key="a.txt", content="inside")
++        outside = tmp_path / "outside.txt"
++        outside.write_text("secret", encoding="utf-8")
++        with pytest.raises(ValueError, match="outside the store root"):
++            store.read(str(tmp_path / "root" / ".." / "outside.txt"))
++
++    def test_read_rejects_symlink_inside_root_pointing_outside(self, tmp_path):
++        store = FileSystemToolResultStore(root=tmp_path / "root")
++        store.write(key="a.txt", content="inside")
++        outside = tmp_path / "outside.txt"
++        outside.write_text("secret", encoding="utf-8")
++        link = tmp_path / "root" / "link.txt"
++        link.symlink_to(outside)
++        with pytest.raises(ValueError, match="outside the store root"):
++            store.read(str(link))
++
+     def test_to_dict_from_dict_roundtrip(self, tmp_path):
+         store = FileSystemToolResultStore(root=tmp_path)
+         restored = FileSystemToolResultStore.from_dict(store.to_dict())

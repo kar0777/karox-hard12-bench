@@ -68,3 +68,11 @@ the texts: an old failure in a test file given as a whole counted as new (most),
 that skips alone. This run repeats every task without a "passed" on dev18 with the tool's own 180 s limit, one call each.
 These tasks shaped the fixes, so it only shows that the fixes work; the unbiased rate comes from verify7's fresh tasks (dev17).
 Expected: at most 6 FAILED among the solved ones; each one left is explained one by one. sqlglot-7549 must stay FAILED.
+
+**verify8 result (run 50937332084, dev18): target missed**, 11 FAILED among 23 solved tasks (expected at most 6), 4 incomplete. Causes: old failures
+came back as new when the new test's file got a second run after the time limit; "your change broke them" although the control
+re-run had no time. Both reproduced in tests and fixed in dev19.
+
+# verify9 — 6.0.0b8.dev19 (written 2026-12-22 before its run)
+The 29 tasks of verify8 again, and 24 fresh ones (seed 1228) for an unbiased rate; one call each with the tool's own 180 s limit.
+Expected: verify8's tasks at most 6 FAILED among the solved; fresh tasks: FAILED in at most 2 of the solved ones. sqlglot-7549 stays FAILED.

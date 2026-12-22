@@ -1,0 +1,52 @@
+diff --git a/nicegui/ui_run_with.py b/nicegui/ui_run_with.py
+index 592dcc3..bbc8a9b 100644
+--- a/nicegui/ui_run_with.py
++++ b/nicegui/ui_run_with.py
+@@ -112,7 +112,13 @@ def run_with(
+     @asynccontextmanager
+     async def lifespan_wrapper(app):
+         def _get_server_instance() -> uvicorn.Server | None:
+-            for server in (obj for obj in gc.get_objects() if isinstance(obj, uvicorn.Server)):
++            for obj in gc.get_objects():
++                try:
++                    if not isinstance(obj, uvicorn.Server):
++                        continue
++                except ReferenceError:  # dead weakref proxies in gc.get_objects() raise on isinstance()
++                    continue
++                server = obj
+                 wrapped = server.config.loaded_app
+                 while wrapped is not None:
+                     if wrapped is app:
+diff --git a/tests/test_run_with.py b/tests/test_run_with.py
+index f0b2ca4..316cb1f 100644
+--- a/tests/test_run_with.py
++++ b/tests/test_run_with.py
+@@ -7,3 +7,28 @@ def test_run_with_rejects_self_mount():
+     """Passing nicegui.app to ui.run_with() would mount it into itself and cause infinite recursion on unmatched paths."""
+     with pytest.raises(ValueError, match='must be called with your own FastAPI app'):
+         ui.run_with(app)
++
++
++async def test_run_with_lifespan_survives_dead_weakref_proxy_in_gc(monkeypatch):
++    """A dead weakref proxy in gc.get_objects() must not make the uvicorn.Server lookup raise ReferenceError."""
++    import gc
++    import weakref
++
++    from fastapi import FastAPI
++
++    class _Weak:
++        pass
++
++    original_get_objects = gc.get_objects
++
++    def get_objects_with_dead_proxy():
++        obj = _Weak()
++        proxy = weakref.proxy(obj)
++        del obj
++        return [proxy, *original_get_objects()]
++
++    fastapi_app = FastAPI()
++    ui.run_with(fastapi_app)
++    monkeypatch.setattr(gc, 'get_objects', get_objects_with_dead_proxy)
++    async with fastapi_app.router.lifespan_context(fastapi_app):
++        pass

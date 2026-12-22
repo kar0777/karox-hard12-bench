@@ -1,0 +1,28 @@
+diff --git a/faststream/_internal/application.py b/faststream/_internal/application.py
+index 021dfff..52e3ddd 100644
+--- a/faststream/_internal/application.py
++++ b/faststream/_internal/application.py
+@@ -112,6 +112,7 @@ class StartAbleApplication:
+             msg = f"`{self}` already has a broker. You can't use multiple brokers until 1.0.0 release."
+             raise SetupError(msg)
+ 
++        broker._update_fd_config(self.config)
+         self.brokers.append(broker)
+         _ = self.schema.add_broker(broker)
+ 
+diff --git a/tests/application/test_delayed_broker.py b/tests/application/test_delayed_broker.py
+index c2eb32c..1ff4a62 100644
+--- a/tests/application/test_delayed_broker.py
++++ b/tests/application/test_delayed_broker.py
+@@ -36,3 +36,11 @@ async def test_start_not_setup_broker() -> None:
+ 
+     with pytest.raises(AssertionError, match="You should setup a broker"):
+         await app._start_broker()
++
++
++def test_set_broker_updates_fd_config() -> None:
++    app = StartAbleApplication()
++    broker = RabbitBroker()
++    app.set_broker(broker)
++
++    assert broker.context is app.context

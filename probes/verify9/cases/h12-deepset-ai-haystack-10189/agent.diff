@@ -1,0 +1,49 @@
+diff --git a/haystack/components/routers/conditional_router.py b/haystack/components/routers/conditional_router.py
+index 7b310d0..fefdf53 100644
+--- a/haystack/components/routers/conditional_router.py
++++ b/haystack/components/routers/conditional_router.py
+@@ -397,10 +397,21 @@ class ConditionalRouter:
+                 raise ValueError(f"Route output, output_type and output_name must have same length: {route}")
+ 
+             # Validate templates
++            if not isinstance(route["condition"], str):
++                raise ValueError(
++                    f"Invalid template for condition: {route['condition']!r}. "
++                    "The condition must be a string containing a Jinja2 template, e.g. '{{ flag == \"double\" }}'."
++                )
+             if not self._validate_template(self._env, route["condition"]):
+                 raise ValueError(f"Invalid template for condition: {route['condition']}")
+ 
+             for output in outputs:
++                if not isinstance(output, str):
++                    raise ValueError(
++                        f"Invalid template for output: {output!r}. The output must be a string or a valid Jinja2 "
++                        f"template, e.g. '{{{{ value }}}}'. To output a non-string value, wrap it in quotes, "
++                        f"e.g. '2' for the integer 2."
++                    )
+                 if not self._validate_template(self._env, output):
+                     raise ValueError(f"Invalid template for output: {output}")
+ 
+diff --git a/test/components/routers/test_conditional_router.py b/test/components/routers/test_conditional_router.py
+index 17a933d..f712248 100644
+--- a/test/components/routers/test_conditional_router.py
++++ b/test/components/routers/test_conditional_router.py
+@@ -40,6 +40,18 @@ class TestRouter:
+         with pytest.raises(ValueError, match="Invalid template"):
+             ConditionalRouter(routes)
+ 
++    def test_non_string_output_template_raises_clear_error_on_init(self):
++        routes = [
++            {"condition": "{{ True }}", "output": 2, "output_type": int, "output_name": "num"},
++        ]
++        with pytest.raises(ValueError, match="Invalid template for output: 2.*must be a string"):
++            ConditionalRouter(routes)
++
++    def test_non_string_condition_template_raises_clear_error_on_init(self):
++        routes = [{"condition": 1, "output": "2", "output_type": int, "output_name": "num"}]
++        with pytest.raises(ValueError, match="Invalid template for condition: 1"):
++            ConditionalRouter(routes)
++
+     def test_no_vars_in_output_route_but_with_output_name(self):
+         """
+         Router can't accept a route with no variables used in the output field

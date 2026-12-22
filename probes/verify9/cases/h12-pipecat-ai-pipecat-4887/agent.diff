@@ -1,0 +1,62 @@
+diff --git a/src/pipecat/evals/scenario.py b/src/pipecat/evals/scenario.py
+index d050294..c7ee0c9 100644
+--- a/src/pipecat/evals/scenario.py
++++ b/src/pipecat/evals/scenario.py
+@@ -123,6 +123,7 @@ relative to the scenario file's directory. This is handy for sharing the
+     judge: !include judge_audio.yaml
+ """
+ 
++import re
+ from dataclasses import dataclass, field
+ from pathlib import Path
+ from typing import Any
+@@ -329,6 +330,7 @@ class EvalScenario:
+         class _Loader(yaml.SafeLoader):
+             pass
+ 
++        _Loader.add_constructor("tag:yaml.org,2002:int", _construct_yaml_int)
+         YamlIncludeConstructor.add_to_loader_class(loader_class=_Loader, base_dir=str(path.parent))
+ 
+         with path.open() as f:
+@@ -513,6 +515,19 @@ def describe_config(scenario: EvalScenario, *, color: bool = False) -> str:
+     )
+ 
+ 
++# YAML 1.1 (PyYAML) reads leading-zero octal (`010`) and hex (`0x10`) literals as
++# ints, which loses the digits the author wrote. Keep those tokens as strings.
++_YAML11_OCTAL_OR_HEX = re.compile(r"[-+]?(0[0-7_]+|0x[0-9a-fA-F_]+)")
++
++
++def _construct_yaml_int(loader: yaml.SafeLoader, node: yaml.Node) -> Any:
++    """Construct an int scalar, preserving YAML 1.1 octal/hex literals as their source text."""
++    value = loader.construct_scalar(node)
++    if _YAML11_OCTAL_OR_HEX.fullmatch(value):
++        return value
++    return yaml.SafeLoader.construct_yaml_int(loader, node)
++
++
+ def _parse_turn(t: Any, path: Path, idx: int) -> EvalTurn:
+     """Parse one entry from the ``turns:`` list."""
+     if not isinstance(t, dict):
+diff --git a/tests/test_evals_scenario.py b/tests/test_evals_scenario.py
+index 20d7b15..bf438cd 100644
+--- a/tests/test_evals_scenario.py
++++ b/tests/test_evals_scenario.py
+@@ -252,6 +252,17 @@ class TestEvalsScenarioParser(unittest.TestCase):
+         s = EvalScenario.load(_write("name: dtmf\nturns: [{dtmf: 123}]\n"))
+         self.assertEqual(s.turns[0].dtmf, "123")
+ 
++    def test_dtmf_yaml11_octal_keeps_digits(self):
++        """`010` is YAML 1.1 octal (8); the scenario must keep the written digits."""
++        s = EvalScenario.load(_write("name: dtmf\nturns: [{dtmf: 010}]\n"))
++        self.assertEqual(s.turns[0].dtmf, "010")
++
++    def test_dtmf_yaml11_hex_rejected_not_coerced(self):
++        """`0x10` is YAML 1.1 hex (16); it must not silently become "16"."""
++        with self.assertRaises(ValueError) as cm:
++            EvalScenario.load(_write("name: bad\nturns: [{dtmf: 0x10}]\n"))
++        self.assertIn("invalid keypad entry 'x'", str(cm.exception))
++
+     def test_dtmf_invalid_entry_rejected(self):
+         with self.assertRaises(ValueError) as cm:
+             EvalScenario.load(_write('name: bad\nturns: [{dtmf: "1A"}]\n'))

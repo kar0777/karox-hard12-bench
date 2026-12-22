@@ -1,0 +1,135 @@
+diff --git a/nicegui/event.py b/nicegui/event.py
+index 6c0574a..2071915 100644
+--- a/nicegui/event.py
++++ b/nicegui/event.py
+@@ -135,11 +135,21 @@ def _invoke_and_forget(callback: Callback[P], *args: P.args, **kwargs: P.kwargs)
+     try:
+         result = callback.run(*args, **kwargs)
+         if helpers.should_await(result):
+-            background_tasks.create_or_defer(callback.await_result(result), name=f'{callback.filepath}:{callback.line}')
++            background_tasks.create_or_defer(_await_and_handle_exceptions(callback, result),
++                                             name=f'{callback.filepath}:{callback.line}')
+     except Exception as e:
+         core.app.handle_exception(e)
+ 
+ 
++async def _await_and_handle_exceptions(callback: Callback, result: Awaitable) -> None:
++    """Await the result of a callback and handle exceptions within its slot so that client handlers are invoked."""
++    with (callback.slot and callback.slot()) or nullcontext():
++        try:
++            await result
++        except Exception as e:
++            core.app.handle_exception(e)
++
++
+ async def _invoke_and_await(callback: Callback[P], *args: P.args, **kwargs: P.kwargs) -> Any:
+     result = callback.run(*args, **kwargs)
+     if helpers.should_await(result):
+diff --git a/nicegui/events.py b/nicegui/events.py
+index 12627fc..3a5e9a2 100644
+--- a/nicegui/events.py
++++ b/nicegui/events.py
+@@ -1,6 +1,6 @@
+ from __future__ import annotations
+ 
+-from collections.abc import Callable, Iterator
++from collections.abc import Awaitable, Callable, Iterator
+ from contextlib import nullcontext
+ from dataclasses import dataclass, field
+ from typing import TYPE_CHECKING, Any, Generic, Literal, TypeAlias, TypeVar, cast
+@@ -459,6 +459,15 @@ def handle_event(handler: Handler[EventT] | None, arguments: EventT) -> None:
+             else:
+                 result = cast(Callable[[], Any], handler)()
+         if helpers.should_await(result):
+-            background_tasks.create_or_defer(helpers.await_with_context(result, parent_slot), name=str(handler))
++            background_tasks.create_or_defer(_await_handler_result(result, parent_slot), name=str(handler))
+     except Exception as e:
+         core.app.handle_exception(e)
++
++
++async def _await_handler_result(result: Awaitable[Any], parent_slot: Slot | nullcontext) -> None:
++    """Await an async event handler within its slot so that exceptions are handled in the element's context."""
++    with parent_slot:
++        try:
++            await result
++        except Exception as e:
++            core.app.handle_exception(e)
+diff --git a/tests/test_on_exception_async_handler.py b/tests/test_on_exception_async_handler.py
+new file mode 100644
+index 0000000..a96213b
+--- /dev/null
++++ b/tests/test_on_exception_async_handler.py
+@@ -0,0 +1,73 @@
++import asyncio
++
++import pytest
++
++from nicegui import Event, app, ui
++from nicegui.testing import User
++
++
++async def test_on_exception_catches_error_from_async_click_handler(user: User, caplog: pytest.LogCaptureFixture) -> None:
++    @ui.page('/')
++    def page():
++        async def raise_async():
++            raise RuntimeError('Error from async')
++
++        ui.on_exception(lambda e: ui.label(f'caught: {e}'))
++        ui.button('raise async', on_click=raise_async)
++
++    await user.open('/')
++    user.find('raise async').click()
++    await user.should_see('caught: Error from async')
++    caplog.clear()
++
++
++async def test_on_exception_catches_error_from_sync_click_handler(user: User, caplog: pytest.LogCaptureFixture) -> None:
++    @ui.page('/')
++    def page():
++        def raise_sync():
++            raise RuntimeError('Error from sync')
++
++        ui.on_exception(lambda e: ui.label(f'caught: {e}'))
++        ui.button('raise sync', on_click=raise_sync)
++
++    await user.open('/')
++    user.find('raise sync').click()
++    await user.should_see('caught: Error from sync')
++    caplog.clear()
++
++
++async def test_on_exception_catches_error_from_async_event_subscriber(user: User, caplog: pytest.LogCaptureFixture) -> None:
++    event = Event()
++
++    async def raise_async():
++        raise RuntimeError('Error from subscriber')
++
++    @ui.page('/')
++    def page():
++        ui.button('emit', on_click=event.emit)
++        event.subscribe(raise_async)
++        ui.on_exception(lambda e: ui.label(f'caught: {e}'))
++
++    await user.open('/')
++    user.find('emit').click()
++    await user.should_see('caught: Error from subscriber')
++    caplog.records.clear()
++
++
++async def test_async_handler_exception_reaches_global_handler_once(user: User, caplog: pytest.LogCaptureFixture) -> None:
++    exceptions = []
++    app.on_exception(exceptions.append)
++
++    @ui.page('/')
++    def page():
++        async def raise_async():
++            raise RuntimeError('Error from async')
++
++        ui.button('raise async', on_click=raise_async)
++
++    await user.open('/')
++    user.find('raise async').click()
++    for _ in range(20):
++        await asyncio.sleep(0.05)
++    assert len(exceptions) == 1 and isinstance(exceptions[0], RuntimeError)
++    caplog.records.clear()

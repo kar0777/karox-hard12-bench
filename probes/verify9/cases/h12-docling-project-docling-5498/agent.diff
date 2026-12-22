@@ -1,0 +1,75 @@
+diff --git a/docling/models/stages/page_assemble/page_assemble_model.py b/docling/models/stages/page_assemble/page_assemble_model.py
+index 21fe7e2..76eff1c 100644
+--- a/docling/models/stages/page_assemble/page_assemble_model.py
++++ b/docling/models/stages/page_assemble/page_assemble_model.py
+@@ -107,8 +107,10 @@ class PageAssembleModel(BasePageModel):
+         hyphen-prefixed token -- so it is kept and its lines are joined like
+         any other line break. An attached hyphen is also kept where no
+         hyphenation rule could have placed it: after a single-character token
+-        ("n-" / "octanal") or before a continuation opening on a digit
+-        ("6-methyl-" / "5-hepten-2-one"). There the hyphen belongs to the word.
++        ("n-" / "octanal"), before a continuation opening on a digit
++        ("6-methyl-" / "5-hepten-2-one"), or after an uppercase letter before a
++        lowercase continuation ("DNA-" / "binding"). There the hyphen belongs to
++        the word.
+ 
+         The joined text is then normalized: a few typographic characters are
+         replaced by ASCII equivalents and ligatures are expanded.
+@@ -133,6 +135,7 @@ class PageAssembleModel(BasePageModel):
+                     and len(prev_words[-1]) > 1
+                     and line_words[0].isalnum()
+                     and not line_words[0][0].isdigit()
++                    and not (prev_line[-2].isupper() and line_words[0][0].islower())
+                 ):
+                     lines[ix] = prev_line[:-1]
+                 elif not hyphen_attached_to_word:
+diff --git a/docling/models/stages/reading_order/readingorder_model.py b/docling/models/stages/reading_order/readingorder_model.py
+index b07177d..e061e65 100644
+--- a/docling/models/stages/reading_order/readingorder_model.py
++++ b/docling/models/stages/reading_order/readingorder_model.py
+@@ -1070,9 +1070,15 @@ class ReadingOrderModel:
+         continuation_text = merged_elem.text.lstrip()
+         token_before_hyphen = self._TOKEN_BEFORE_HYPHEN_RE.search(new_item.text)
+         # A hyphen no hyphenation rule could have placed -- after a
+-        # single-character token, or before a digit -- belongs to the word.
++        # single-character token, before a digit, or after an uppercase letter
++        # before a lowercase continuation -- belongs to the word.
+         hyphen_belongs_to_word = token_before_hyphen is not None and (
+-            len(token_before_hyphen.group(1)) == 1 or continuation_text[:1].isdigit()
++            len(token_before_hyphen.group(1)) == 1
++            or continuation_text[:1].isdigit()
++            or (
++                token_before_hyphen.group(1)[-1].isupper()
++                and continuation_text[:1].islower()
++            )
+         )
+         if new_item.text.endswith("\u00ad") or (
+             new_item.text.endswith("-")
+diff --git a/tests/test_page_assemble_model.py b/tests/test_page_assemble_model.py
+index d43df47..88c2963 100644
+--- a/tests/test_page_assemble_model.py
++++ b/tests/test_page_assemble_model.py
+@@ -164,6 +164,9 @@ class TestSanitizeTextHyphenation:
+             # A locant opens the continuation.
+             (["6-methyl-", "5-hepten-2-one"], "6-methyl-5-hepten-2-one"),
+             (["COVID-", "19 cases"], "COVID-19 cases"),
++            # Attached to an uppercase abbreviation, before a lowercase word.
++            (["the DNA-", "binding domain"], "the DNA-binding domain"),
++            (["EØS-", "rettslige"], "EØS-rettslige"),
+         ],
+     )
+     def test_attached_hyphen_belonging_to_word_is_kept(self, model, lines, expected):
+diff --git a/tests/test_readingorder_hyphenated_merges.py b/tests/test_readingorder_hyphenated_merges.py
+index ae9addb..afc6cd9 100644
+--- a/tests/test_readingorder_hyphenated_merges.py
++++ b/tests/test_readingorder_hyphenated_merges.py
+@@ -61,6 +61,9 @@ def _element(cluster_id: int, text: str) -> TextElement:
+         ("6-methyl-", "5-hepten-2-one", "6-methyl-5-hepten-2-one"),
+         ("6-methyl-", " 5-hepten-2-one", "6-methyl-5-hepten-2-one"),
+         ("cost is -", "5.00 USD", "cost is - 5.00 USD"),
++        ("the DNA-", "binding domain", "the DNA-binding domain"),
++        ("EØS-", "rettslige", "EØS-rettslige"),
++        ("INFOR-", "MATION", "INFOR- MATION"),
+     ],
+ )
+ def test_merge_elements_dehyphenates_lowercase_continuations(

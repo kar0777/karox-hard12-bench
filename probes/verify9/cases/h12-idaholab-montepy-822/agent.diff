@@ -1,0 +1,75 @@
+diff --git a/doc/source/changelog.rst b/doc/source/changelog.rst
+index fc34f6e..ba6da48 100644
+--- a/doc/source/changelog.rst
++++ b/doc/source/changelog.rst
+@@ -12,6 +12,10 @@ MontePy Changelog
+ 
+ * Dropped support for python 3.9 and 3.10 in order to comply with `SPEC 0 <https://scientific-python.org/specs/spec-0000/>`_ (:issue:`780`).
+ 
++**Features Added**
++
++* Added ``LatticeType.RECTANGULAR`` to match the MCNP manual terminology. It is equivalent to, and the canonical name for, ``LatticeType.HEXAHEDRAL``, which remains available.
++
+ 1.1 releases
+ ============
+ 
+diff --git a/montepy/data_inputs/lattice.py b/montepy/data_inputs/lattice.py
+index 2657f05..a8c2291 100644
+--- a/montepy/data_inputs/lattice.py
++++ b/montepy/data_inputs/lattice.py
+@@ -1,19 +1,26 @@
+ # Copyright 2024 - 2025, Battelle Energy Alliance, LLC All Rights Reserved.
+-from enum import Enum, unique
++from enum import Enum
+ from warnings import warn
+ 
+ 
+-@unique
+ class LatticeType(Enum):
+-    """Represents the options for the lattice ``LAT``."""
++    """Represents the options for the lattice ``LAT``.
+ 
+-    HEXAHEDRAL = 1
+-    """Hexhedra are solids with six faces.
++    The names follow the terminology of the MCNP 6.3.1 manual. The legacy
++    names ``HEXAHEDRAL`` and ``HEXAGONAL`` are kept as equivalent aliases
++    for ``RECTANGULAR`` and ``HEXAGONAL`` respectively, so that
++    ``LatticeType.HEXAHEDRAL == LatticeType.RECTANGULAR``.
++    """
++
++    RECTANGULAR = 1
++    """Rectangular (square) lattice comprised of hexahedra with six faces.
+ 
+     One such solid is a rectangular prism.
+     """
++    HEXAHEDRAL = 1
++    """Alias of :attr:`RECTANGULAR` using the legacy name."""
+     HEXAGONAL = 2
+-    """Hexagonal prism are solids with eight faces."""
++    """Hexagonal (triangular) lattice of hexagonal prisms."""
+ 
+ 
+ class __DeprecatedLattice:
+diff --git a/tests/test_universe.py b/tests/test_universe.py
+index 9921efc..63a5927 100644
+--- a/tests/test_universe.py
++++ b/tests/test_universe.py
+@@ -246,7 +246,17 @@ class TestLattice:
+         out = repr(lattice)
+         assert "in_cell: True" in out
+         assert "set_in_block: True" in out
+-        assert "Lattice_values : LatticeType.HEXAHEDRAL" in out
++        assert "Lattice_values : LatticeType.RECTANGULAR" in out
++
++    def test_lattice_type_mcnp_manual_terminology(self):
++        LT = montepy.data_inputs.lattice.LatticeType
++        assert LT.HEXAHEDRAL == LT.RECTANGULAR
++        assert LT.RECTANGULAR is LT.HEXAHEDRAL
++        assert LT(1) is LT.RECTANGULAR
++        assert LT.RECTANGULAR.value == 1
++        assert LT.HEXAGONAL.value == 2
++        assert LT.HEXAGONAL != LT.RECTANGULAR
++        assert str(LT.RECTANGULAR) == "LatticeType.RECTANGULAR"
+ 
+     def test_deprecated_lattice(self):
+         with pytest.warns(DeprecationWarning, match="HEXAGONAL"):

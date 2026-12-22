@@ -1,0 +1,86 @@
+diff --git a/sdk/python/kfp/dsl/structures.py b/sdk/python/kfp/dsl/structures.py
+index ad41463..bbeb18a 100644
+--- a/sdk/python/kfp/dsl/structures.py
++++ b/sdk/python/kfp/dsl/structures.py
+@@ -857,23 +857,27 @@ class ComponentSpec:
+         def extract_description(component_yaml: str) -> Optional[str]:
+             heading = '# Description: '
+             multi_line_description_prefix = '#             '
+-            index_of_heading = 2
+-            if heading in component_yaml:
+-                description = component_yaml.splitlines()[index_of_heading]
+-
+-                # Multi line
+-                comments = component_yaml.splitlines()
+-                index = index_of_heading + 1
+-                while comments[index][:len(multi_line_description_prefix
+-                                          )] == multi_line_description_prefix:
+-                    description += '\n' + comments[index][
+-                        len(multi_line_description_prefix) + 1:]
+-                    index += 1
+-
+-                return description[len(heading):]
+-            else:
++            comments = component_yaml.splitlines()
++            index_of_heading = next(
++                (index for index, comment in enumerate(comments)
++                 if comment.startswith(heading)),
++                None,
++            )
++            if index_of_heading is None:
+                 return None
+ 
++            description = comments[index_of_heading]
++
++            # Multi line
++            index = index_of_heading + 1
++            while index < len(comments) and comments[index].startswith(
++                    multi_line_description_prefix):
++                description += '\n' + comments[index][
++                    len(multi_line_description_prefix) + 1:]
++                index += 1
++
++            return description[len(heading):]
++
+         pipeline_spec_dict, platform_spec_dict = load_documents_from_yaml(
+             component_yaml)
+ 
+diff --git a/sdk/python/kfp/dsl/structures_test.py b/sdk/python/kfp/dsl/structures_test.py
+index 1c6178b..98d44b7 100644
+--- a/sdk/python/kfp/dsl/structures_test.py
++++ b/sdk/python/kfp/dsl/structures_test.py
+@@ -1155,5 +1155,34 @@ class TestLoadDocumentsFromYAML(unittest.TestCase):
+                 """))
+ 
+ 
++
++class TestExtractDescriptionFromComponentYamlDocuments(unittest.TestCase):
++
++    SINGLE_LINE_PIPELINE_SPEC = (
++        '{pipelineInfo: {name: x}, root: {dag: {tasks: {}}}, '
++        'components: {}, deploymentSpec: {executors: {}}, '
++        'schemaVersion: 2.1.0, sdkVersion: kfp-2.0.0}')
++
++    def test_description_heading_on_last_line_does_not_raise(self):
++        component_yaml = self.SINGLE_LINE_PIPELINE_SPEC + '\n\n# Description: hi'
++        component_spec = structures.ComponentSpec.from_yaml_documents(
++            component_yaml)
++        self.assertEqual(component_spec.description, 'hi')
++
++    def test_multi_line_description_at_end_of_file_does_not_raise(self):
++        component_yaml = (
++            self.SINGLE_LINE_PIPELINE_SPEC +
++            '\n\n# Description: hi\n#              more')
++        component_spec = structures.ComponentSpec.from_yaml_documents(
++            component_yaml)
++        self.assertEqual(component_spec.description, 'hi\nmore')
++
++    def test_missing_description_heading_returns_none(self):
++        component_yaml = self.SINGLE_LINE_PIPELINE_SPEC + '\n\n# Name: x'
++        component_spec = structures.ComponentSpec.from_yaml_documents(
++            component_yaml)
++        self.assertIsNone(component_spec.description)
++
++
+ if __name__ == '__main__':
+     unittest.main()

@@ -1,0 +1,53 @@
+diff --git a/conan/internal/model/lockfile.py b/conan/internal/model/lockfile.py
+index 7f9d206..99cf449 100644
+--- a/conan/internal/model/lockfile.py
++++ b/conan/internal/model/lockfile.py
+@@ -104,8 +104,19 @@ class _LockRequires:
+         # TODO: What happens when merging incomplete refs? Probably str(ref) should be used
+         for k, v in other._requires.items():
+             if k in self._requires:
++                if k.revision is not None:
++                    # The stored key may be a revisionless reference equal to k: replace it
++                    # so the revision is not dropped, regardless of the merge order
++                    existing = {r: r for r in self._requires}.get(k)
++                    if existing.revision is None:
++                        old_package_ids = self._requires.pop(existing)
++                        self._requires[k] = old_package_ids
+                 if v is not None:
+-                    self._requires.setdefault(k, {}).update(v)
++                    current = self._requires[k]
++                    if current is None:
++                        self._requires[k] = dict(v)
++                    else:
++                        current.update(v)
+             else:
+                 self._requires[k] = v
+         self.sort()
+diff --git a/test/integration/lockfile/test_lock_requires_revisions.py b/test/integration/lockfile/test_lock_requires_revisions.py
+index d6a1813..f282f79 100644
+--- a/test/integration/lockfile/test_lock_requires_revisions.py
++++ b/test/integration/lockfile/test_lock_requires_revisions.py
+@@ -194,3 +194,23 @@ def test_conditional_same_package_revisions(requires):
+                " -s:b os=Linux")
+     assert "REV2!!!" in client.out
+     assert "REV1!!!" not in client.out
++
++
++def test_lock_merge_revisionless_order_keeps_revision():
++    """
++    merging a revisionless lock entry with a revisioned one must keep the revision,
++    regardless of the order of the --lockfile arguments
++    """
++    client = TestClient()
++    client.save({"pkg/conanfile.py": GenConanfile("pkg", "0.1")})
++    client.run("create pkg")
++    client.run("lock create --requires=pkg/0.1 --lockfile-out=pinned.lock")
++    pinned = client.load("pinned.lock")
++    client.run("lock add --requires=pkg/0.1 --lockfile-out=partial.lock")
++    client.run("lock merge --lockfile=pinned.lock --lockfile=partial.lock --lockfile-out=ab.lock")
++    client.run("lock merge --lockfile=partial.lock --lockfile=pinned.lock --lockfile-out=ba.lock")
++    ab = client.load("ab.lock")
++    ba = client.load("ba.lock")
++    assert ab == ba
++    assert "pkg/0.1#" in ba
++    assert "pkg/0.1#" in pinned

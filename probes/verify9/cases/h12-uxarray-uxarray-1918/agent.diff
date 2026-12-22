@@ -1,0 +1,49 @@
+diff --git a/docs/user-guide/representation.rst b/docs/user-guide/representation.rst
+index 7cbf351..eef20c3 100644
+--- a/docs/user-guide/representation.rst
++++ b/docs/user-guide/representation.rst
+@@ -181,7 +181,7 @@ UXarray relies on connectivity variables to describe how various elements (i.e n
+    * - Edge Edge
+      - ``Grid.edge_edge_connectivity``
+      - ``(n_edge, n_max_edge_edges)``
+-     - Indices of the edges that surround each edge
++     - Indices of the edges that surround each edge (not yet supported for construction)
+    * - Edge Face
+      - ``Grid.edge_face_connectivity``
+      - ``(n_edge, two)``
+diff --git a/test/io/test_ugrid.py b/test/io/test_ugrid.py
+index 2882b32..2bded2d 100644
+--- a/test/io/test_ugrid.py
++++ b/test/io/test_ugrid.py
+@@ -174,3 +174,17 @@ def test_encode_ugrid_does_not_mutate_base_topology_attrs():
+     for leaked in ("edge_dimension", "face_coordinates", "edge_coordinates",
+                    "face_edge_connectivity", "edge_node_connectivity"):
+         assert leaked not in attrs
++
++
++def test_ugrid_dim_names_are_used_by_connectivity():
++    """Every name in DIM_NAMES must be a node/edge/face dimension, ``two``, or a
++    ``n_max_*`` dimension that some connectivity variable actually uses."""
++    used = set()
++    for conn in ugrid.CONNECTIVITY.values():
++        used.update(conn["dims"])
++    used |= {ugrid.NODE_DIM, ugrid.EDGE_DIM, ugrid.FACE_DIM, "two"}
++
++    assert "n_max_edge_nodes" not in ugrid.DIM_NAMES
++    assert "n_max_edge_faces" not in ugrid.DIM_NAMES
++    for dim in ugrid.DIM_NAMES:
++        assert dim in used or dim == "n_max_edge_edges", dim
+diff --git a/uxarray/conventions/ugrid.py b/uxarray/conventions/ugrid.py
+index f0f19de..624f1b5 100644
+--- a/uxarray/conventions/ugrid.py
++++ b/uxarray/conventions/ugrid.py
+@@ -22,9 +22,7 @@ DIM_NAMES = [
+     "n_max_face_nodes",
+     "n_max_face_edges",
+     "n_max_face_faces",
+-    "n_max_edge_nodes",
+     "n_max_edge_edges",
+-    "n_max_edge_faces",
+     "n_max_node_faces",
+     "n_max_node_edges",
+     "two",
