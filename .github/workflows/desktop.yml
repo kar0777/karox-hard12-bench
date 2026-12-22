@@ -18,7 +18,7 @@ jobs:
         run: python3 -c "import json;print('n='+json.dumps(list(range(1,json.load(open('desktop/run.json'))['attempts']+1))))" >> "$GITHUB_OUTPUT"
   pc:
     needs: plan
-    runs-on: windows-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 355
     strategy:
       fail-fast: false
@@ -46,8 +46,8 @@ jobs:
         if: always()
         timeout-minutes: 15
         run: |
-          python -m venv shootenv && shootenv/Scripts/python -m pip install -q playwright==1.55.0
-          shootenv/Scripts/python -X utf8 desktop/shoot.py out/result.html out/shots
+          python -m venv shootenv && shootenv/bin/python -m pip install -q playwright==1.55.0
+          shootenv/bin/python -X utf8 desktop/shoot.py out/result.html out/shots
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: "desktop-${{ matrix.attempt }}", path: out, retention-days: 30, include-hidden-files: true}
