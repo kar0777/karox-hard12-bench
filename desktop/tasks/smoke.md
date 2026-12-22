@@ -1,0 +1,1 @@
+Create cube.html in this folder: a slowly rotating orange glass cube on a dark blue background with Three.js r160 from https://unpkg.com/three@0.160.0/ (import map, one module script). Look at the page in a browser, say in one sentence what you see, then finish.
