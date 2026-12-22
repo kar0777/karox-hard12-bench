@@ -103,3 +103,6 @@ wording "so your change probably broke them", checked on verify9 too (its counts
 verify10's 53 tasks once more. dev25-26 (sixth review): a new test that did not run fails the check, inherited tests are judged by their own classes.
 Condition for using dev26 in a later run: the same as verify10's; every change of a verdict against dev24 is read and explained. The A/B fc1g2 goes on
 with dev24 unchanged.
+
+**verify11 result (run 50976856710, dev26): condition met.** 52 of 53 verdicts as with dev24; vera-662 passed instead of "passed as far as it ran" (a faster
+runner: 123 s instead of the 180 s limit). FAILED among the solved: the same five.
