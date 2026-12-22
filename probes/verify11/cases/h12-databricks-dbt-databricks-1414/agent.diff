@@ -1,0 +1,80 @@
+diff --git a/dbt/adapters/databricks/connections.py b/dbt/adapters/databricks/connections.py
+index 3c9fd38..0cd76ae 100644
+--- a/dbt/adapters/databricks/connections.py
++++ b/dbt/adapters/databricks/connections.py
+@@ -193,8 +193,8 @@ class DatabricksConnectionManager(SparkConnectionManager):
+                     result = cursor.fetchone()
+                     if result:
+                         return SqlUtils.extract_dbr_version(result[1])
+-        except Exception:
+-            pass
++        except Exception as exc:
++            logger.debug(f"Failed to query DBR version for {http_path}: {exc}")
+ 
+         return None
+ 
+@@ -204,10 +204,13 @@ class DatabricksConnectionManager(SparkConnectionManager):
+             is_cluster = is_cluster_http_path(http_path, creds.cluster_id)
+             dbr_version = cls._query_dbr_version(creds, http_path)
+ 
+-            cls._dbr_capabilities_cache[http_path] = DBRCapabilities(
+-                dbr_version=dbr_version,
+-                is_sql_warehouse=not is_cluster,
+-            )
++            # Only cache a successful lookup: a None version would otherwise be treated as
++            # authoritative by the guard above and disable every version-gated capability.
++            if dbr_version is not None:
++                cls._dbr_capabilities_cache[http_path] = DBRCapabilities(
++                    dbr_version=dbr_version,
++                    is_sql_warehouse=not is_cluster,
++                )
+ 
+     @classmethod
+     def _try_cache_dbr_capabilities(cls, creds: DatabricksCredentials, http_path: str) -> None:
+@@ -507,9 +510,9 @@ class DatabricksConnectionManager(SparkConnectionManager):
+                 if conn:
+                     databricks_connection.session_id = conn.session_id
+                     cls._cache_dbr_capabilities(creds, databricks_connection.http_path)
+-                    databricks_connection.capabilities = cls._dbr_capabilities_cache[
+-                        databricks_connection.http_path
+-                    ]
++                    databricks_connection.capabilities = cls._dbr_capabilities_cache.get(
++                        databricks_connection.http_path, DBRCapabilities()
++                    )
+                     return conn
+                 else:
+                     raise DbtDatabaseError("Failed to create connection")
+diff --git a/tests/unit/test_connection_manager.py b/tests/unit/test_connection_manager.py
+index 1beed90..cb58a84 100644
+--- a/tests/unit/test_connection_manager.py
++++ b/tests/unit/test_connection_manager.py
+@@ -148,3 +148,29 @@ class TestTryCacheDbr:
+ 
+         mock_query.assert_not_called()
+         assert DatabricksConnectionManager._dbr_capabilities_cache[self.HTTP_PATH] is existing
++
++
++class TestCacheDbrCapabilitiesNoneGuard:
++    """_cache_dbr_capabilities must not poison the cache when the version query fails."""
++
++    HTTP_PATH = "sql/protocolv1/o/1234567890123456/cluster-xyz"
++
++    @pytest.fixture(autouse=True)
++    def clear_cache(self):
++        DatabricksConnectionManager._dbr_capabilities_cache = {}
++        yield
++        DatabricksConnectionManager._dbr_capabilities_cache = {}
++
++    @patch.object(DatabricksConnectionManager, "_query_dbr_version", side_effect=[None, (16, 2)])
++    def test_failed_lookup_is_retried_and_not_cached(self, mock_query):
++        creds = Mock(spec=DatabricksCredentials)
++        creds.cluster_id = None
++
++        DatabricksConnectionManager._cache_dbr_capabilities(creds, self.HTTP_PATH)
++        assert self.HTTP_PATH not in DatabricksConnectionManager._dbr_capabilities_cache
++
++        DatabricksConnectionManager._cache_dbr_capabilities(creds, self.HTTP_PATH)
++        caps = DatabricksConnectionManager._dbr_capabilities_cache[self.HTTP_PATH]
++        assert caps.dbr_version == (16, 2)
++        assert caps.has_capability(DBRCapability.COMMENT_ON_COLUMN)
++        assert mock_query.call_count == 2

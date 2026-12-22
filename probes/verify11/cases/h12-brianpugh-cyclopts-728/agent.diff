@@ -1,0 +1,58 @@
+diff --git a/cyclopts/argument/_argument.py b/cyclopts/argument/_argument.py
+index 8cd826b..be37294 100644
+--- a/cyclopts/argument/_argument.py
++++ b/cyclopts/argument/_argument.py
+@@ -1068,9 +1068,16 @@ class Argument:
+ 
+         error = exc.errors()[0]
+         if error["type"] == "missing":
+-            missing_argument = self.children_recursive.filter_by(keys_prefix=self.keys + error["loc"])[0]
+-            raise MissingArgumentError(argument=missing_argument) from exc
+-        elif isinstance(exc, pydantic.ValidationError):
++            # Pydantic's ``loc`` may contain extra segments that are not argument keys,
++            # e.g. the tag of a discriminated union. Only keep segments that match a child.
++            children = self.children_recursive
++            keys = self.keys
++            for part in error["loc"]:
++                if children.filter_by(keys_prefix=keys + (part,)):
++                    keys = keys + (part,)
++            if matches := children.filter_by(keys_prefix=keys):
++                raise MissingArgumentError(argument=matches[0]) from exc
++        if isinstance(exc, pydantic.ValidationError):
+             raise ValidationError(exception_message=str(exc), argument=self) from exc
+         else:
+             raise exc
+diff --git a/tests/test_pydantic.py b/tests/test_pydantic.py
+index 93f4da8..39e3099 100644
+--- a/tests/test_pydantic.py
++++ b/tests/test_pydantic.py
+@@ -725,3 +725,29 @@ def test_pydantic_inheritance_simple(app, console):
+     # Check that both base and derived field descriptions are present
+     assert "Field from base pydantic model" in actual
+     assert "Field from derived pydantic model" in actual
++
++
++def test_pydantic_discriminated_union_missing_argument_in_tag(app, console):
++    """A missing field of a discriminated union member should report a MissingArgumentError, not IndexError."""
++
++    @dataclass
++    class DiscCat:
++        rainbow: bool
++        type: Literal["cat"]
++
++    @dataclass
++    class DiscDog:
++        type: Literal["dog"]
++
++    @dataclass
++    class DiscAnimalParameter:
++        animal: Annotated[DiscCat | DiscDog, pydantic.Field(discriminator="type")]
++
++    @app.default
++    def main(animal_parameter: Annotated[DiscAnimalParameter, Parameter(name="*")]):
++        pass
++
++    with pytest.raises(MissingArgumentError) as exc_info:
++        app(["--animal.type", "cat"], console=console, exit_on_error=False)
++
++    assert exc_info.value.argument.keys == ("animal", "rainbow")

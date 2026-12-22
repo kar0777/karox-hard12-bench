@@ -1,0 +1,49 @@
+diff --git a/cyclopts/bind.py b/cyclopts/bind.py
+index df5409b..4821bfd 100644
+--- a/cyclopts/bind.py
++++ b/cyclopts/bind.py
+@@ -168,6 +168,7 @@ def _parse_kw_and_flags(
+                 # Once we hit an option that takes a value, the rest is the value
+                 chars = cli_option.lstrip("-")
+                 position = 0
++                unknown_flags: list[str] = []
+ 
+                 while position < len(chars):
+                     char = chars[position]
+@@ -197,10 +198,17 @@ def _parse_kw_and_flags(
+                         if stop_at_first_unknown:
+                             unused_tokens.extend(tokens[i:])
+                             return unused_tokens, None
+-                        unused_tokens.append(test_flag)
+-                        unused_token_original_indices.append(i)
++                        unknown_flags.append(test_flag)
+                         position += 1
+ 
++                if unknown_flags:
++                    # The token is not a valid combination of short flags, so it may be an
++                    # intended value (e.g. ``-c=blue`` for an ``allow_leading_hyphen`` positional).
++                    # Hand the original token back as unused rather than its exploded characters.
++                    unused_tokens.append(token)
++                    unused_token_original_indices.append(i)
++                    continue
++
+                 if not matches:
+                     # No valid matches found at all
+                     continue
+diff --git a/tests/test_parameter_allow_leading_hyphen.py b/tests/test_parameter_allow_leading_hyphen.py
+index 017ea7d..b4ede9b 100644
+--- a/tests/test_parameter_allow_leading_hyphen.py
++++ b/tests/test_parameter_allow_leading_hyphen.py
+@@ -21,3 +21,12 @@ def test_allow_leading_hyphen_true(app, assert_parse_args):
+         pass
+ 
+     assert_parse_args(foo, "--buzz", bar="--buzz")
++
++
++def test_allow_leading_hyphen_true_unknown_short_flags_passthrough(app, assert_parse_args):
++    @app.default
++    def foo(*args: Annotated[str, Parameter(allow_leading_hyphen=True)]):
++        pass
++
++    assert_parse_args(foo, "-c=blue build thing", "-c=blue", "build", "thing")
++    assert_parse_args(foo, "-cblue -xyz build", "-cblue", "-xyz", "build")

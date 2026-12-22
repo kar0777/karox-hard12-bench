@@ -1,0 +1,50 @@
+diff --git a/nicegui/timer.py b/nicegui/timer.py
+index 21d55ea..0e73e5c 100644
+--- a/nicegui/timer.py
++++ b/nicegui/timer.py
+@@ -105,14 +105,14 @@ class Timer:
+             self._cleanup()
+ 
+     async def _invoke_callback(self) -> None:
+-        try:
+-            assert self.callback is not None
+-            with self._get_context():
++        with self._get_context():
++            try:
++                assert self.callback is not None
+                 result = self.callback()
+                 if isinstance(result, Awaitable) and not isinstance(result, AwaitableResponse):
+                     await result
+-        except Exception as e:
+-            core.app.handle_exception(e)
++            except Exception as e:
++                core.app.handle_exception(e)
+ 
+     async def _can_start(self) -> bool:
+         return True
+diff --git a/tests/test_timer.py b/tests/test_timer.py
+index 7e8659d..2df926a 100644
+--- a/tests/test_timer.py
++++ b/tests/test_timer.py
+@@ -229,3 +229,21 @@ def test_cancel_before_invocation_starts(screen: Screen):
+     screen.click('Cancel with current invocation')
+     screen.wait(0.6)
+     assert counter.value == 0
++
++
++async def test_exception_handler_can_create_ui_for_failing_timer_callback(user: User, caplog: pytest.LogCaptureFixture):
++    def handle_error(e: Exception) -> None:
++        ui.label(f'handled: {type(e).__name__}')
++
++    app.on_exception(handle_error)
++    try:
++        @ui.page('/')
++        def page():
++            ui.timer(0, lambda: 1 / 0, once=True)
++
++        await user.open('/')
++        await asyncio.sleep(0.1)
++        await user.should_see('handled: ZeroDivisionError')
++    finally:
++        app._exception_handlers.remove(handle_error)
++    caplog.records.clear()

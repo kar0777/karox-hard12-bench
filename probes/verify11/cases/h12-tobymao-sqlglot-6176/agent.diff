@@ -1,0 +1,73 @@
+diff --git a/sqlglot/optimizer/qualify_tables.py b/sqlglot/optimizer/qualify_tables.py
+index 0dfaad0..7856e70 100644
+--- a/sqlglot/optimizer/qualify_tables.py
++++ b/sqlglot/optimizer/qualify_tables.py
+@@ -49,6 +49,12 @@ def qualify_tables(
+     catalog = exp.parse_identifier(catalog, dialect=dialect) if catalog else None
+     dialect = Dialect.get_or_raise(dialect)
+ 
++    def _normalized(name: str) -> str:
++        return dialect.normalize_identifier(exp.to_identifier(name)).name
++
++    def _is_cte_reference(table: exp.Table, cte_names: t.Set[str]) -> bool:
++        return _normalized(table.name) in cte_names
++
+     def _qualify(table: exp.Table) -> None:
+         if isinstance(table.this, exp.Identifier):
+             if db and not table.args.get("db"):
+@@ -58,13 +64,15 @@ def qualify_tables(
+ 
+     if (db or catalog) and not isinstance(expression, exp.Query):
+         with_ = expression.args.get("with") or exp.With()
+-        cte_names = {cte.alias_or_name for cte in with_.expressions}
++        cte_names = {_normalized(cte.alias_or_name) for cte in with_.expressions}
+ 
+         for node in expression.walk(prune=lambda n: isinstance(n, exp.Query)):
+-            if isinstance(node, exp.Table) and node.name not in cte_names:
++            if isinstance(node, exp.Table) and not _is_cte_reference(node, cte_names):
+                 _qualify(node)
+ 
+     for scope in traverse_scope(expression):
++        scope_cte_names = {_normalized(name) for name in scope.cte_sources}
++
+         for derived_table in itertools.chain(scope.ctes, scope.derived_tables):
+             if isinstance(derived_table, exp.Subquery):
+                 unnested = derived_table.unnest()
+@@ -110,7 +118,8 @@ def qualify_tables(
+                     if isinstance(scope.sources.get(source.alias_or_name), Scope):
+                         continue
+ 
+-                _qualify(source)
++                if not _is_cte_reference(source, scope_cte_names):
++                    _qualify(source)
+ 
+                 if on_qualify:
+                     on_qualify(source)
+diff --git a/tests/test_optimizer.py b/tests/test_optimizer.py
+index 2de18b6..bb5807a 100644
+--- a/tests/test_optimizer.py
++++ b/tests/test_optimizer.py
+@@ -231,6 +231,23 @@ class TestOptimizer(unittest.TestCase):
+             schema=self.schema,
+         )
+ 
++    def test_qualify_tables_cte_reference_case_insensitive(self):
++        for query in (
++            "WITH test AS (SELECT c1 FROM t1) SELECT c1 FROM test",
++            "WITH tesT AS (SELECT c1 FROM t1) SELECT c1 FROM test",
++            "WITH test AS (SELECT c1 FROM t1) SELECT c1 FROM TEST",
++        ):
++            with self.subTest(query=query):
++                qualified = optimizer.qualify.qualify(
++                    parse_one(query, read="athena"),
++                    db="db",
++                )
++                self.assertEqual(
++                    qualified.sql("athena"),
++                    'WITH "test" AS (SELECT "t1"."c1" AS "c1" FROM "db"."t1" AS "t1") '
++                    'SELECT "test"."c1" AS "c1" FROM "test" AS "test"',
++                )
++
+     def test_qualify_tables(self):
+         self.assertEqual(
+             optimizer.qualify_tables.qualify_tables(

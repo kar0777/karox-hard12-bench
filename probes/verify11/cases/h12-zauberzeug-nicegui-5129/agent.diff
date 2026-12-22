@@ -1,0 +1,95 @@
+diff --git a/nicegui/run.py b/nicegui/run.py
+index 80a88d0..5459024 100644
+--- a/nicegui/run.py
++++ b/nicegui/run.py
+@@ -3,6 +3,7 @@ import logging
+ import sys
+ import traceback
+ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
++from concurrent.futures.process import BrokenProcessPool
+ from functools import partial
+ from typing import Any, Callable, Optional, TypeVar
+ 
+@@ -17,8 +18,7 @@ P = ParamSpec('P')
+ R = TypeVar('R')
+ 
+ 
+-def setup() -> None:
+-    """Setup the process pool. (For internal use only.)"""
++def _create_process_pool() -> None:
+     global process_pool  # pylint: disable=global-statement # noqa: PLW0603
+     try:
+         process_pool = ProcessPoolExecutor()
+@@ -26,6 +26,11 @@ def setup() -> None:
+         logging.warning('Failed to initialize ProcessPoolExecutor')
+ 
+ 
++def setup() -> None:
++    """Setup the process pool. (For internal use only.)"""
++    _create_process_pool()
++
++
+ class SubprocessException(Exception):
+     """A picklable exception to represent exceptions raised in subprocesses."""
+ 
+@@ -79,7 +84,16 @@ async def cpu_bound(callback: Callable[P, R], *args: P.args, **kwargs: P.kwargs)
+     if process_pool is None:
+         raise RuntimeError('Process pool not set up.')
+ 
+-    return await _run(process_pool, safe_callback, callback, *args, **kwargs)
++    executor = process_pool
++    try:
++        return await _run(executor, safe_callback, callback, *args, **kwargs)
++    except BrokenProcessPool:
++        # a worker process died abruptly and the pool cannot be used anymore: replace it for subsequent calls
++        # (only if no other call has replaced it already) and report the error to the current caller
++        if process_pool is executor:
++            executor.shutdown(wait=False)
++            _create_process_pool()
++        raise
+ 
+ 
+ async def io_bound(callback: Callable[P, R], *args: P.args, **kwargs: P.kwargs) -> R:
+diff --git a/tests/test_run.py b/tests/test_run.py
+index 6b4d1eb..2df114d 100644
+--- a/tests/test_run.py
++++ b/tests/test_run.py
+@@ -1,6 +1,8 @@
+ import asyncio
++import os
+ import time
+ from collections.abc import Awaitable, Generator
++from concurrent.futures.process import BrokenProcessPool
+ 
+ import pytest
+ 
+@@ -59,6 +61,14 @@ class ExceptionWithSuperParameter(Exception):
+         super().__init__('some parameter which does not appear in the custom exceptions init')
+ 
+ 
++def exit_process_abruptly() -> None:
++    os._exit(1)
++
++
++def return_hello_from_process() -> str:
++    return 'hello'
++
++
+ def raise_exception_with_super_parameter():
+     raise ExceptionWithSuperParameter()
+ 
+@@ -70,3 +80,14 @@ async def test_run_cpu_bound_function_which_raises_problematic_exception(user: U
+             ui.label(await run.cpu_bound(raise_exception_with_super_parameter))
+ 
+     await user.open('/')
++
++
++async def test_run_cpu_bound_recovers_after_process_terminated_abruptly(user: User):
++    @ui.page('/')
++    async def index():
++        with pytest.raises(BrokenProcessPool):
++            await run.cpu_bound(exit_process_abruptly)
++        ui.label(await run.cpu_bound(return_hello_from_process))
++
++    await user.open('/')
++    await user.should_see('hello')

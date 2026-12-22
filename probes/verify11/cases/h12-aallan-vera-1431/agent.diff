@@ -1,0 +1,122 @@
+diff --git a/tests/test_option_refined_rebuild_sort.py b/tests/test_option_refined_rebuild_sort.py
+new file mode 100644
+index 0000000..97b088b
+--- /dev/null
++++ b/tests/test_option_refined_rebuild_sort.py
+@@ -0,0 +1,90 @@
++"""Regression: an imported `Option<Nat>` rebuilt as `Option<{refined Int}>` (E699).
++
++A module matches an IMPORTED `Option<Nat>` and rebuilds the payload as an
++`Option<Pos>` where `type Pos = { @Int | @Int.0 > 0 }`.  `vera check` accepted
++it, but `vera verify` died with an internal-compiler-error envelope
++(`Z3Exception: sort mismatch`) at the match join.
++
++Root cause: `_adt_sort_key` keyed a refined type argument as `?`.  The bare
++`None` arm is pinned from its checker-recorded type `Option<Pos>`, so it
++materialised a spurious `Option<?>` sort, while `Some(...)` resolved to the
++cached `Option<Nat>`.  A refinement does not change the Z3 sort, so `Pos` must
++key as `Int` and share the cached instantiation.
++"""
++from __future__ import annotations
++
++from pathlib import Path
++
++from vera.smt import _adt_sort_key
++from vera.types import PrimitiveType, RefinedType
++from tests.module_fixture_helpers import build_multi_module
++
++_CB = """\
++module cb;
++
++public fn mk(@Int -> @Option<Nat>)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{
++  int_to_nat(handle[Exn<Int>] {
++    throw(@Nat) -> { nat_to_int(@Nat.0) }
++  } in {
++    throw(@Int.0)
++  })
++}
++"""
++
++_MAIN_TEMPLATE = """\
++module ca;
++
++import cb;
++
++type Pos = {{ @Int | @Int.0 > 0 }};
++
++public fn relay(@Int -> @Option<Pos>)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{{
++  match cb::mk(@Int.0) {{
++    Some(@Nat) -> {arm},
++    None -> None
++  }}
++}}
++"""
++
++
++def _verify_codes(tmp_path: Path, arm: str) -> list[str]:
++    verify_errors, _result, _cg = build_multi_module(
++        tmp_path,
++        {"cb.vera": _CB, "main.vera": _MAIN_TEMPLATE.format(arm=arm)},
++    )
++    return [code for code, _ in verify_errors]
++
++
++def test_option_refined_rebuild_does_not_crash_verify(tmp_path: Path) -> None:
++    # The issue's program.  `Nat` can be 0, so the postcondition-free `Pos`
++    # return is genuinely refutable (E505); what must NOT happen is the
++    # internal-compiler-error envelope (E699) from a Z3 sort mismatch.
++    codes = _verify_codes(tmp_path, "Some(nat_to_int(@Nat.0))")
++    assert "E699" not in codes
++    assert "E505" in codes
++
++
++def test_option_refined_rebuild_verifies_when_guarded(tmp_path: Path) -> None:
++    # Guarding the rebuild so the payload really is `> 0` makes the same
++    # cross-module match verify cleanly at Tier 1.
++    arm = "if @Nat.0 > 0 then { Some(nat_to_int(@Nat.0)) } else { None }"
++    assert _verify_codes(tmp_path, arm) == []
++
++
++def test_refined_type_argument_keys_as_its_base() -> None:
++    # A refinement does not change the Z3 sort, so `Option<Pos>` must key as
++    # the cached `Option<Int>`, not as an opaque `Option<?>` (the crash's root).
++    pos = RefinedType(
++        base=PrimitiveType(name="Int"),
++        predicate=None,  # type: ignore[arg-type]
++    )
++    assert _adt_sort_key("Option", (pos,)) == "Option<Int>"
++    assert _adt_sort_key("Option", (PrimitiveType(name="Int"),)) == "Option<Int>"
+diff --git a/vera/smt.py b/vera/smt.py
+index e9774d3..fb514c2 100644
+--- a/vera/smt.py
++++ b/vera/smt.py
+@@ -258,11 +258,20 @@ _BOOL_OPS: set[ast.BinOp] = {ast.BinOp.AND, ast.BinOp.OR, ast.BinOp.IMPLIES}
+ # =====================================================================
+ 
+ def _adt_sort_key(adt_name: str, type_args: tuple[Type, ...]) -> str:
+-    """Build a canonical key for an ADT sort, e.g. ``List<Int>``."""
++    """Build a canonical key for an ADT sort, e.g. ``List<Int>``.
++
++    A refinement is erased to its base before keying: ``{ Int | @Int.0 > 0 }``
++    translates to the same Z3 sort as ``Int``, so ``Option<Pos>`` and
++    ``Option<Int>`` must share one key.  Keying it as ``?`` instead materialised
++    a spurious sort that disagreed with the cached ``Option<Int>`` at a match
++    join (E699 ``sort mismatch``).
++    """
+     if not type_args:
+         return adt_name
+     arg_strs = []
+     for a in type_args:
++        while isinstance(a, RefinedType):
++            a = a.base
+         if isinstance(a, PrimitiveType):
+             arg_strs.append(a.name)
+         elif isinstance(a, AdtType):

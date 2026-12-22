@@ -1,0 +1,125 @@
+diff --git a/scripts/check_e602_clean.py b/scripts/check_e602_clean.py
+index 122b45d..c748a09 100644
+--- a/scripts/check_e602_clean.py
++++ b/scripts/check_e602_clean.py
+@@ -27,16 +27,13 @@ Current allowlist groups (each entry tagged with its tracking issue):
+   produce wrong type-arg suffix and trap at runtime — real bug
+   in monomorphizer's apply_fn-in-match-arm type inference).
+ 
+-- **6 cases tracked by #655** (surfaced by this gate's first
+-  run across `examples/*.vera` + `tests/conformance/*.vera`):
+-  5 user-code generics with spurious warnings (`identity`,
+-  `const`, `is_some`, `are_equal`, `cmp_sign` — mono clones
+-  work), plus 1 real codegen gap (`head` over a refinement-
+-  alias-of-Array param — calling `head([1,2,3])` actually
+-  fails with `unknown func: $head`).
++- **#655 Layer-1 surfaced cases** (`identity`, `const`, `is_some`,
++  `are_equal`, `cmp_sign`, `head`) are resolved: the generic
++  template warnings are suppressed once a mono clone compiles,
++  and `head` over a refinement-of-Array alias now translates.
+ 
+ See `ALLOWED_SKIPS` below for the full table with per-entry
+-diagnoses and #604 / #655 for the underlying bug tracking.
++diagnoses and #604 for the underlying bug tracking.
+ """
+ 
+ from __future__ import annotations
+@@ -92,15 +89,6 @@ ALLOWED_SKIPS: dict[str, tuple[str, int, str]] = {
+     # generics now produces a working mono clone with no template
+     # noise.  See PR #659 for the fix.
+ 
+-    # ----- Real codegen gap tracked by #655 (Shape B — non-generic
+-    # refinement-of-Array param) -----
+-    "head": (
+-        "E602", 655,
+-        "Non-generic, takes @NonEmptyArray (refinement-of-Array "
+-        "alias) param.  IndexExpr translator returns None for "
+-        "@NonEmptyArray.0[0] — calling head() actually fails "
+-        "with 'unknown func: $head'.  Real bug.",
+-    ),
+ }
+ 
+ 
+diff --git a/tests/test_codegen.py b/tests/test_codegen.py
+index dfacf60..b9b023e 100644
+--- a/tests/test_codegen.py
++++ b/tests/test_codegen.py
+@@ -18105,3 +18105,62 @@ public fn main(@Unit -> @Bool)
+ }
+ """
+         assert _run(src) == 1
++
++
++class TestRefinementArrayAliasIndex:
++    """Index access through a refinement-of-Array type alias.
++
++    ``type NonEmptyArray = { @Array<Int> | ... }`` declares an alias
++    whose body is a RefinementType wrapping an Array.  Indexing a
++    parameter of that alias type (``@NonEmptyArray.0[0]``) must resolve
++    the element type through the refinement; before the fix the
++    translator returned None and the function was silently dropped,
++    so calling it failed with ``unknown func: $head``.
++    """
++
++    _HEAD_SRC = """
++type NonEmptyArray = { @Array<Int> | array_length(@Array<Int>.0) > 0 };
++
++private fn head(@NonEmptyArray -> @Int)
++  requires(true) ensures(true) effects(pure)
++{
++  @NonEmptyArray.0[0]
++}
++
++public fn main(@Unit -> @Int)
++  requires(true) ensures(true) effects(pure)
++{
++  head([42, 13, 99])
++}
++"""
++
++    def test_head_over_refinement_array_alias_runs(self) -> None:
++        """head([42, 13, 99]) returns the first element."""
++        assert _run(self._HEAD_SRC) == 42
++
++    def test_index_refinement_array_alias_other_positions(self) -> None:
++        """Non-zero indices through the refinement alias load correctly."""
++        src = self._HEAD_SRC.replace(
++            "@NonEmptyArray.0[0]", "@NonEmptyArray.0[2]"
++        )
++        assert _run(src) == 99
++
++    def test_index_alias_of_refinement_array_chain(self) -> None:
++        """An alias of the refinement alias also resolves the element type."""
++        src = self._HEAD_SRC.replace(
++            "type NonEmptyArray = { @Array<Int> | array_length(@Array<Int>.0) > 0 };",
++            "type NonEmptyArray = { @Array<Int> | array_length(@Array<Int>.0) > 0 };\n"
++            "type Chained = NonEmptyArray;",
++        ).replace("head(@NonEmptyArray -> @Int)", "head(@Chained -> @Int)").replace(
++            "@NonEmptyArray.0[0]", "@Chained.0[1]"
++        )
++        assert _run(src) == 13
++
++    def test_refinement_array_alias_no_skip_warning(self) -> None:
++        """Compiling emits no E602 skip warning for the function."""
++        result = _compile_ok(self._HEAD_SRC)
++        skips = [
++            d for d in result.diagnostics
++            if d.error_code == "E602" and "head" in d.description
++        ]
++        assert not skips, f"Unexpected skip warning(s): {skips}"
+diff --git a/vera/wasm/inference.py b/vera/wasm/inference.py
+index 36ef2ac..7ba59e6 100644
+--- a/vera/wasm/inference.py
++++ b/vera/wasm/inference.py
+@@ -1324,6 +1324,11 @@ class InferenceMixin:
+         # which we don't attempt here.
+         if type_name in self._type_aliases:
+             target = self._type_aliases[type_name]
++            # Refinement-over-Array aliases (`type NonEmptyArray =
++            # { @Array<Int> | ... }`) carry the Array in `base_type`;
++            # unwrap any refinement layers so the element type resolves.
++            while isinstance(target, ast.RefinementType):
++                target = target.base_type
+             if isinstance(target, ast.NamedType):
+                 return self._alias_array_element(target.name, target.type_args)
+         return None

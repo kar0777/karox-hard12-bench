@@ -1,0 +1,257 @@
+diff --git a/faststream/confluent/response.py b/faststream/confluent/response.py
+index c15fd3d..1cb0568 100644
+--- a/faststream/confluent/response.py
++++ b/faststream/confluent/response.py
+@@ -1,3 +1,4 @@
++from collections.abc import Sequence
+ from typing import TYPE_CHECKING, Any, Union
+ 
+ from typing_extensions import override
+@@ -9,6 +10,7 @@ from faststream.response.response import (
+     Response,
+     extract_per_message_keys_and_bodies,
+     key_for_index,
++    remap_per_message_keys,
+ )
+ 
+ if TYPE_CHECKING:
+@@ -98,11 +100,33 @@ class KafkaPublishCommand(BatchPublishCommand):
+         self.timeout = timeout
+ 
+         # per-message keys support
++        # keys are aligned with ``batch_bodies``; the setter keeps them in sync
++        self._per_message_keys: tuple[Any | None, ...] = ()
+         keys, normalized = extract_per_message_keys_and_bodies(self.batch_bodies)
+         if normalized is not None:
+             self.batch_bodies = normalized
+         self._per_message_keys = keys
+ 
++    @property
++    def batch_bodies(self) -> tuple[Any, ...]:
++        if self.body is not None:
++            return (self.body, *self.extra_bodies)
++        return self.extra_bodies
++
++    @batch_bodies.setter
++    def batch_bodies(self, value: Sequence[Any]) -> None:
++        bodies = tuple(value)
++        # keys follow their bodies when a middleware reorders or filters the batch
++        self._per_message_keys = remap_per_message_keys(
++            self.batch_bodies, self._per_message_keys, bodies
++        )
++        if len(bodies) == 0:
++            self.body = None
++            self.extra_bodies = ()
++        else:
++            self.body = bodies[0]
++            self.extra_bodies = bodies[1:]
++
+     @classmethod
+     def from_cmd(
+         cls,
+diff --git a/faststream/kafka/response.py b/faststream/kafka/response.py
+index 18da6b4..7a7ff63 100644
+--- a/faststream/kafka/response.py
++++ b/faststream/kafka/response.py
+@@ -1,3 +1,4 @@
++from collections.abc import Sequence
+ from typing import TYPE_CHECKING, Any, Union
+ 
+ from typing_extensions import override
+@@ -9,6 +10,7 @@ from faststream.response.response import (
+     Response,
+     extract_per_message_keys_and_bodies,
+     key_for_index,
++    remap_per_message_keys,
+ )
+ 
+ if TYPE_CHECKING:
+@@ -98,11 +100,33 @@ class KafkaPublishCommand(BatchPublishCommand):
+         self.timeout = timeout
+ 
+         # per-message keys support
++        # keys are aligned with ``batch_bodies``; the setter keeps them in sync
++        self._per_message_keys: tuple[Any | None, ...] = ()
+         keys, normalized = extract_per_message_keys_and_bodies(self.batch_bodies)
+         if normalized is not None:
+             self.batch_bodies = normalized
+         self._per_message_keys = keys
+ 
++    @property
++    def batch_bodies(self) -> tuple[Any, ...]:
++        if self.body is not None:
++            return (self.body, *self.extra_bodies)
++        return self.extra_bodies
++
++    @batch_bodies.setter
++    def batch_bodies(self, value: Sequence[Any]) -> None:
++        bodies = tuple(value)
++        # keys follow their bodies when a middleware reorders or filters the batch
++        self._per_message_keys = remap_per_message_keys(
++            self.batch_bodies, self._per_message_keys, bodies
++        )
++        if len(bodies) == 0:
++            self.body = None
++            self.extra_bodies = ()
++        else:
++            self.body = bodies[0]
++            self.extra_bodies = bodies[1:]
++
+     @classmethod
+     def from_cmd(
+         cls,
+diff --git a/faststream/response/response.py b/faststream/response/response.py
+index 0d69e30..3214d72 100644
+--- a/faststream/response/response.py
++++ b/faststream/response/response.py
+@@ -217,3 +217,40 @@ def key_for_index(
+         return default_key
+ 
+     return k if k is not None else default_key
++
++
++def remap_per_message_keys(
++    previous_bodies: Sequence[Any],
++    previous_keys: Sequence[Any | None],
++    new_bodies: Sequence[Any],
++) -> tuple[Any | None, ...]:
++    """Re-associate per-message keys with a replaced batch of bodies.
++
++    Each new body takes the key of the previous body it corresponds to, so keys
++    follow their bodies when a batch is reordered or filtered. A body is matched
++    by identity first, then by equality, consuming each previous entry at most once.
++    Bodies without a match get no per-message key (``None``).
++
++    If there are no per-message keys, an empty tuple is returned.
++    """
++    if not previous_keys:
++        return ()
++
++    available = list(range(len(previous_bodies)))
++    new_keys: list[Any | None] = []
++    for body in new_bodies:
++        match = next(
++            (i for i in available if previous_bodies[i] is body),
++            None,
++        )
++        if match is None:
++            match = next(
++                (i for i in available if previous_bodies[i] == body),
++                None,
++            )
++        if match is None:
++            new_keys.append(None)
++        else:
++            available.remove(match)
++            new_keys.append(previous_keys[match])
++    return tuple(new_keys)
+diff --git a/tests/brokers/confluent/test_publish_command.py b/tests/brokers/confluent/test_publish_command.py
+index 948492f..aaccdad 100644
+--- a/tests/brokers/confluent/test_publish_command.py
++++ b/tests/brokers/confluent/test_publish_command.py
+@@ -2,6 +2,7 @@ import pytest
+ 
+ from faststream.confluent.response import KafkaPublishCommand, KafkaResponse
+ from faststream.response import ensure_response
++from faststream.response.publish_type import PublishType
+ from tests.brokers.base.publish_command import BatchPublishCommandTestcase
+ 
+ 
+@@ -15,3 +16,42 @@ class TestPublishCommand(BatchPublishCommandTestcase):
+         assert cmd.body == 1
+         assert cmd.headers == {"1": 1}
+         assert cmd.key == b"1"
++
++    def test_per_message_keys_follow_bodies_after_batch_bodies_reassignment(
++        self,
++    ) -> None:
++        cmd = self.publish_command_cls(
++            KafkaResponse("body-A", key=b"key-A"),
++            KafkaResponse("body-B", key=b"key-B"),
++            KafkaResponse("body-C", key=b"key-C"),
++            topic="topic",
++            _publish_type=PublishType.PUBLISH,
++        )
++
++        def delivered() -> list[tuple[object, object]]:
++            return [(body, cmd.key_for(i)) for i, body in enumerate(cmd.batch_bodies)]
++
++        cmd.batch_bodies = tuple(reversed(cmd.batch_bodies))
++        assert delivered() == [
++            ("body-C", b"key-C"),
++            ("body-B", b"key-B"),
++            ("body-A", b"key-A"),
++        ]
++
++        cmd.batch_bodies = cmd.batch_bodies[1:]
++        assert delivered() == [("body-B", b"key-B"), ("body-A", b"key-A")]
++
++    def test_per_message_keys_fall_back_to_default_for_unknown_bodies(
++        self,
++    ) -> None:
++        cmd = self.publish_command_cls(
++            KafkaResponse("body-A", key=b"key-A"),
++            "plain",
++            topic="topic",
++            _publish_type=PublishType.PUBLISH,
++            key=b"default",
++        )
++
++        cmd.batch_bodies = ("replaced", "body-A")
++
++        assert [cmd.key_for(i) for i in range(2)] == [b"default", b"key-A"]
+diff --git a/tests/brokers/kafka/test_publish_command.py b/tests/brokers/kafka/test_publish_command.py
+index 3708e3e..a21d986 100644
+--- a/tests/brokers/kafka/test_publish_command.py
++++ b/tests/brokers/kafka/test_publish_command.py
+@@ -2,6 +2,7 @@ import pytest
+ 
+ from faststream.kafka.response import KafkaPublishCommand, KafkaResponse
+ from faststream.response import ensure_response
++from faststream.response.publish_type import PublishType
+ from tests.brokers.base.publish_command import BatchPublishCommandTestcase
+ 
+ 
+@@ -15,3 +16,42 @@ class TestPublishCommand(BatchPublishCommandTestcase):
+         assert cmd.body == 1
+         assert cmd.headers == {"1": 1}
+         assert cmd.key == b"1"
++
++    def test_per_message_keys_follow_bodies_after_batch_bodies_reassignment(
++        self,
++    ) -> None:
++        cmd = self.publish_command_cls(
++            KafkaResponse("body-A", key=b"key-A"),
++            KafkaResponse("body-B", key=b"key-B"),
++            KafkaResponse("body-C", key=b"key-C"),
++            topic="topic",
++            _publish_type=PublishType.PUBLISH,
++        )
++
++        def delivered() -> list[tuple[object, object]]:
++            return [(body, cmd.key_for(i)) for i, body in enumerate(cmd.batch_bodies)]
++
++        cmd.batch_bodies = tuple(reversed(cmd.batch_bodies))
++        assert delivered() == [
++            ("body-C", b"key-C"),
++            ("body-B", b"key-B"),
++            ("body-A", b"key-A"),
++        ]
++
++        cmd.batch_bodies = cmd.batch_bodies[1:]
++        assert delivered() == [("body-B", b"key-B"), ("body-A", b"key-A")]
++
++    def test_per_message_keys_fall_back_to_default_for_unknown_bodies(
++        self,
++    ) -> None:
++        cmd = self.publish_command_cls(
++            KafkaResponse("body-A", key=b"key-A"),
++            "plain",
++            topic="topic",
++            _publish_type=PublishType.PUBLISH,
++            key=b"default",
++        )
++
++        cmd.batch_bodies = ("replaced", "body-A")
++
++        assert [cmd.key_for(i) for i in range(2)] == [b"default", b"key-A"]

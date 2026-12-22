@@ -1,0 +1,50 @@
+diff --git a/tests/test_serve_port_collision.py b/tests/test_serve_port_collision.py
+index 6e3f84d..d60e61b 100644
+--- a/tests/test_serve_port_collision.py
++++ b/tests/test_serve_port_collision.py
+@@ -371,3 +371,26 @@ def test_claim_loopback_port_releases_fd():
+     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+         probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+         probe.bind(("127.0.0.1", port))  # would raise if leaked
++
++
++@pytest.mark.parametrize("bad_port", [65536, 70000, 99999, -1])
++def test_serve_preflight_out_of_range_port_is_friendly_error(bad_port, capsys):
++    """An out-of-range ``--port`` must produce the actionable
++    "out of range" message and exit 1, not a raw ``OverflowError``
++    traceback from ``socket.bind()``."""
++    from vllm_mlx import cli
++
++    with pytest.raises(SystemExit) as exc:
++        cli._port_preflight_or_die("127.0.0.1", bad_port, model="m")
++    assert exc.value.code == 1
++    out = capsys.readouterr().out
++    assert f"--port {bad_port} is out of range. Ports must be 0-65535." in out
++
++
++def test_serve_preflight_port_zero_is_still_accepted(capsys):
++    """``--port 0`` is valid (OS picks an ephemeral port) and must not
++    trip the range check."""
++    from vllm_mlx import cli
++
++    cli._port_preflight_or_die("127.0.0.1", 0, model="m")
++    assert "out of range" not in capsys.readouterr().out
+diff --git a/vllm_mlx/cli.py b/vllm_mlx/cli.py
+index ebf8f14..067adf7 100644
+--- a/vllm_mlx/cli.py
++++ b/vllm_mlx/cli.py
+@@ -295,6 +295,14 @@ def _port_preflight_or_die(host: str, port: int, *, model: str) -> None:
+     """
+     import socket
+ 
++    # ``bind()`` raises OverflowError (not OSError) for ports outside
++    # 0-65535, which would escape the collision handler below as a raw
++    # traceback. Reject it up front with the same actionable style.
++    # Port 0 is valid: the OS picks an ephemeral port.
++    if not (0 <= port <= 65535):
++        print(f"\n  Error: --port {port} is out of range. Ports must be 0-65535.")
++        sys.exit(1)
++
+     wildcards = _wildcard_host_aliases()
+     if host in wildcards:
+         # Probe the requested wildcard FIRST (so a LAN-side port

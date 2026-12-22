@@ -1,0 +1,42 @@
+diff --git a/linopy/expressions.py b/linopy/expressions.py
+index dd8c5c6..74b9147 100644
+--- a/linopy/expressions.py
++++ b/linopy/expressions.py
+@@ -333,6 +333,15 @@ class LinearExpressionGroupby:
+             )
+ 
+         group = _resolve_group(self.group, self.data)
++        # A DataArray grouper spanning several data dims defines groups jointly
++        # over all of them, which the fast path cannot express; use the native
++        # xarray groupby. (Dims that are not data dims are multikey columns.)
++        if (
++            isinstance(group, DataArray)
++            and group.ndim > 1
++            and set(group.dims) <= set(self.data.dims)
++        ):
++            use_fallback = True
+ 
+         multikey_frame = (
+             None if use_fallback else _multikey_value_frame(group, self.data)
+diff --git a/test/test_linear_expression.py b/test/test_linear_expression.py
+index 0294fe0..713556c 100644
+--- a/test/test_linear_expression.py
++++ b/test/test_linear_expression.py
+@@ -2986,3 +2986,17 @@ class TestJoinParameter:
+             const = xr.DataArray([2, 3, 4], dims=["i"], coords={"i": [1, 2, 3]})
+             result = quad.mul(const, join="inner")
+             assert list(result.indexes["i"]) == [1, 2, 3]
++
++
++def test_linear_expression_groupby_nd_dataarray_grouper_sum() -> None:
++    grp = xr.DataArray(
++        [[1, 1], [2, 2]], dims=["i", "j"], coords={"i": [0, 1], "j": [0, 1]}
++    ).rename("g")
++    m = Model()
++    v = m.add_variables(
++        coords=[[0, 1], [0, 1], [0, 1]], dims=["i", "j", "k"], name="v"
++    )
++    result = v.groupby(grp).sum()
++    expected = v.groupby(grp).sum(use_fallback=True)
++    assert result.dims == ("g", "k", TERM_DIM)
++    assert_linequal(result, expected)

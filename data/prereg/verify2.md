@@ -98,3 +98,8 @@ verdict that goes from passed or incomplete (dev19) to FAILED on a solved task i
 **verify10 result (run 50960692856, dev24): condition met.** 5 FAILED among the solved, the same five tasks as with dev19; no solved task went from passed or
 incomplete to FAILED. One more unsolved task is FAILED now (conan-20088: an edited test that still fails). Evaluator: the pattern now knows the
 wording "so your change probably broke them", checked on verify9 too (its counts do not change).
+
+# verify11 — 6.0.0b8.dev26 (written 2026-12-22 06:02 before its run)
+verify10's 53 tasks once more. dev25-26 (sixth review): a new test that did not run fails the check, inherited tests are judged by their own classes.
+Condition for using dev26 in a later run: the same as verify10's; every change of a verdict against dev24 is read and explained. The A/B fc1g2 goes on
+with dev24 unchanged.
