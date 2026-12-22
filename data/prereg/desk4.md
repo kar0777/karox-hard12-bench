@@ -15,3 +15,13 @@ Rule
 - NOT BEHIND: within 1.0 of the better rival, or above, on at least 3 of 4 tasks and no such gap in the checks. Then the topic is closed.
 - Anything else: UNCLEAR, reported as such. 8 pages per CLI cannot show small differences, and "better rival" picks the higher of two noisy means,
   which leans against KaroX.
+
+## Addendum 2026-12-23 00:50 (local), after 6 of 24 runs; no page or picture had been opened, only times, sizes and logs
+Seen in the logs: KaroX sends no reasoning effort and takes the server's default; the model then thinks far less than under the rivals (kanban: 1.5k
+characters against 68k in Claude Code and 269k in ZCode; lighthouse 31k, 136-171k, 306k). KaroX's own table gives "max" as this model's default. Earlier
+duels were not affected: there every arm got the same explicit effort.
+Second run, queued behind the first: `karoxmax` = the same build with `--effort max`, the same 4 tasks x 2. Its pages go into the same blind sheets.
+- The rule above still judges `karox` as shipped.
+- Thinking is taken as the cause if karoxmax's mean picture score over the 4 tasks is at least 1.0 above karox's and its check share is not lower.
+  Then the default is changed and confirmed on tasks other than these. If not, the default stays and the cause is looked for elsewhere.
+- These arms do not run interleaved with the others, so their times are only a rough guide.

@@ -1,30 +1,14 @@
 {
  "result": "index.html",
  "runs": [
-  "lighthouse.karox-1",
-  "lighthouse.claude_code-1",
-  "lighthouse.zcode-1",
-  "kanban.claude_code-1",
-  "kanban.zcode-1",
-  "kanban.karox-1",
-  "clockwork.zcode-1",
-  "clockwork.karox-1",
-  "clockwork.claude_code-1",
-  "sales.karox-1",
-  "sales.claude_code-1",
-  "sales.zcode-1",
-  "lighthouse.zcode-2",
-  "lighthouse.karox-2",
-  "lighthouse.claude_code-2",
-  "kanban.karox-2",
-  "kanban.claude_code-2",
-  "kanban.zcode-2",
-  "clockwork.claude_code-2",
-  "clockwork.zcode-2",
-  "clockwork.karox-2",
-  "sales.zcode-2",
-  "sales.karox-2",
-  "sales.claude_code-2"
+  "lighthouse.karoxmax-1",
+  "kanban.karoxmax-1",
+  "clockwork.karoxmax-1",
+  "sales.karoxmax-1",
+  "lighthouse.karoxmax-2",
+  "kanban.karoxmax-2",
+  "clockwork.karoxmax-2",
+  "sales.karoxmax-2"
  ],
  "site": "https://freeinference.org",
  "model": "glm-5.3-flash",
@@ -35,5 +19,10 @@
  ],
  "claude_code": "2.1.354",
  "zcode_commit": "82a618d43999f50b22115cfba5d602ec2c6b9e8b",
- "limit_minutes": 50
+ "limit_minutes": 50,
+ "karoxmax_flags": [
+  "--final-check",
+  "--effort",
+  "max"
+ ]
 }

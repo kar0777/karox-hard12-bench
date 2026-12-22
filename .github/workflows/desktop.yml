@@ -41,7 +41,7 @@ jobs:
           get() { python -c "import json,sys;print(json.load(open('desktop/run.json'))[sys.argv[1]])" "$1"; }
           t="${RUN%%.*}"; arm="${RUN#*.}"; arm="${arm%-*}"; echo "TASK=$t" >> "$GITHUB_ENV"; echo "ARM=$arm" >> "$GITHUB_ENV"
           case "$arm" in
-          karox) python -m pip install -q "wheels/$(get karox_wheel)"; karox --version ;;
+          karox|karoxmax) python -m pip install -q "wheels/$(get karox_wheel)"; karox --version ;;
           claude_code) npm i -g --silent "@anthropic-ai/claude-code@$(get claude_code)"; claude --version ;;
           zcode)
             npm i -g --silent pnpm@10.33.2
