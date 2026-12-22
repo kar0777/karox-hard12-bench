@@ -1,5 +1,5 @@
 name: desktop
-# KaroX as on an ordinary PC (desktop/README.md); starts when desktop/run.json changes
+# KaroX, Claude Code and ZCode as on an ordinary PC (desktop/README.md); starts when desktop/run.json changes
 on:
   push:
     branches: [devin/bench]
@@ -15,33 +15,46 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: p
-        run: python3 -c "import json;print('n='+json.dumps(list(range(1,json.load(open('desktop/run.json'))['attempts']+1))))" >> "$GITHUB_OUTPUT"
+        run: python3 -c "import json;print('n='+json.dumps(json.load(open('desktop/run.json'))['runs']))" >> "$GITHUB_OUTPUT"
   pc:
     needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: 355
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 1  # the free lane answers one request at a time
       matrix:
-        attempt: ${{ fromJson(needs.plan.outputs.n) }}
+        run: ${{ fromJson(needs.plan.outputs.n) }}
+    name: ${{ matrix.run }}
     defaults: {run: {shell: bash}}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - name: Install KaroX like a user
-        run: |
-          python -m pip install -q "wheels/$(python -c "import json;print(json.load(open('desktop/run.json'))['wheel'])")"
-          karox --version
-          python -c "from karox6.tools.browser import find_browser as f; print('browser', f())"
-          node --version; git --version
-      - name: Run KaroX
-        timeout-minutes: 330
+      - uses: actions/setup-node@v4
+        with: {node-version: "24.14.0"}
+      - name: Install the CLI like a user
         env:
-          KAROX_API_KEY: ${{ secrets.FREEINFERENCE_API_KEY }}
-        run: python -X utf8 desktop/run.py out
+          RUN: ${{ matrix.run }}
+        run: |
+          get() { python -c "import json,sys;print(json.load(open('desktop/run.json'))[sys.argv[1]])" "$1"; }
+          arm="${RUN%-*}"; echo "ARM=$arm" >> "$GITHUB_ENV"
+          case "$arm" in
+          karox) python -m pip install -q "wheels/$(get karox_wheel)"; karox --version ;;
+          claude_code) npm i -g --silent "@anthropic-ai/claude-code@$(get claude_code)"; claude --version ;;
+          zcode)
+            npm i -g --silent pnpm@10.33.2
+            git init -q "$HOME/zcode-src"; cd "$HOME/zcode-src"
+            git fetch -q --depth 1 https://github.com/zai-org/ZCode.git "$(cd "$GITHUB_WORKSPACE"; get zcode_commit)"; git checkout -q FETCH_HEAD
+            (pnpm install --frozen-lockfile && pnpm --filter @zcode/cli... build) > "$HOME/zcode-build.log" 2>&1 || { tail -60 "$HOME/zcode-build.log"; exit 1; }
+            z="$PWD/apps/zcode-cli/packages/cli/dist/zcode.cjs"; echo "ZCODE_CJS=$z" >> "$GITHUB_ENV"; node "$z" --version; node "$z" doctor --json ;;
+          esac
+      - name: Run it
+        timeout-minutes: 320
+        env:
+          LANE_KEY: ${{ secrets.FREEINFERENCE_API_KEY }}
+        run: python -X utf8 desktop/run.py out "$ARM"
       - name: Pictures of the result
         if: always()
         timeout-minutes: 15
@@ -50,4 +63,4 @@ jobs:
           shootenv/bin/python -X utf8 desktop/shoot.py out/result.html out/shots
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: "desktop-${{ matrix.attempt }}", path: out, retention-days: 30, include-hidden-files: true}
+        with: {name: "desktop-${{ matrix.run }}", path: out, retention-days: 30, include-hidden-files: true}

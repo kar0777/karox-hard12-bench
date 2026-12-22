@@ -1,13 +1,12 @@
 {
- "task": "aquarium",
- "result": "aquarium-test.html",
- "attempts": 2,
- "wheel": "karox6-6.0.0b8.dev27-py3-none-any.whl",
- "provider": "openai-chat",
- "base_url": "https://freeinference.org/v1",
+ "task": "smoke",
+ "result": "cube.html",
+ "runs": ["zcode-1", "claude_code-1"],
+ "site": "https://freeinference.org",
  "model": "glm-5.3-flash",
  "context_window": 1000000,
- "flags": [
-  "--final-check"
- ]
+ "karox_wheel": "karox6-6.0.0b8.dev27-py3-none-any.whl",
+ "karox_flags": ["--final-check"],
+ "claude_code": "2.1.354",
+ "zcode_commit": "82a618d43999f50b22115cfba5d602ec2c6b9e8b"
 }
