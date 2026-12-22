@@ -1,0 +1,56 @@
+diff --git a/darts/models/forecasting/forecasting_model.py b/darts/models/forecasting/forecasting_model.py
+index 50c7695..76f9c01 100644
+--- a/darts/models/forecasting/forecasting_model.py
++++ b/darts/models/forecasting/forecasting_model.py
+@@ -119,11 +119,14 @@ class ModelMeta(ABCMeta):
+         # 4) update defaults with actual model call parameters and store
+         all_params.update(kwargs)
+ 
+-        # 5) save parameters in model
+-        cls._model_call = all_params
++        # 5) create the instance and save parameters in it before `__init__` is called. Parameters are stored per
++        # instance (not on the class) so that concurrent model creations (e.g. in threads) do not interfere.
++        instance = cls.__new__(cls)
++        instance._model_call = all_params
+ 
+         # 6) call model
+-        return super().__call__(**all_params)
++        instance.__init__(**all_params)
++        return instance
+ 
+ 
+ class ForecastingModel(ABC, metaclass=ModelMeta):
+@@ -2663,7 +2666,7 @@ class ForecastingModel(ABC, metaclass=ModelMeta):
+     def _extract_model_creation_params(self):
+         """extracts immutable model creation parameters from `ModelMeta` and deletes reference."""
+         model_params = copy.deepcopy(self._model_call)
+-        del self.__class__._model_call
++        del self._model_call
+         return model_params
+ 
+     def untrained_model(self):
+diff --git a/darts/tests/models/forecasting/test_sklearn_models.py b/darts/tests/models/forecasting/test_sklearn_models.py
+index 004fca5..ca13f06 100644
+--- a/darts/tests/models/forecasting/test_sklearn_models.py
++++ b/darts/tests/models/forecasting/test_sklearn_models.py
+@@ -4730,3 +4730,20 @@ class TestSKLearnModelInputValidation:
+         preds = np.array([1.1, 2.1, 3.1])
+         with pytest.raises(ValueError, match="Quantile must be between 0 and 1"):
+             xgb_quantile_loss(labels, preds, quantile=1.5)
++
++
++class TestModelCreationParamsIsolation:
++    def test_nested_model_creation_keeps_outer_params(self):
++        # creation params must be stored per instance: constructing another instance of the same class while
++        # an instance is being initialized (as happens with concurrent creation) must not affect the outer one
++        class _NestedCreationLinearRegression(LinearRegressionModel):
++            def __init__(self, lags=3, nested=False, **kwargs):
++                if not nested:
++                    self.inner_model = _NestedCreationLinearRegression(lags=7, nested=True)
++                super().__init__(lags=lags, **kwargs)
++
++        model = _NestedCreationLinearRegression(lags=2)
++        assert model.model_params["lags"] == 2
++        assert model.inner_model.model_params["lags"] == 7
++        assert not hasattr(_NestedCreationLinearRegression, "_model_call")
++        assert not hasattr(model, "_model_call")

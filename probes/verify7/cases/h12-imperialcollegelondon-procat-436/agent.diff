@@ -1,0 +1,324 @@
+diff --git a/main/migrations/0025_rse_team_group.py b/main/migrations/0025_rse_team_group.py
+new file mode 100644
+index 0000000..a8fb66f
+--- /dev/null
++++ b/main/migrations/0025_rse_team_group.py
+@@ -0,0 +1,17 @@
++from django.db import migrations
++
++from .. import utils
++
++
++class Migration(migrations.Migration):
++
++    dependencies = [
++        ('main', '0024_alter_project_status'),
++    ]
++
++    operations = [
++        migrations.RunPython(
++            code=utils.create_RSE_team_group,
++            reverse_code=utils.destroy_RSE_team_group,
++        ),
++    ]
+diff --git a/main/utils.py b/main/utils.py
+index 943c0d2..2c878d2 100644
+--- a/main/utils.py
++++ b/main/utils.py
+@@ -65,6 +65,16 @@ def destroy_HoRSE_group(*args: Any) -> None:  # type: ignore [explicit-any]
+     Group.objects.filter(name="HoRSE").delete()
+ 
+ 
++def create_RSE_team_group(*args: Any) -> None:  # type: ignore [explicit-any]
++    """Create RSE Team group."""
++    Group.objects.get_or_create(name="RSE Team")[0]
++
++
++def destroy_RSE_team_group(*args: Any) -> None:  # type: ignore [explicit-any]
++    """Delete RSE Team group."""
++    Group.objects.filter(name="RSE Team").delete()
++
++
+ def get_logged_hours(
+     entries: Iterable["TimeEntry"],
+ ) -> tuple[float, str]:
+diff --git a/main/views.py b/main/views.py
+index 35ff2a5..75fedd9 100644
+--- a/main/views.py
++++ b/main/views.py
+@@ -3,7 +3,7 @@
+ from typing import Any
+ 
+ import bokeh
+-from django.contrib.auth.mixins import LoginRequiredMixin
++from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+ from django.forms import Form, ModelForm
+ from django.http import HttpResponse
+ from django.urls import reverse_lazy
+@@ -20,6 +20,21 @@ from django_tables2 import RequestConfig, SingleTableMixin
+ from . import forms, models, plots, report, tables
+ 
+ 
++class GroupRequiredMixin(UserPassesTestMixin):
++    """Restrict access to members of a group (or superusers).
++
++    Anonymous users are redirected to the login page, while authenticated users
++    outside the group receive a 403 response.
++    """
++
++    group_name: str | None = None
++
++    def test_func(self) -> bool:
++        """Check the user belongs to the required group or is a superuser."""
++        user = self.request.user  # type: ignore [attr-defined]
++        return user.is_superuser or user.groups.filter(name=self.group_name).exists()
++
++
+ class RegistrationView(CreateView):  # type: ignore [type-arg]
+     """View to register new users.
+ 
+@@ -64,17 +79,19 @@ class ProjectsListView(LoginRequiredMixin, FilterView):
+         return context
+ 
+ 
+-class FundingListView(LoginRequiredMixin, SingleTableMixin, ListView):  # type: ignore [type-arg]
++class FundingListView(GroupRequiredMixin, SingleTableMixin, ListView):  # type: ignore [type-arg]
+     """View to display the funding list for all projects."""
+ 
++    group_name = "RSE Team"
+     model = models.Funding
+     table_class = tables.FundingTable
+     template_name = "main/funding.html"
+ 
+ 
+-class CapacitiesListView(LoginRequiredMixin, SingleTableMixin, FilterView):
++class CapacitiesListView(GroupRequiredMixin, SingleTableMixin, FilterView):
+     """View to display the list of capacities."""
+ 
++    group_name = "RSE Team"
+     model = models.Capacity
+     table_class = tables.CapacityTable
+     template_name = "main/capacities.html"
+@@ -109,9 +126,10 @@ class CustomBaseDetailView(LoginRequiredMixin, UpdateView):  # type: ignore [typ
+         return form
+ 
+ 
+-class ProjectDetailView(CustomBaseDetailView):
++class ProjectDetailView(GroupRequiredMixin, CustomBaseDetailView):
+     """View to view details of a project."""
+ 
++    group_name = "RSE Team"
+     model = models.Project
+     template_name = "main/project_detail.html"
+ 
+@@ -132,9 +150,10 @@ class ProjectDetailView(CustomBaseDetailView):
+         return context
+ 
+ 
+-class FundingDetailView(CustomBaseDetailView):
++class FundingDetailView(GroupRequiredMixin, CustomBaseDetailView):
+     """View to view details of project funding."""
+ 
++    group_name = "RSE Team"
+     model = models.Funding
+     template_name = "main/funding_detail.html"
+ 
+diff --git a/pyproject.toml b/pyproject.toml
+index 7c618ee..f608982 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -6,7 +6,7 @@ authors = [
+     { name = "Diego Alonso Alvarez", email = "d.alonso-alvarez@imperial.ac.uk" },
+     { name = "Imperial College London RSE Team", email = "ict-rse-team@imperial.ac.uk" },
+ ]
+-requires-python = ">=3.13"
++requires-python = ">=3.12"
+ dependencies = [
+     "django",
+     "django-bootstrap5",
+diff --git a/tests/conftest.py b/tests/conftest.py
+index e0b56cd..f13e248 100644
+--- a/tests/conftest.py
++++ b/tests/conftest.py
+@@ -27,6 +27,17 @@ def auth_client(user) -> Client:
+     return client
+ 
+ 
++@pytest.fixture
++def rse_client(user) -> Client:
++    """Return an authenticated client for a member of the RSE Team group."""
++    from django.contrib.auth.models import Group
++
++    user.groups.add(Group.objects.get_or_create(name="RSE Team")[0])
++    client = Client()
++    client.force_login(user)
++    return client
++
++
+ @pytest.fixture
+ def department():
+     """Provides a default department object."""
+diff --git a/tests/main/test_utils.py b/tests/main/test_utils.py
+index a2a5468..5c5a4ef 100644
+--- a/tests/main/test_utils.py
++++ b/tests/main/test_utils.py
+@@ -33,6 +33,18 @@ def test_create_destroy_horse_group():
+     assert Group.objects.filter(name="HoRSE").exists()
+ 
+ 
++@pytest.mark.django_db
++def test_create_destroy_rse_team_group():
++    """Roundtrip check of creation and destruction of the RSE Team group."""
++    from main import utils
++
++    assert Group.objects.filter(name="RSE Team").exists()
++    utils.destroy_RSE_team_group()
++    assert not Group.objects.filter(name="RSE Team").exists()
++    utils.create_RSE_team_group()
++    assert Group.objects.filter(name="RSE Team").exists()
++
++
+ def test_get_head_email(user):
+     """Test get_head_email function."""
+     from main import utils
+diff --git a/tests/main/test_views.py b/tests/main/test_views.py
+index 627b51d..6ceefc2 100644
+--- a/tests/main/test_views.py
++++ b/tests/main/test_views.py
+@@ -14,7 +14,7 @@ from django.urls import reverse
+ 
+ from main.models import Funding, Project
+ 
+-from .view_utils import LoginRequiredMixin, TemplateOkMixin
++from .view_utils import LoginRequiredMixin, PermissionRequiredMixin, TemplateOkMixin
+ 
+ 
+ class TestProjectsListView(LoginRequiredMixin, TemplateOkMixin):
+@@ -218,7 +218,7 @@ class TestProjectsListView(LoginRequiredMixin, TemplateOkMixin):
+             assert order_mock.call_args.args[2]
+ 
+ 
+-class TestFundingListView(LoginRequiredMixin, TemplateOkMixin):
++class TestFundingListView(PermissionRequiredMixin, TemplateOkMixin):
+     """Test suite for the funding view."""
+ 
+     _template_name = "main/funding.html"
+@@ -227,58 +227,58 @@ class TestFundingListView(LoginRequiredMixin, TemplateOkMixin):
+         return reverse("main:funding")
+ 
+     @pytest.mark.django_db
+-    def test_order_effort(self, auth_client):
++    def test_order_effort(self, rse_client):
+         """Test the order_effort method."""
+         with patch("main.tables.order_queryset_by_property") as order_mock:
+             endpoint = reverse("main:funding")
+             order_mock.return_value = Funding.objects.all()
+ 
+             # Test ascending sort
+-            auth_client.get(endpoint, {"sort": "effort"})
++            rse_client.get(endpoint, {"sort": "effort"})
+             order_mock.assert_called()
+             assert order_mock.call_args.args[1] == "effort"
+             assert not order_mock.call_args.args[2]
+ 
+             # Test descending sort
+-            auth_client.get(endpoint, {"sort": "-effort"})
++            rse_client.get(endpoint, {"sort": "-effort"})
+             assert order_mock.call_args.args[2]
+ 
+     @pytest.mark.django_db
+-    def test_order_effort_left(self, auth_client):
++    def test_order_effort_left(self, rse_client):
+         """Test the order_effort_left method."""
+         with patch("main.tables.order_queryset_by_property") as order_mock:
+             endpoint = reverse("main:funding")
+             order_mock.return_value = Funding.objects.all()
+ 
+             # Test ascending sort
+-            auth_client.get(endpoint, {"sort": "effort_left"})
++            rse_client.get(endpoint, {"sort": "effort_left"})
+             order_mock.assert_called()
+             assert order_mock.call_args.args[1] == "effort_left"
+             assert not order_mock.call_args.args[2]
+ 
+             # Test descending sort
+-            auth_client.get(endpoint, {"sort": "-effort_left"})
++            rse_client.get(endpoint, {"sort": "-effort_left"})
+             assert order_mock.call_args.args[2]
+ 
+     @pytest.mark.django_db
+-    def test_order_funding_left(self, auth_client):
++    def test_order_funding_left(self, rse_client):
+         """Test the order_funding_left method."""
+         with patch("main.tables.order_queryset_by_property") as order_mock:
+             endpoint = reverse("main:funding")
+             order_mock.return_value = Funding.objects.all()
+ 
+             # Test ascending sort
+-            auth_client.get(endpoint, {"sort": "funding_left"})
++            rse_client.get(endpoint, {"sort": "funding_left"})
+             order_mock.assert_called()
+             assert order_mock.call_args.args[1] == "funding_left"
+             assert not order_mock.call_args.args[2]
+ 
+             # Test descending sort
+-            auth_client.get(endpoint, {"sort": "-funding_left"})
++            rse_client.get(endpoint, {"sort": "-funding_left"})
+             assert order_mock.call_args.args[2]
+ 
+ 
+-class TestCapacitiesListView(LoginRequiredMixin, TemplateOkMixin):
++class TestCapacitiesListView(PermissionRequiredMixin, TemplateOkMixin):
+     """Test suite for the capacities view."""
+ 
+     _template_name = "main/capacities.html"
+@@ -288,7 +288,7 @@ class TestCapacitiesListView(LoginRequiredMixin, TemplateOkMixin):
+ 
+ 
+ @pytest.mark.usefixtures("project")
+-class TestProjectsDetailView(LoginRequiredMixin, TemplateOkMixin):
++class TestProjectsDetailView(PermissionRequiredMixin, TemplateOkMixin):
+     """Test suite for the projects view."""
+ 
+     _template_name = "main/project_detail.html"
+@@ -300,13 +300,13 @@ class TestProjectsDetailView(LoginRequiredMixin, TemplateOkMixin):
+ 
+         return reverse("main:project_detail", kwargs={"pk": project.pk})
+ 
+-    def test_get(self, auth_client, project):
++    def test_get(self, rse_client, project):
+         """Tests the get method and the data provided."""
+         from main import tables
+ 
+         endpoint = reverse("main:project_detail", kwargs={"pk": project.pk})
+ 
+-        response = auth_client.get(endpoint)
++        response = rse_client.get(endpoint)
+         assert response.status_code == HTTPStatus.OK
+         assert "form" in response.context
+         assert response.context["project_name"] == project.name
+@@ -320,7 +320,7 @@ class TestProjectsDetailView(LoginRequiredMixin, TemplateOkMixin):
+ 
+ 
+ @pytest.mark.usefixtures("funding")
+-class TestFundingDetailView(LoginRequiredMixin, TemplateOkMixin):
++class TestFundingDetailView(PermissionRequiredMixin, TemplateOkMixin):
+     """Test suite for the funding view."""
+ 
+     _template_name = "main/funding_detail.html"
+@@ -332,13 +332,13 @@ class TestFundingDetailView(LoginRequiredMixin, TemplateOkMixin):
+ 
+         return reverse("main:funding_detail", kwargs={"pk": funding.pk})
+ 
+-    def test_get(self, auth_client, funding):
++    def test_get(self, rse_client, funding):
+         """Tests the get method and the data provided."""
+         from main import tables
+ 
+         endpoint = reverse("main:funding_detail", kwargs={"pk": funding.pk})
+ 
+-        response = auth_client.get(endpoint)
++        response = rse_client.get(endpoint)
+         assert response.status_code == HTTPStatus.OK
+         assert "form" in response.context
+         assert response.context["funding_name"] == str(funding)

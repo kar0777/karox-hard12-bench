@@ -1,0 +1,141 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 02456fe..dae82cf 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
+ 
+ ## Unreleased
+ 
++- `opentelemetry-sdk`: Map Python `CRITICAL` log level to `FATAL` severity text, as defined in the spec
++  ([#3548](https://github.com/open-telemetry/opentelemetry-python/issues/3548))
+ - `opentelemetry-sdk`: Add `create_resource` and `create_propagator`/`configure_propagator` to declarative file configuration, enabling Resource and propagator instantiation from config files without reading env vars
+   ([#4979](https://github.com/open-telemetry/opentelemetry-python/pull/4979))
+ - `opentelemetry-sdk`: Add file configuration support with YAML/JSON loading, environment variable substitution, and schema validation against the vendored OTel config JSON schema
+diff --git a/opentelemetry-sdk/src/opentelemetry/sdk/_logs/_internal/__init__.py b/opentelemetry-sdk/src/opentelemetry/sdk/_logs/_internal/__init__.py
+index 2fa9b1c..f9fc089 100644
+--- a/opentelemetry-sdk/src/opentelemetry/sdk/_logs/_internal/__init__.py
++++ b/opentelemetry-sdk/src/opentelemetry/sdk/_logs/_internal/__init__.py
+@@ -593,9 +593,9 @@ class LoggingHandler(logging.Handler):
+                 body = record.getMessage()
+ 
+         # related to https://github.com/open-telemetry/opentelemetry-python/issues/3548
+-        # Severity Text = WARN as defined in https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/logs/data-model.md#displaying-severity.
+-        level_name = (
+-            "WARN" if record.levelname == "WARNING" else record.levelname
++        # Severity Text = WARN/FATAL as defined in https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/logs/data-model.md#displaying-severity.
++        level_name = _PYTHON_LEVELNAME_TO_SEVERITY_TEXT.get(
++            record.levelname, record.levelname
+         )
+ 
+         return LogRecord(
+@@ -827,6 +827,13 @@ class LoggerProvider(APILoggerProvider):
+         return self._multi_log_record_processor.force_flush(timeout_millis)
+ 
+ 
++# Python logging level names whose OTel severity text differs, per
++# https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/logs/data-model.md#displaying-severity.
++_PYTHON_LEVELNAME_TO_SEVERITY_TEXT = {
++    "WARNING": "WARN",
++    "CRITICAL": "FATAL",
++}
++
+ _STD_TO_OTEL = {
+     10: SeverityNumber.DEBUG,
+     11: SeverityNumber.DEBUG2,
+diff --git a/opentelemetry-sdk/tests/logs/test_export.py b/opentelemetry-sdk/tests/logs/test_export.py
+index 12909b2..0985136 100644
+--- a/opentelemetry-sdk/tests/logs/test_export.py
++++ b/opentelemetry-sdk/tests/logs/test_export.py
+@@ -161,7 +161,7 @@ class TestSimpleLogRecordProcessor(unittest.TestCase):
+             SeverityNumber.ERROR,
+         )
+         self.assertEqual(fatal_log_record.log_record.body, "Critical message")
+-        self.assertEqual(fatal_log_record.log_record.severity_text, "CRITICAL")
++        self.assertEqual(fatal_log_record.log_record.severity_text, "FATAL")
+         self.assertEqual(
+             fatal_log_record.log_record.severity_number, SeverityNumber.FATAL
+         )
+@@ -216,7 +216,7 @@ class TestSimpleLogRecordProcessor(unittest.TestCase):
+             self.assertEqual(
+                 sdk_record.log_record.body, "Critical message within span"
+             )
+-            self.assertEqual(sdk_record.log_record.severity_text, "CRITICAL")
++            self.assertEqual(sdk_record.log_record.severity_text, "FATAL")
+             self.assertEqual(
+                 sdk_record.log_record.severity_number, SeverityNumber.FATAL
+             )
+@@ -290,7 +290,7 @@ class TestSimpleLogRecordProcessor(unittest.TestCase):
+             ("Very high rise in temperatures across the globe", "ERROR"),
+             (
+                 "Temperature hits high 420 C in Hyderabad",
+-                "CRITICAL",
++                "FATAL",
+             ),
+             (["list", "of", "strings"], "WARN"),
+             ({"key": "value"}, "ERROR"),
+@@ -386,7 +386,7 @@ class TestSimpleLogRecordProcessor(unittest.TestCase):
+             ),
+             (
+                 "different_msg_types - CRITICAL - Temperature hits high 420 C in Hyderabad",
+-                "CRITICAL",
++                "FATAL",
+             ),
+             (
+                 "different_msg_types - WARNING - ['list', 'of', 'strings']",
+diff --git a/opentelemetry-sdk/tests/logs/test_handler.py b/opentelemetry-sdk/tests/logs/test_handler.py
+index 37de015..bd2ce0d 100644
+--- a/opentelemetry-sdk/tests/logs/test_handler.py
++++ b/opentelemetry-sdk/tests/logs/test_handler.py
+@@ -341,7 +341,7 @@ class TestLoggingHandler(unittest.TestCase):
+                     record.log_record.body,
+                     "Critical message within span",
+                 )
+-                self.assertEqual(record.log_record.severity_text, "CRITICAL")
++                self.assertEqual(record.log_record.severity_text, "FATAL")
+                 self.assertEqual(
+                     record.log_record.severity_number,
+                     SeverityNumber.FATAL,
+@@ -374,7 +374,7 @@ class TestLoggingHandler(unittest.TestCase):
+             self.assertEqual(
+                 record.log_record.body, "Critical message within span"
+             )
+-            self.assertEqual(record.log_record.severity_text, "CRITICAL")
++            self.assertEqual(record.log_record.severity_text, "FATAL")
+             self.assertEqual(
+                 record.log_record.severity_number, SeverityNumber.FATAL
+             )
+@@ -405,6 +405,18 @@ class TestLoggingHandler(unittest.TestCase):
+ 
+         logger.removeHandler(handler)
+ 
++    def test_logging_handler_maps_critical_to_fatal_severity_text(self):
++        processor, logger, handler = set_up_test_logging(logging.WARNING)
++        logger.critical("Critical event")
++
++        record = processor.get_log_record(0)
++        self.assertEqual(record.log_record.severity_text, "FATAL")
++        self.assertEqual(
++            record.log_record.severity_number, SeverityNumber.FATAL
++        )
++
++        logger.removeHandler(handler)
++
+     def test_warning_with_formatter(self):
+         processor, logger, handler = set_up_test_logging(
+             logging.WARNING,
+diff --git a/opentelemetry-sdk/tests/logs/test_multi_log_processor.py b/opentelemetry-sdk/tests/logs/test_multi_log_processor.py
+index c35ba12..05fc0fe 100644
+--- a/opentelemetry-sdk/tests/logs/test_multi_log_processor.py
++++ b/opentelemetry-sdk/tests/logs/test_multi_log_processor.py
+@@ -94,9 +94,9 @@ class TestLogRecordProcessor(unittest.TestCase):
+         provider.add_log_record_processor(processor2)
+         with self.assertLogs(level=logging.CRITICAL):
+             logger.critical("Something disastrous")
+-        expected_list_1.append(("Something disastrous", "CRITICAL"))
++        expected_list_1.append(("Something disastrous", "FATAL"))
+ 
+-        expected_list_2 = [("Something disastrous", "CRITICAL")]
++        expected_list_2 = [("Something disastrous", "FATAL")]
+ 
+         self.assertEqual(logs_list_1, expected_list_1)
+         self.assertEqual(logs_list_2, expected_list_2)

@@ -1,0 +1,51 @@
+diff --git a/sqlglot/generator.py b/sqlglot/generator.py
+index af1f421..8915c43 100644
+--- a/sqlglot/generator.py
++++ b/sqlglot/generator.py
+@@ -3960,7 +3960,10 @@ class Generator:
+         return f"-{sep}{this_sql}"
+ 
+     def not_sql(self, expression: exp.Not) -> str:
+-        return f"NOT {self.sql(expression, 'this')}"
++        this_sql = self.sql(expression, "this")
++        if isinstance(expression.parent, exp.Predicate) and expression.arg_key == "this":
++            return f"(NOT {this_sql})"
++        return f"NOT {this_sql}"
+ 
+     def alias_sql(self, expression: exp.Alias) -> str:
+         alias = self.sql(expression, "alias")
+diff --git a/sqlglot/parser.py b/sqlglot/parser.py
+index 2a87abc..77089ed 100644
+--- a/sqlglot/parser.py
++++ b/sqlglot/parser.py
+@@ -5880,6 +5880,12 @@ class Parser:
+         if self._match(TokenType.IS):
+             this = self._parse_is(this)
+ 
++        # Chained range predicates, e.g. `x IN (1) IN (2)` or `x IN (1) NOT LIKE y`
++        if self._curr.token_type in self.RANGE_PARSERS or (
++            self._curr.token_type == TokenType.NOT and self._next.token_type in self.RANGE_PARSERS
++        ):
++            return self._parse_range(this)
++
+         return this
+ 
+     def _negate_range(self, this: exp.Expr | None = None) -> exp.Expr | None:
+diff --git a/tests/dialects/test_sqlite.py b/tests/dialects/test_sqlite.py
+index 76ac1c7..b8b5241 100644
+--- a/tests/dialects/test_sqlite.py
++++ b/tests/dialects/test_sqlite.py
+@@ -206,6 +206,13 @@ class TestSQLite(Validator):
+         )
+         self.validate_identity("SELECT SQLITE_VERSION()")
+ 
++    def test_chained_range_predicates(self):
++        self.validate_identity("SELECT (NOT 1 IN (0)) IN (1)")
++        self.validate_identity("SELECT 1 NOT IN (0) IN (1)", "SELECT (NOT 1 IN (0)) IN (1)")
++        self.validate_identity("SELECT 1 IN (0) IN (1)")
++        self.validate_identity("SELECT a IN (1) NOT LIKE b")
++        self.validate_identity("SELECT NOT a IN (1)")
++
+     def test_strftime(self):
+         self.validate_identity("SELECT STRFTIME('%Y/%m/%d', 'now')")
+         self.validate_identity("SELECT STRFTIME('%Y-%m-%d', '2016-10-16', 'start of month')")

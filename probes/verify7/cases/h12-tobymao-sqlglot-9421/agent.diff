@@ -1,0 +1,88 @@
+diff --git a/sqlglot/optimizer/simplify.py b/sqlglot/optimizer/simplify.py
+index c607a02..b12ce89 100644
+--- a/sqlglot/optimizer/simplify.py
++++ b/sqlglot/optimizer/simplify.py
+@@ -188,7 +188,12 @@ def simplify_parens(expression: exp.Expr, dialect: DialectType) -> exp.Expr:
+         not isinstance(parent, (exp.Condition, exp.Binary))
+         or isinstance(parent, exp.Paren)
+         or not isinstance(this, exp.Binary)
+-        or (isinstance(this, exp.Add) and isinstance(parent, exp.Add))
++        or (
++            isinstance(this, exp.Add)
++            and isinstance(parent, exp.Add)
++            # intervals are not associative with dates (month-end clamping), so keep the grouping
++            and not any(isinstance(op, exp.Interval) for op in this.flatten())
++        )
+         or (
+             isinstance(this, exp.Mul)
+             and isinstance(parent, exp.Mul)
+@@ -1391,8 +1396,10 @@ class Simplifier:
+             if boolean:
+                 return boolean
+         elif isinstance(b, exp.Interval) and _is_date_literal(a):
++            # intervals are not associative with dates (month-end clamping), so only fold siblings
++            same_parent = a.parent is b.parent or not isinstance(expression, exp.Add)
+             date, b = extract_date(a), extract_interval(b)
+-            if date and b:
++            if date and b and same_parent:
+                 target_type = (
+                     expression.type
+                     if expression.is_type(*exp.DataType.TEMPORAL_TYPES)
+@@ -1403,9 +1410,10 @@ class Simplifier:
+                 if isinstance(expression, (exp.Sub, exp.DateSub, exp.DatetimeSub)):
+                     return date_literal(date - b, target_type)
+         elif isinstance(a, exp.Interval) and _is_date_literal(b):
++            same_parent = a.parent is b.parent
+             a, date = extract_interval(a), extract_date(b)
+             # you cannot subtract a date from an interval
+-            if a and b and isinstance(expression, exp.Add):
++            if a and b and isinstance(expression, exp.Add) and same_parent:
+                 target_type = (
+                     expression.type
+                     if expression.is_type(*exp.DataType.TEMPORAL_TYPES)
+diff --git a/tests/dialects/test_postgres.py b/tests/dialects/test_postgres.py
+index 9d54c03..826c30f 100644
+--- a/tests/dialects/test_postgres.py
++++ b/tests/dialects/test_postgres.py
+@@ -2993,5 +2993,5 @@ CROSS JOIN JSON_ARRAY_ELEMENTS(CAST(JSON_EXTRACT_PATH(tbox, 'boxes') AS JSON)) A
+         )
+         self.assertEqual(
+             simplify(expression, dialect="postgres").sql("postgres"),
+-            "SELECT t.i + CAST('2024-01-02' AS TIMESTAMP) FROM t AS t",
++            "SELECT t.i + CAST('2024-01-01' AS DATE) + INTERVAL '1 DAY' FROM t AS t",
+         )
+diff --git a/tests/test_optimizer.py b/tests/test_optimizer.py
+index 8db05f2..442d7cf 100644
+--- a/tests/test_optimizer.py
++++ b/tests/test_optimizer.py
+@@ -2312,6 +2312,30 @@ SELECT :with_,WITH :expressions,CTE :this,UNION :this,SELECT :expressions,1,:exp
+             "SELECT :expressions,item_id /* description */",
+         )
+ 
++    def test_simplify_date_interval_month_end_not_reassociated(self):
++        # month arithmetic is not associative (month-end clamping), so intervals must not be
++        # regrouped with a date
++        for sql, expected in (
++            (
++                "SELECT d + (INTERVAL '1' MONTH + INTERVAL '1' MONTH) AS x FROM t",
++                "SELECT d + (INTERVAL '1' MONTH + INTERVAL '1' MONTH) AS x FROM t",
++            ),
++            (
++                "SELECT CAST('2024-01-31' AS DATE) + (INTERVAL '1' MONTH + INTERVAL '1' MONTH) AS x",
++                "SELECT CAST('2024-01-31' AS DATE) + (INTERVAL '1' MONTH + INTERVAL '1' MONTH) AS x",
++            ),
++            (
++                "SELECT INTERVAL '1' MONTH + INTERVAL '1' MONTH + CAST('2024-01-31' AS DATE) AS x",
++                "SELECT INTERVAL '1' MONTH + INTERVAL '1' MONTH + CAST('2024-01-31' AS DATE) AS x",
++            ),
++            (
++                "SELECT CAST('2024-01-31' AS DATE) + INTERVAL '1' MONTH + INTERVAL '1' MONTH AS x",
++                "SELECT CAST('2024-03-29' AS DATE) AS x",
++            ),
++        ):
++            with self.subTest(sql):
++                self.assertEqual(simplify(parse_one(sql, read="duckdb")).sql("duckdb"), expected)
++
+     def test_simplify_conditional_result_type(self):
+         for sql, folds in (
+             ("IF(TRUE, 7, 2)", True),

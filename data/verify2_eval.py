@@ -2,12 +2,12 @@
 import sys,glob,json,os,re,statistics as st,importlib.util
 here=os.path.dirname(os.path.abspath(__file__));d=sys.argv[1];sys.argv=['x'];os.chdir(here)
 sp=importlib.util.spec_from_file_location('mem_audit','mem_audit.py');M=importlib.util.module_from_spec(sp);sp.loader.exec_module(M)
-K={};C={};NEW=lambda f:'verify4-' in f or 'verify5-' in f or 'verify6-' in f
+K={};C={};NEW=lambda f:'verify4-' in f or 'verify5-' in f or 'verify6-' in f or 'verify7-' in f
 same=lambda t,s:t==s or t is not None and s is not None and len(t)==len(s) and all(sum(i==j or i.endswith('.'+j) for i in t)==1 for j in s)  # JUnit names start at pytest's rootdir
 flat=lambda b:None if b is None else sorted(re.sub(r'\.py(?=::|$)','',i).replace('::','.').replace('/','.').strip('.') for i in b)  # dev13 names tests by path
 for r in('duel1012h_run','duel13h_run','duel89h_run'):K.update(M.load(r,'karox6'));C.update(M.load(r,'claude-code'))
 eq=[];ratio=[];wr=[];flips=[];clean=[];void={};cpu=[];tog=[];n=0
-for f in sorted(glob.glob(d+'/verify[2-6]-*/result.jsonl')):
+for f in sorted(glob.glob(d+'/verify[2-7]-*/result.jsonl')):
   t=os.path.basename(os.path.dirname(f))[8:];R=[json.loads(l) for l in open(f,encoding='utf8') if l.strip()]
   S=[x for x in R if x['mode']=='serial' and 'wall' in x];T=[x for x in R if x['mode']=='tool' and 'wall' in x]
   if len(S)<2 or len(T)<2 or any(124 in x['rc'] for x in S) or any(z['code'] is None and not z['stopped'] for x in T for z in x['runs']):

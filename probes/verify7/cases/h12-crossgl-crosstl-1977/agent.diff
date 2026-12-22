@@ -1,0 +1,149 @@
+diff --git a/crosstl/backend/Metal/preprocessor.py b/crosstl/backend/Metal/preprocessor.py
+index f4533d9..d3436db 100644
+--- a/crosstl/backend/Metal/preprocessor.py
++++ b/crosstl/backend/Metal/preprocessor.py
+@@ -12,6 +12,7 @@ from heapq import heappop, heappush
+ from typing import (
+     Any,
+     Dict,
++    Iterable,
+     List,
+     Mapping,
+     Optional,
+@@ -26824,8 +26825,32 @@ def _source_entry_location(source: str, start: int, end: int):
+     )
+ 
+ 
+-def _position_in_spans(position: int, spans: Sequence[Tuple[int, int]]) -> bool:
+-    return any(start <= position < end for start, end in spans)
++class _SpanIndex:
++    """Half-open ``[start, end)`` membership index over arbitrary spans.
++
++    The spans may be unsorted, duplicated, nested or overlapping. They are
++    normalised once into disjoint, sorted ranges so each membership query is a
++    binary search instead of a scan over every span.
++    """
++
++    __slots__ = ("_starts", "_ends")
++
++    def __init__(self, spans: Iterable[Tuple[int, int]]):
++        starts: List[int] = []
++        ends: List[int] = []
++        for start, end in sorted(span for span in spans if span[0] < span[1]):
++            if ends and start <= ends[-1]:
++                if end > ends[-1]:
++                    ends[-1] = end
++                continue
++            starts.append(start)
++            ends.append(end)
++        self._starts = starts
++        self._ends = ends
++
++    def __contains__(self, position: int) -> bool:
++        index = bisect_right(self._starts, position) - 1
++        return index >= 0 and position < self._ends[index]
+ 
+ 
+ def _static_metal_host_name(preprocessor: MetalPreprocessor, expression: str) -> str:
+@@ -26844,13 +26869,13 @@ def _static_metal_host_name(preprocessor: MetalPreprocessor, expression: str) ->
+ def _unresolved_metal_host_name_diagnostics(
+     preprocessor: MetalPreprocessor,
+     source: str,
+-    excluded_spans: Sequence[Tuple[int, int]],
++    excluded_spans: _SpanIndex,
+ ):
+     from crosstl.translator.entry_discovery import SourceEntryDiscoveryDiagnostic
+ 
+     diagnostics = []
+     for match in re.finditer(r"\bhost_name\s*\(", source):
+-        if _position_in_spans(match.start(), excluded_spans):
++        if match.start() in excluded_spans:
+             continue
+         open_paren = source.find("(", match.start(), match.end())
+         close_paren = preprocessor._find_matching_delimiter(
+@@ -26876,7 +26901,7 @@ def _unresolved_metal_host_name_diagnostics(
+         )
+ 
+     for match in MLX_INSTANTIATE_KERNEL_RE.finditer(source):
+-        if _position_in_spans(match.start(), excluded_spans):
++        if match.start() in excluded_spans:
+             continue
+         open_paren = source.find("(", match.start(), match.end())
+         arguments, consumed = preprocessor._parse_macro_args(source, open_paren)
+@@ -26932,6 +26957,7 @@ def discover_metal_entry_points(
+         )
+ 
+     comment_and_literal_spans = preprocessor._find_comment_and_literal_spans(source)
++    comment_and_literal_index = _SpanIndex(comment_and_literal_spans)
+     template_functions = preprocessor._find_template_functions(source)
+     template_entries = {
+         template.name: stage
+@@ -26941,7 +26967,7 @@ def discover_metal_entry_points(
+ 
+     candidates = []
+     for instantiation in preprocessor._find_project_template_instantiations(source):
+-        if _position_in_spans(instantiation.span[0], comment_and_literal_spans):
++        if instantiation.span[0] in comment_and_literal_index:
+             continue
+         declaration = source[instantiation.span[0] : instantiation.span[1]]
+         if "host_name" in preprocessor._mask_comments_and_literals(
+@@ -27019,7 +27045,7 @@ def discover_metal_entry_points(
+     entries = []
+     diagnostics = list(
+         _unresolved_metal_host_name_diagnostics(
+-            preprocessor, source, comment_and_literal_spans
++            preprocessor, source, comment_and_literal_index
+         )
+     )
+     entries_by_name = {}
+diff --git a/tests/test_backend/test_metal/test_entry_discovery.py b/tests/test_backend/test_metal/test_entry_discovery.py
+index 36a75f2..4f16cf1 100644
+--- a/tests/test_backend/test_metal/test_entry_discovery.py
++++ b/tests/test_backend/test_metal/test_entry_discovery.py
+@@ -122,3 +122,46 @@ def test_source_registry_reports_unavailable_entry_discovery():
+     assert discovery.source_path == "empty.cgl"
+     assert discovery.entries == ()
+     assert discovery.diagnostics == ()
++
++
++def test_span_index_matches_half_open_interval_semantics():
++    from crosstl.backend.Metal.preprocessor import _SpanIndex
++
++    spans = [(10, 12), (0, 5), (5, 5), (4, 9), (4, 9), (20, 22), (21, 30), (12, 14)]
++    index = _SpanIndex(spans)
++
++    for position in range(-1, 32):
++        expected = any(start <= position < end for start, end in spans)
++        assert (position in index) is expected, position
++
++    assert 0 in index and 4 in index and 13 in index
++    assert 5 not in _SpanIndex([(0, 5)]) and 4 in _SpanIndex([(0, 5)])
++    assert 5 not in _SpanIndex([(5, 5)])
++    assert 7 not in _SpanIndex([])
++
++
++def test_entry_discovery_scales_with_many_literals_and_excluded_declarations():
++    excluded = "\n".join(
++        f"#if 0\nkernel void inactive_{index}() {{}}\n#endif" for index in range(400)
++    )
++    literals = "\n".join(
++        f'constant constexpr char label_{index}[] = "kernel void fake_{index}() {{}}";'
++        for index in range(400)
++    )
++    kernels = "\n".join(
++        f"kernel void live_{index}(device float* output [[buffer(0)]]) {{\n"
++        f"  output[0] = {index}.0f;\n}}"
++        for index in range(20)
++    )
++    commented = "\n".join(
++        f"// instantiate_kernel(\"commented_{index}\", convert, float)"
++        for index in range(400)
++    )
++    source = "\n".join([excluded, literals, commented, kernels])
++
++    discovery = discover_metal_entry_points(source, file_path="large.metal")
++
++    assert [entry.name for entry in discovery.entries] == [
++        f"live_{index}" for index in range(20)
++    ]
++    assert discovery.diagnostics == ()

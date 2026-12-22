@@ -1,0 +1,88 @@
+diff --git a/pyfakefs/fake_filesystem_shutil.py b/pyfakefs/fake_filesystem_shutil.py
+index 11d90d7..0ec0da5 100755
+--- a/pyfakefs/fake_filesystem_shutil.py
++++ b/pyfakefs/fake_filesystem_shutil.py
+@@ -32,8 +32,8 @@ import functools
+ import os
+ import shutil
+ import sys
+-from threading import Lock
+ from collections.abc import Callable
++from threading import RLock
+ 
+ 
+ class FakeShutilModule:
+@@ -44,7 +44,10 @@ class FakeShutilModule:
+     the `fs` fixture, the `patchfs` decorator, or directly the `Patcher`.
+     """
+ 
+-    module_lock = Lock()
++    module_lock = RLock()
++    # nesting depth of patched calls; global variables are only
++    # patched by the outermost call and restored when it returns
++    _patch_depth = 0
+ 
+     use_copy_file_range = (
+         hasattr(shutil, "_USE_CP_COPY_FILE_RANGE") and shutil._USE_CP_COPY_FILE_RANGE  # type: ignore[attr-defined]
+@@ -111,11 +114,17 @@ class FakeShutilModule:
+         @functools.wraps(f)
+         def wrapped(*args, **kwargs):
+             with self.module_lock:
+-                self._start_patching_global_vars()
++                # the lock is re-entrant: patched functions may call other
++                # patched functions (e.g. copytree calling a patched copy2)
++                if FakeShutilModule._patch_depth == 0:
++                    self._start_patching_global_vars()
++                FakeShutilModule._patch_depth += 1
+                 try:
+                     return f(*args, **kwargs)
+                 finally:
+-                    self._stop_patching_global_vars()
++                    FakeShutilModule._patch_depth -= 1
++                    if FakeShutilModule._patch_depth == 0:
++                        self._stop_patching_global_vars()
+ 
+         return wrapped
+ 
+diff --git a/pyfakefs/tests/fake_filesystem_shutil_test.py b/pyfakefs/tests/fake_filesystem_shutil_test.py
+index e224981..4f34962 100644
+--- a/pyfakefs/tests/fake_filesystem_shutil_test.py
++++ b/pyfakefs/tests/fake_filesystem_shutil_test.py
+@@ -319,6 +319,37 @@ class FakeShutilModuleTest(RealFsTestCase):
+         self.assertTrue(os.path.exists(os.path.join(dst_directory, "subdir")))
+         self.assertTrue(os.path.exists(os.path.join(dst_directory, "subfile")))
+ 
++    def test_copytree_with_patched_copy_function_does_not_hang(self):
++        src_directory = self.make_path("xyzzy_src")
++        dst_directory = self.make_path("xyzzy_dst")
++        self.create_dir(src_directory)
++        self.create_file(os.path.join(src_directory, "subfile"))
++        shutil.copytree(src_directory, dst_directory, copy_function=shutil.copy)
++        self.assertTrue(os.path.exists(os.path.join(dst_directory, "subfile")))
++
++    def test_copytree_with_copy2_as_copy_function_does_not_hang(self):
++        src_directory = self.make_path("xyzzy_src")
++        dst_directory = self.make_path("xyzzy_dst")
++        self.create_dir(src_directory)
++        self.create_file(os.path.join(src_directory, "subfile"))
++        shutil.copytree(src_directory, dst_directory, copy_function=shutil.copy2)
++        self.assertTrue(os.path.exists(os.path.join(dst_directory, "subfile")))
++
++    def test_copytree_with_user_function_calling_shutil_does_not_hang(self):
++        src_directory = self.make_path("xyzzy_src")
++        dst_directory = self.make_path("xyzzy_dst")
++        self.create_dir(src_directory)
++        self.create_file(os.path.join(src_directory, "subfile"), contents="abc")
++
++        def copy_wrapper(source, target):
++            output = shutil.copy2(source, target)
++            return output
++
++        shutil.copytree(src_directory, dst_directory, copy_function=copy_wrapper)
++        self.assertEqual(
++            "abc", self.fs.get_object(os.path.join(dst_directory, "subfile")).contents
++        )
++
+     def test_copytree_src_is_file(self):
+         src_file = self.make_path("xyzzy")
+         dst_directory = self.make_path("xyzzy_copy")

@@ -1,0 +1,65 @@
+diff --git a/conan/internal/graph/proxy.py b/conan/internal/graph/proxy.py
+index 708dc8a..6db8cb2 100644
+--- a/conan/internal/graph/proxy.py
++++ b/conan/internal/graph/proxy.py
+@@ -22,10 +22,14 @@ class ConanProxy:
+         """
+         # TODO: cache2.0 Check with new locks
+         # with layout.conanfile_write_lock(self._out):
+-        resolved = self._resolved.get(ref)
++        # The revision must be part of the key: RecipeReference equality considers a missing
++        # revision equal to any revision, so a revision-less lookup would reuse a previous result
++        # for a different revision of the same reference
++        key = ref.repr_notime()
++        resolved = self._resolved.get(key)
+         if resolved is None:
+             resolved = self._get_recipe(ref, remotes, update, check_update)
+-            self._resolved[ref] = resolved
++            self._resolved[key] = resolved
+         return resolved
+ 
+     # return the remote where the recipe was found or None if the recipe was not found
+diff --git a/test/integration/build_requires/build_requires_test.py b/test/integration/build_requires/build_requires_test.py
+index 663589c..5bacc48 100644
+--- a/test/integration/build_requires/build_requires_test.py
++++ b/test/integration/build_requires/build_requires_test.py
+@@ -402,6 +402,39 @@ class TestBuildTrackHost:
+         c.run("install app --lockfile=app/conan.lock")
+         c.assert_listed_require({"protobuf/1.1": "Cache"}, build=True)
+ 
++    def test_overriden_host_version_follows_host_revision(self):
++        """
++        the tool_requires with "<host_version>" must use the same revision as the host
++        requirement, and a tool_requires without revision must not reuse the revision of an
++        unrelated requirement with the same name
++        """
++        c = TestClient(light=True)
++        pkg = textwrap.dedent("""
++            from conan import ConanFile
++            class ProtoBuf(ConanFile):
++                name = "pkg"
++                version = "0.1"
++                def requirements(self):
++                    self.requires("protobuf/[>=1]@foobar")
++                def build_requirements(self):
++                    self.tool_requires("protobuf/<host_version>@foobar")
++            """)
++        c.save({"protobuf/conanfile.py": GenConanfile("protobuf").with_class_attribute("description='1'"),
++                "pkg/conanfile.py": pkg,
++                "app/conanfile.txt": "[requires]\npkg/0.1@foobar\nprotobuf/1.1@foobar#REV\n"})
++        c.run("create protobuf --version=1.1 --user=foobar")
++        rev_old = c.exported_recipe_revision()
++        c.save({"protobuf/conanfile.py": GenConanfile("protobuf").with_class_attribute("description='2'")})
++        c.run("create protobuf --version=1.1 --user=foobar")
++        rev_new = c.exported_recipe_revision()
++        assert rev_old != rev_new
++        c.run("create pkg --user=foobar")
++        c.save({"app/conanfile.txt": c.load("app/conanfile.txt").replace("REV", rev_old)})
++        c.run("install app")
++        c.assert_listed_require({f"protobuf/1.1@foobar#{rev_old}": "Cache"})
++        # the tool_requires has no revision, it gets the latest one, not the host revision
++        c.assert_listed_require({f"protobuf/1.1@foobar#{rev_new}": "Cache"}, build=True)
++
+     def test_track_host_error_nothost(self):
+         """
+         if no host requirement is defined, it will be an error

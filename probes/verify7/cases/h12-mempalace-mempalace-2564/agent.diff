@@ -1,0 +1,144 @@
+diff --git a/mempalace/sync.py b/mempalace/sync.py
+index 913af9a..fe2ec69 100644
+--- a/mempalace/sync.py
++++ b/mempalace/sync.py
+@@ -281,6 +281,23 @@ def _mined_directory_still_answers(recorded: object, answering: Optional[str]) -
+     return _as_inode(answering) == recorded_ino
+ 
+ 
++def _rule_read_under_mined_directory(
++    recorded: object, before: Optional[str], after: Optional[str]
++) -> bool:
++    """Whether a gitignore verdict was read from the directory the drawer was mined from.
++
++    The rules are read from whatever sits at the path: a volume mounted over
++    the directory brings its own ``.gitignore``, and that one says nothing
++    about the file the drawer was filed from. So where an identity was
++    recorded, the directory has to answer with that same inode both before
++    and after the rule was read, and the two readings have to agree. A drawer
++    carrying no identity is decided by the rule alone, as it always was.
++    """
++    if not _as_inode(recorded):
++        return True
++    return before == after and _mined_directory_still_answers(recorded, after)
++
++
+ def _classify_drawer(
+     meta: dict, matcher_cache: dict, project_roots: list, drawer_id: str = ""
+ ) -> str:
+@@ -325,9 +342,18 @@ def _classify_drawer(
+     if state == _STATE_NOT_THERE:
+         return "absent"
+ 
++    # Read only for a drawer that carries an identity: that is the one whose
++    # verdict the rule read could have been taken from another directory.
++    recorded = (meta or {}).get("source_dir_ino")
++    watch = bool(_as_inode(recorded))
++    directory = os.path.dirname(source_file)
++    before = directory_identity(directory) if watch else None
+     matchers = _ancestor_matchers(src, root, matcher_cache)
+     if matchers and is_gitignored(src, matchers, is_dir=False):
+-        return "gitignored"
++        after = directory_identity(directory) if watch else None
++        if _rule_read_under_mined_directory(recorded, before, after):
++            return "gitignored"
++        return "unresolved"
+ 
+     return "kept"
+ 
+@@ -756,12 +782,17 @@ def sync_palace(
+             registry_row = _is_registry_row(meta, drawer_id)
+             if registry_row:
+                 bucket = "kept"
+-            elif source_file and source_file in classification_cache:
+-                bucket = classification_cache[source_file]
+             else:
+-                bucket = _classify_drawer(meta, matcher_cache, roots, drawer_id)
+-                if source_file:
+-                    classification_cache[source_file] = bucket
++                # The verdict on a file's rules depends on which directory
++                # answered for the drawer, so the cache is keyed by the
++                # identity the drawer carries as well as by the file.
++                cache_key = (source_file, meta.get("source_dir_ino")) if source_file else None
++                if cache_key is not None and cache_key in classification_cache:
++                    bucket = classification_cache[cache_key]
++                else:
++                    bucket = _classify_drawer(meta, matcher_cache, roots, drawer_id)
++                    if cache_key is not None:
++                        classification_cache[cache_key] = bucket
+ 
+             if bucket == "absent":
+                 not_there.append((drawer_id, source_file, meta.get("source_dir_ino")))
+diff --git a/tests/test_sync.py b/tests/test_sync.py
+index 351b02a..35e5774 100644
+--- a/tests/test_sync.py
++++ b/tests/test_sync.py
+@@ -2815,6 +2815,68 @@ class TestMinedFilesystemIdentity:
+         assert report["missing"] == 0, report
+         assert report["unresolved"] == 1, report
+ 
++    def _data_with_a_gitignore(self, tmp_dir):
++        """A directory holding a generated file its own ``.gitignore`` names,
++        and a neighbour that is still there."""
++        data = Path(tmp_dir) / "repo" / "data"
++        data.mkdir(parents=True)
++        notes = data / "notes.md"
++        notes.write_text("generated\n")
++        other = data / "other.md"
++        other.write_text("kept\n")
++        (data / ".gitignore").write_text("notes.md\n")
++        return data, notes, other
++
++    def test_a_gitignore_read_from_another_directory_keeps_the_drawer(self, tmp_dir, palace_path):
++        """A volume mounted over the directory brings its own ``.gitignore``,
++        which names a file of its own. The rule was read from the volume, not
++        from the directory the drawer was mined from, so it says nothing about
++        that drawer's file and the drawer is kept as unresolved."""
++        from mempalace import source_identity as si
++
++        data, notes, other = self._data_with_a_gitignore(tmp_dir)
++        here = si.directory_identity(data)
++        assert here is not None
++        mined_elsewhere = str(int(here) + 1)
++        self._seed(
++            palace_path,
++            [("d_notes", notes, mined_elsewhere), ("d_other", other, here)],
++        )
++        report = self._run(palace_path, data.parent)
++
++        assert report["gitignored"] == 0, report
++        assert report["unresolved"] == 1, report
++        assert report["unresolved_by_source"] == {str(notes): 1}, report
++
++    def test_a_gitignore_in_the_mined_directory_still_removes_the_drawer(
++        self, tmp_dir, palace_path
++    ):
++        """The same rule, read from the directory the drawer was mined from,
++        is still a removal: the identity matches before and after the read."""
++        from mempalace import source_identity as si
++
++        data, notes, other = self._data_with_a_gitignore(tmp_dir)
++        here = si.directory_identity(data)
++        assert here is not None
++        self._seed(palace_path, [("d_notes", notes, here), ("d_other", other, here)])
++        report = self._run(palace_path, data.parent)
++
++        assert report["gitignored"] == 1, report
++        assert report["unresolved"] == 0, report
++        assert report["by_source"] == {str(notes): 1}, report
++
++    def test_a_gitignore_on_a_drawer_with_no_identity_is_decided_by_the_rule(
++        self, tmp_dir, palace_path
++    ):
++        """A drawer filed before identities were recorded carries none, and
++        the rule alone decides it, as it always has."""
++        data, notes, other = self._data_with_a_gitignore(tmp_dir)
++        self._seed(palace_path, [("d_notes", notes, None), ("d_other", other, None)])
++        report = self._run(palace_path, data.parent)
++
++        assert report["gitignored"] == 1, report
++        assert report["unresolved"] == 0, report
++
+     def test_the_identity_is_read_at_verdict_time_not_earlier(
+         self, monkeypatch, tmp_dir, palace_path
+     ):

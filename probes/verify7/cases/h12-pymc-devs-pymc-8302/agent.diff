@@ -1,0 +1,56 @@
+diff --git a/pymc/distributions/truncated.py b/pymc/distributions/truncated.py
+index 8d198f4..9d401e0 100644
+--- a/pymc/distributions/truncated.py
++++ b/pymc/distributions/truncated.py
+@@ -90,7 +90,20 @@ class TruncatedRV(SymbolicRandomVariable):
+             size = pt.as_tensor(size, dtype="int64", ndim=1)
+ 
+         if rv_size_is_none(size):
+-            size = pt.broadcast_shape(dist, lower, upper)
++            if isinstance(dist.owner.op, RandomVariable):
++                # Infer the shape from the parameters of the distribution, instead of from the
++                # distribution itself. Otherwise the size would hold references to the random
++                # variable, which becomes a problem when `dist` is itself a (nested) truncated RV.
++                _, dist_size, *dist_params = dist.owner.inputs
++                dist_shape = dist.owner.op._infer_shape(dist_size, dist_params)
++                size = pt.broadcast_shape(
++                    tuple(dist_shape),
++                    tuple(lower.shape),
++                    tuple(upper.shape),
++                    arrays_are_shapes=True,
++                )
++            else:
++                size = pt.broadcast_shape(dist, lower, upper)
+ 
+         dist = change_dist_size(dist, new_size=size)
+ 
+diff --git a/tests/distributions/test_truncated.py b/tests/distributions/test_truncated.py
+index bfdf62d..fa5ecff 100644
+--- a/tests/distributions/test_truncated.py
++++ b/tests/distributions/test_truncated.py
+@@ -632,3 +632,25 @@ def test_truncated_symbolic_rv(dist_fn):
+     trunc_dist = Truncated.dist(dist, lower=1, upper=3)
+     assert 1 <= draw(trunc_dist) <= 3
+     assert (logp(trunc_dist, 2.5) > logp(dist, 2.5)).eval()
++
++
++def test_nested_truncated_logp_in_custom_dist_logp():
++    # Nested truncations must not carry references to the inner random variable in their size,
++    # otherwise the CustomDist logp graph contains random variables
++    def custom_logp(value, sigma):
++        inner = Truncated.dist(Normal.dist(sigma=sigma), lower=-5.0, upper=5.0)
++        outer = Truncated.dist(inner, lower=0.1)
++        return logp(outer, value)
++
++    with Model() as m:
++        CustomDist(
++            "obs",
++            np.array([1.0, 1.0, 1.0]),
++            logp=custom_logp,
++            observed=np.array([0.5, 0.7, 1.0]),
++        )
++
++    logp_fn = m.compile_logp()
++    values = np.array([0.5, 0.7, 1.0])
++    expected = scipy.stats.truncnorm.logpdf(values, 0.1, 5.0).sum()
++    np.testing.assert_allclose(logp_fn(m.initial_point()), expected, rtol=1e-5)

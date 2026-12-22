@@ -1,0 +1,66 @@
+diff --git a/opentelemetry-sdk/src/opentelemetry/sdk/trace/__init__.py b/opentelemetry-sdk/src/opentelemetry/sdk/trace/__init__.py
+index e017daf..1bd2286 100644
+--- a/opentelemetry-sdk/src/opentelemetry/sdk/trace/__init__.py
++++ b/opentelemetry-sdk/src/opentelemetry/sdk/trace/__init__.py
+@@ -131,7 +131,7 @@ class SpanProcessor:
+     def shutdown(self) -> None:
+         """Called when a :class:`opentelemetry.sdk.trace.TracerProvider` is shutdown."""
+ 
+-    def force_flush(self, timeout_millis: int = 30000) -> bool:  # type: ignore[reportReturnType]
++    def force_flush(self, timeout_millis: int = 30000) -> bool:
+         """Export all ended spans to the configured Exporter that have not yet
+         been exported.
+ 
+@@ -142,6 +142,7 @@ class SpanProcessor:
+         Returns:
+             False if the timeout is exceeded, True otherwise.
+         """
++        return True
+ 
+ 
+ # Temporary fix until https://github.com/PyCQA/pylint/issues/4098 is resolved
+@@ -209,7 +210,12 @@ class SynchronousMultiSpanProcessor(SpanProcessor):
+             if current_time_ns >= deadline_ns:
+                 return False
+ 
+-            if not sp.force_flush((deadline_ns - current_time_ns) // 1000000):
++            # Only an explicit False stops the flush; a processor returning
++            # None (e.g. one not overriding force_flush) counts as flushed.
++            if (
++                sp.force_flush((deadline_ns - current_time_ns) // 1000000)
++                is False
++            ):
+                 return False
+ 
+         return True
+diff --git a/opentelemetry-sdk/tests/trace/test_span_processor.py b/opentelemetry-sdk/tests/trace/test_span_processor.py
+index 6a80f83..b879a1f 100644
+--- a/opentelemetry-sdk/tests/trace/test_span_processor.py
++++ b/opentelemetry-sdk/tests/trace/test_span_processor.py
+@@ -425,6 +425,26 @@ class TestSynchronousMultiSpanProcessor(
+         self.assertEqual(1, mock_processor1.force_flush.call_count)
+         self.assertEqual(0, mock_processor2.force_flush.call_count)
+ 
++    def test_force_flush_default_span_processor_does_not_stop_flush(self):
++        multi_processor = trace.SynchronousMultiSpanProcessor()
++
++        mock_processor1 = mock.Mock(spec=trace.SpanProcessor)
++        mock_processor1.force_flush = mock.Mock(return_value=None)
++        multi_processor.add_span_processor(mock_processor1)
++        # Inherits the default SpanProcessor.force_flush implementation
++        multi_processor.add_span_processor(trace.SpanProcessor())
++        mock_processor2 = mock.Mock(spec=trace.SpanProcessor)
++        multi_processor.add_span_processor(mock_processor2)
++
++        flushed = multi_processor.force_flush(50)
++
++        self.assertTrue(flushed)
++        self.assertEqual(1, mock_processor1.force_flush.call_count)
++        self.assertEqual(1, mock_processor2.force_flush.call_count)
++
++    def test_span_processor_default_force_flush_returns_true(self):
++        self.assertTrue(trace.SpanProcessor().force_flush())
++
+ 
+ class TestConcurrentMultiSpanProcessor(
+     MultiSpanProcessorTestBase, unittest.TestCase

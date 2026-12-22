@@ -1,0 +1,145 @@
+diff --git a/sqllineage/core/parser/sqlfluff/models.py b/sqllineage/core/parser/sqlfluff/models.py
+index e9e6810..aea4a2c 100644
+--- a/sqllineage/core/parser/sqlfluff/models.py
++++ b/sqllineage/core/parser/sqlfluff/models.py
+@@ -220,7 +220,14 @@ class SqlFluffColumn(Column):
+         ]
+         source_columns = [
+             ColumnQualifierTuple(
+-                src_col.raw_name, src_col.parent.raw_name if src_col.parent else None
++                src_col.raw_name,
++                (
++                    str(src_col.parent)
++                    if isinstance(src_col.parent, Table)
++                    else src_col.parent.raw_name
++                )
++                if src_col.parent
++                else None,
+             )
+             for src_col in src_cols
+         ]
+diff --git a/sqllineage/core/parser/sqlparse/models.py b/sqllineage/core/parser/sqlparse/models.py
+index 482c577..8c5daba 100644
+--- a/sqllineage/core/parser/sqlparse/models.py
++++ b/sqllineage/core/parser/sqlparse/models.py
+@@ -128,7 +128,13 @@ class SqlParseColumn(Column):
+                 source_columns = [
+                     ColumnQualifierTuple(
+                         src_col.raw_name,
+-                        src_col.parent.raw_name if src_col.parent else None,
++                        (
++                            str(src_col.parent)
++                            if isinstance(src_col.parent, Table)
++                            else src_col.parent.raw_name
++                        )
++                        if src_col.parent
++                        else None,
+                     )
+                     for src_col in src_cols
+                 ]
+diff --git a/sqllineagejs/package-lock.json b/sqllineagejs/package-lock.json
+index 96ed300..ba613d3 100644
+--- a/sqllineagejs/package-lock.json
++++ b/sqllineagejs/package-lock.json
+@@ -1313,9 +1313,6 @@
+         "arm64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -1333,9 +1330,6 @@
+         "arm64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -1353,9 +1347,6 @@
+         "ppc64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -1373,9 +1364,6 @@
+         "s390x"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -1393,9 +1381,6 @@
+         "x64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -1413,9 +1398,6 @@
+         "x64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+diff --git a/tests/sql/column/test_column_select_from_subquery.py b/tests/sql/column/test_column_select_from_subquery.py
+index dd3809b..24e5a7d 100644
+--- a/tests/sql/column/test_column_select_from_subquery.py
++++ b/tests/sql/column/test_column_select_from_subquery.py
+@@ -154,3 +154,37 @@ FROM (SELECT col1, * FROM (SELECT * FROM tab2) t2) t3"""
+         sql,
+         [(ColumnQualifierTuple("*", "tab2"), ColumnQualifierTuple("*", "tab1"))],
+     )
++
++
++def test_scalar_subquery_in_projection_keeps_source_table_schema():
++    sql = """INSERT INTO foo.tb1
++SELECT f1, (SELECT f3 FROM bar.tb1) b3
++FROM foo.tb2"""
++    assert_column_lineage_equal(
++        sql,
++        [
++            (
++                ColumnQualifierTuple("f1", "foo.tb2"),
++                ColumnQualifierTuple("f1", "foo.tb1"),
++            ),
++            (
++                ColumnQualifierTuple("f3", "bar.tb1"),
++                ColumnQualifierTuple("b3", "foo.tb1"),
++            ),
++        ],
++    )
++
++
++def test_scalar_subquery_in_projection_with_table_alias_keeps_source_table_schema():
++    sql = """INSERT INTO foo.tb1
++SELECT (SELECT max(t.f3) FROM bar.tb1 t) b3
++FROM foo.tb2"""
++    assert_column_lineage_equal(
++        sql,
++        [
++            (
++                ColumnQualifierTuple("f3", "bar.tb1"),
++                ColumnQualifierTuple("b3", "foo.tb1"),
++            )
++        ],
++    )

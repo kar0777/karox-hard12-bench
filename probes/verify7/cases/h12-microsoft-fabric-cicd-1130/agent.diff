@@ -1,0 +1,81 @@
+diff --git a/src/fabric_cicd/_items/_semanticmodel.py b/src/fabric_cicd/_items/_semanticmodel.py
+index 8ba6168..b8795c9 100644
+--- a/src/fabric_cicd/_items/_semanticmodel.py
++++ b/src/fabric_cicd/_items/_semanticmodel.py
+@@ -315,13 +315,21 @@ def build_request_body(body: dict) -> dict:
+     connection_binding = body.get("connectionBinding", {})
+     connection_details = connection_binding.get("connectionDetails", {})
+ 
++    connection_type = connection_details.get("type") if "type" in connection_details else None
++    path = connection_details.get("path") if "path" in connection_details else None
++
++    # The Fabric Connections API returns AzureDataLakeStorage paths without a trailing
++    # slash, but bindConnection rejects them without one, so append it here.
++    if connection_type == "AzureDataLakeStorage" and path and not path.endswith("/"):
++        path = f"{path}/"
++
+     return {
+         "connectionBinding": {
+             "id": connection_binding.get("id"),
+             "connectivityType": connection_binding.get("connectivityType"),
+             "connectionDetails": {
+-                "type": connection_details.get("type") if "type" in connection_details else None,
+-                "path": connection_details.get("path") if "path" in connection_details else None,
++                "type": connection_type,
++                "path": path,
+             },
+         }
+     }
+diff --git a/tests/test_semantic_model_binding.py b/tests/test_semantic_model_binding.py
+index 7158096..bc54711 100644
+--- a/tests/test_semantic_model_binding.py
++++ b/tests/test_semantic_model_binding.py
+@@ -403,3 +403,48 @@ def test_bind_list_with_non_string_elements_does_not_raise(caplog):
+ 
+     post_calls = [c for c in workspace.endpoint.invoke.call_args_list if c[1]["method"] == "POST"]
+     assert len(post_calls) == 1  # only the valid "11111111-1111-1111-1111-111111111111" is bound
++
++
++def test_build_request_body_appends_slash_to_onelake_path():
++    """OneLake AzureDataLakeStorage paths must end with '/' for bindConnection."""
++    from fabric_cicd._items._semanticmodel import build_request_body
++
++    body = build_request_body(
++        {
++            "connectionBinding": {
++                "id": "conn-id",
++                "connectivityType": "ShareableCloud",
++                "connectionDetails": {
++                    "type": "AzureDataLakeStorage",
++                    "path": "https://onelake.dfs.fabric.microsoft.com/ws-id/item-id",
++                },
++            }
++        }
++    )
++    assert body["connectionBinding"]["connectionDetails"]["path"] == (
++        "https://onelake.dfs.fabric.microsoft.com/ws-id/item-id/"
++    )
++
++    # Already-terminated paths are left alone
++    body = build_request_body(
++        {
++            "connectionBinding": {
++                "id": "conn-id",
++                "connectivityType": "ShareableCloud",
++                "connectionDetails": {"type": "AzureDataLakeStorage", "path": "https://x/ws/item/"},
++            }
++        }
++    )
++    assert body["connectionBinding"]["connectionDetails"]["path"] == "https://x/ws/item/"
++
++    # Other connection types are not modified
++    body = build_request_body(
++        {
++            "connectionBinding": {
++                "id": "conn-id",
++                "connectivityType": "ShareableCloud",
++                "connectionDetails": {"type": "Sql", "path": "server;db"},
++            }
++        }
++    )
++    assert body["connectionBinding"]["connectionDetails"]["path"] == "server;db"

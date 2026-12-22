@@ -1,0 +1,162 @@
+diff --git a/newton/_src/solvers/implicit_mpm/rasterized_collisions.py b/newton/_src/solvers/implicit_mpm/rasterized_collisions.py
+index bdf0d5b..1d3c1fd 100644
+--- a/newton/_src/solvers/implicit_mpm/rasterized_collisions.py
++++ b/newton/_src/solvers/implicit_mpm/rasterized_collisions.py
+@@ -586,9 +586,10 @@ def fill_collider_coupling_matrices(
+         particle_j = collider.collider_particle_ids[flat_j]
+         particle_k = collider.collider_particle_ids[flat_k]
+ 
+-        w_j = query.u
+-        w_k = query.v
+-        w_i = 1.0 - w_j - w_k
++        # Warp's mesh_eval_position weights vertices (0, 1, 2) by (u, v, 1 - u - v)
++        w_i = query.u
++        w_j = query.v
++        w_k = 1.0 - w_i - w_j
+ 
+         Id = wp.identity(n=3, dtype=float)
+ 
+diff --git a/newton/_src/solvers/implicit_mpm/solver_implicit_mpm.py b/newton/_src/solvers/implicit_mpm/solver_implicit_mpm.py
+index 6b0afbc..65cdcf6 100644
+--- a/newton/_src/solvers/implicit_mpm/solver_implicit_mpm.py
++++ b/newton/_src/solvers/implicit_mpm/solver_implicit_mpm.py
+@@ -4001,9 +4001,10 @@ def _harvest_mpm_proxy_particle_forces_kernel(
+     dst_k = collider.collider_particle_ids[vertex_offset + local_k]
+ 
+     f = collider_impulses[i] / dt
+-    w_j = query.u
+-    w_k = query.v
+-    w_i = 1.0 - w_j - w_k
++    # Warp's mesh_eval_position weights vertices (0, 1, 2) by (u, v, 1 - u - v)
++    w_i = query.u
++    w_j = query.v
++    w_k = 1.0 - w_i - w_j
+ 
+     if dst_i >= 0 and dst_i < particle_local_to_proxy_global.shape[0]:
+         proxy_global_i = particle_local_to_proxy_global[dst_i]
+diff --git a/newton/tests/test_implicit_mpm.py b/newton/tests/test_implicit_mpm.py
+index 313925e..3c87a26 100644
+--- a/newton/tests/test_implicit_mpm.py
++++ b/newton/tests/test_implicit_mpm.py
+@@ -12,8 +12,10 @@ from newton._src.solvers.implicit_mpm.rasterized_collisions import (
+     _ALL_COLLIDER_WORLDS,
+     Collider,
+     collision_sdf,
++    fill_collider_coupling_matrices,
+     rasterize_collider_kernel,
+ )
++from newton._src.solvers.implicit_mpm.solver_implicit_mpm import _harvest_mpm_proxy_particle_forces_kernel
+ from newton._src.solvers.implicit_mpm.solve_rheology import (
+     _ITERATIVE_LINEAR_SOLVERS,
+     ArraySquaredNorm,
+@@ -1460,6 +1462,96 @@ def test_proxy_particle_gravity_is_not_coupling_feedback(test, device):
+         state_0, state_1 = state_1, state_0
+ 
+ 
++def _make_single_triangle_mpm_collider(device):
++    """Solver with one triangle collider whose vertices are particles 0, 1, 2.
++
++    The mesh is returned too so the caller keeps its buffers alive.
++    """
++    builder = newton.ModelBuilder(up_axis=newton.Axis.Y, gravity=(0.0, 0.0, 0.0))
++    SolverImplicitMPM.register_custom_attributes(builder)
++    # The fourth particle is off the triangle plane so the MPM grid has non-zero extent.
++    for pos in ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)):
++        builder.add_particle(pos=pos, vel=(0.0, 0.0, 0.0), mass=1.0, radius=0.01)
++    model = builder.finalize(device=device)
++    solver = SolverImplicitMPM(model, _make_mpm_config())
++    points = wp.array(((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)), dtype=wp.vec3, device=device)
++    indices = wp.array((0, 1, 2), dtype=int, device=device)
++    mesh = wp.Mesh(points, indices, wp.zeros_like(points))
++    solver.setup_collider(collider_meshes=[mesh], collider_particle_ids=[[0, 1, 2]])
++    collider = solver._mpm_model.collider
++    collider.query_max_dist = 1.0
++    return model, collider, mesh
++
++
++def test_mpm_triangle_barycentric_weights_follow_warp_order(test, device):
++    """Weights of a point on a triangle follow Warp's mesh_eval_position order.
++
++    Warp evaluates p = u * v0 + v * v1 + (1 - u - v) * v2, so a point with
++    (u, v) = (0.2, 0.3) gives vertex 0 weight 0.2, vertex 1 weight 0.3 and
++    vertex 2 weight 0.5.
++    """
++    _model, collider, _mesh = _make_single_triangle_mpm_collider(device)
++    # Point with barycentric weights (0.2, 0.3, 0.5) on vertices (0, 1, 2):
++    # p = 0.2 * (0, 0, 0) + 0.3 * (1, 0, 0) + 0.5 * (0, 1, 0).
++    point = wp.array(((0.3, 0.5, 0.0),), dtype=wp.vec3, device=device)
++    expected_weights = np.array((0.2, 0.3, 0.5))
++
++    # Coupling matrices: one node at the point, identity particle mapping, unit masses.
++    particle_mass = wp.ones(3, dtype=float, device=device)
++    J_rows = wp.empty(3, dtype=int, device=device)
++    J_cols = wp.empty(3, dtype=int, device=device)
++    J_values = wp.empty(3, dtype=wp.mat33, device=device)
++    IJtm_values = wp.empty(3, dtype=wp.mat33, device=device)
++    wp.launch(
++        fill_collider_coupling_matrices,
++        dim=1,
++        inputs=[
++            point,
++            collider,
++            wp.zeros(0, dtype=wp.transform, device=device),
++            wp.zeros(0, dtype=float, device=device),
++            wp.zeros(0, dtype=wp.mat33, device=device),
++            particle_mass,
++            1.0,
++            0,
++            wp.array((0,), dtype=int, device=device),
++            J_rows,
++            J_cols,
++            J_values,
++            IJtm_values,
++        ],
++        device=device,
++    )
++    np.testing.assert_array_equal(J_cols.numpy(), np.array((0, 1, 2)))
++    np.testing.assert_array_equal(J_rows.numpy(), np.array((0, 0, 0)))
++    coupling_weights = np.array([J_values.numpy()[k][0, 0] for k in range(3)])
++    np.testing.assert_allclose(coupling_weights, expected_weights, atol=1.0e-5)
++
++    # Harvested proxy forces: the impulse is distributed with the same weights.
++    particle_local_to_proxy_global = wp.array((0, 1, 2), dtype=int, device=device)
++    particle_flags = wp.array((int(newton.ParticleFlags.PROXY),) * 3, dtype=wp.int32, device=device)
++    out_particle_f = wp.zeros(3, dtype=wp.vec3, device=device)
++    impulse = np.array((1.0, 2.0, 3.0))
++    wp.launch(
++        _harvest_mpm_proxy_particle_forces_kernel,
++        dim=1,
++        inputs=[
++            1.0,
++            wp.array((0,), dtype=int, device=device),
++            wp.array((impulse,), dtype=wp.vec3, device=device),
++            point,
++            collider,
++            particle_local_to_proxy_global,
++            int(newton.ParticleFlags.PROXY),
++            particle_flags,
++            out_particle_f,
++        ],
++        device=device,
++    )
++    expected_forces = expected_weights[:, None] * impulse[None, :]
++    np.testing.assert_allclose(out_particle_f.numpy(), expected_forces, atol=1.0e-5)
++
++
+ devices = get_test_devices()
+ basic_devices = get_test_devices(mode="basic")
+ basic_cuda_devices = get_cuda_test_devices(mode="basic")
+@@ -1469,6 +1561,13 @@ class TestImplicitMPM(unittest.TestCase):
+     pass
+ 
+ 
++add_function_test(
++    TestImplicitMPM,
++    "test_mpm_triangle_barycentric_weights_follow_warp_order",
++    test_mpm_triangle_barycentric_weights_follow_warp_order,
++    devices=devices,
++)
++
+ add_function_test(
+     TestImplicitMPM,
+     "test_expanded_iterative_solver_names",

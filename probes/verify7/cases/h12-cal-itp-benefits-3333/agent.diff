@@ -1,0 +1,105 @@
+diff --git a/benefits/core/urls.py b/benefits/core/urls.py
+index 981fd58..31f067c 100644
+--- a/benefits/core/urls.py
++++ b/benefits/core/urls.py
+@@ -50,7 +50,7 @@ urlpatterns = [
+     path("help", views.HelpView.as_view(), name=routes.name(routes.HELP)),
+     path("logged_out", views.logged_out, name=routes.name(routes.LOGGED_OUT)),
+     path("error", views.server_error, name=routes.name(routes.SERVER_ERROR)),
+-    path("<agency:agency>", views.agency_index, name=routes.name(routes.AGENCY_INDEX)),
++    path("<agency:agency>", views.AgencyIndexView.as_view(), name=routes.name(routes.AGENCY_INDEX)),
+     path("<agency:agency>/agency-card", views.agency_card, name=routes.name(routes.AGENCY_CARD)),
+     path("<agency:agency>/eligibility", views.agency_eligibility_index, name=routes.name(routes.AGENCY_ELIGIBILITY_INDEX)),
+     path("<agency:agency>/publickey", views.agency_public_key, name=routes.name(routes.AGENCY_PUBLIC_KEY)),
+diff --git a/benefits/core/views.py b/benefits/core/views.py
+index cfd5db4..ae0f119 100644
+--- a/benefits/core/views.py
++++ b/benefits/core/views.py
+@@ -41,13 +41,22 @@ class IndexView(FormView):
+         return super().get(request, *args, **kwargs)
+ 
+ 
+-@pageview_decorator
+-def agency_index(request, agency: models.TransitAgency):
++class AgencyIndexView(TemplateView):
+     """View handler for an agency entry page."""
+-    session.reset(request)
+-    session.update(request, agency=agency, origin=agency.index_url)
+ 
+-    return TemplateResponse(request, "core/index--agency.html", agency.index_context)
++    template_name = "core/index--agency.html"
++
++    @method_decorator(pageview_decorator)
++    def get(self, request, *args, **kwargs):
++        agency = kwargs["agency"]
++        session.reset(request)
++        session.update(request, agency=agency, origin=agency.index_url)
++        return super().get(request, *args, **kwargs)
++
++    def get_context_data(self, **kwargs):
++        context = super().get_context_data(**kwargs)
++        context.update(kwargs["agency"].index_context)
++        return context
+ 
+ 
+ @pageview_decorator
+diff --git a/tests/pytest/core/test_views.py b/tests/pytest/core/test_views.py
+index 7f54a32..8d55f9f 100644
+--- a/tests/pytest/core/test_views.py
++++ b/tests/pytest/core/test_views.py
+@@ -46,37 +46,29 @@ class TestIndexView:
+ 
+ 
+ @pytest.mark.django_db
+-def test_agency_index_single_flow(mocker, model_TransitAgency, client, session_reset_spy, mocked_session_update):
+-    mocker.patch("benefits.core.models.TransitAgency.all_active", return_value=[model_TransitAgency])
+-
+-    response = client.get(model_TransitAgency.index_url)
+-
+-    session_reset_spy.assert_called_once()
+-    mocked_session_update.assert_called_once()
+-
+-    assert response.status_code == 200
+-    assert response.template_name == "core/index--agency.html"
++class TestAgencyIndexView:
++    @pytest.fixture
++    def view(self, app_request):
++        v = views.AgencyIndexView()
++        v.setup(app_request)
++        return v
+ 
++    def test_view(self, view):
++        assert view.template_name == "core/index--agency.html"
+ 
+-@pytest.mark.django_db
+-def test_agency_index_multiple_flow(
+-    mocker, model_TransitAgency, model_EnrollmentFlow, client, session_reset_spy, mocked_session_update
+-):
+-    # add another to the list of flows by cloning the original
+-    # https://stackoverflow.com/a/48149675/453168
+-    new_flow = EnrollmentFlow.objects.get(pk=model_EnrollmentFlow.id)
+-    new_flow.pk = None
+-    new_flow.save()
++    def test_get(self, view, model_TransitAgency, mocked_session_reset, mocked_session_update):
++        response = view.get(view.request, agency=model_TransitAgency)
+ 
+-    model_TransitAgency.enrollment_flows.add(new_flow)
+-    mocker.patch("benefits.core.models.TransitAgency.all_active", return_value=[model_TransitAgency])
++        assert response.status_code == 200
++        mocked_session_reset.assert_called_once()
++        mocked_session_update.assert_called_once()
++        assert mocked_session_update.call_args.kwargs["agency"] == model_TransitAgency
++        assert mocked_session_update.call_args.kwargs["origin"] == model_TransitAgency.index_url
+ 
+-    response = client.get(model_TransitAgency.index_url)
++    def test_get_context_data(self, view, model_TransitAgency):
++        context = view.get_context_data(agency=model_TransitAgency)
+ 
+-    session_reset_spy.assert_called_once()
+-    mocked_session_update.assert_called_once()
+-    assert response.status_code == 200
+-    assert response.template_name == "core/index--agency.html"
++        assert context["headline"] == model_TransitAgency.index_context["headline"]
+ 
+ 
+ @pytest.mark.django_db

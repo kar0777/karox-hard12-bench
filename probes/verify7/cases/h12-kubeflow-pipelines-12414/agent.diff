@@ -1,0 +1,75 @@
+diff --git a/sdk/python/kfp/compiler/compiler_test.py b/sdk/python/kfp/compiler/compiler_test.py
+index bf65142..a204d4f 100644
+--- a/sdk/python/kfp/compiler/compiler_test.py
++++ b/sdk/python/kfp/compiler/compiler_test.py
+@@ -6237,5 +6237,39 @@ class TestPipelineSpecAttributeUniqueError(unittest.TestCase):
+         self.assertTrue(my_pipeline.pipeline_spec)
+ 
+ 
++class TestDynamicContainerImageInsideParallelFor(unittest.TestCase):
++
++    def test_set_container_image_forwards_pipeline_param_to_loop_group(self):
++
++        @dsl.component(base_image='python:3.11')
++        def show_info(message: str):
++            print(message)
++
++        @dsl.pipeline(name='dynamic-image-pipeline')
++        def pipeline_with_loop(step_image: str = 'python:3.11-slim'):
++            with dsl.ParallelFor(items=[1, 2, 3]) as i:
++                op = show_info(message=f'iou {i}')
++                op.set_container_image(step_image)
++                op.set_cpu_limit(step_image)
++
++        with tempfile.TemporaryDirectory() as tmpdir:
++            output_yaml = os.path.join(tmpdir, 'result.yaml')
++            compiler.Compiler().compile(
++                pipeline_func=pipeline_with_loop, package_path=output_yaml)
++            with open(output_yaml, 'r') as f:
++                pipeline_spec = yaml.safe_load(f)
++
++        loop_group = pipeline_spec['components']['comp-for-loop-2']
++        # The loop DAG must receive the pipeline parameter so that the
++        # task's runtime image placeholder can be resolved.
++        self.assertIn('pipelinechannel--step_image',
++                      loop_group['inputDefinitions']['parameters'])
++        task_inputs = loop_group['dag']['tasks']['show-info']['inputs'][
++            'parameters']
++        self.assertEqual(
++            task_inputs['pipelinechannel--step_image'],
++            {'componentInputParameter': 'pipelinechannel--step_image'})
++
++
+ if __name__ == '__main__':
+     unittest.main()
+diff --git a/sdk/python/kfp/dsl/pipeline_task.py b/sdk/python/kfp/dsl/pipeline_task.py
+index 1975dba..a20415f 100644
+--- a/sdk/python/kfp/dsl/pipeline_task.py
++++ b/sdk/python/kfp/dsl/pipeline_task.py
+@@ -247,9 +247,25 @@ class PipelineTask:
+     def channel_inputs(self) -> List[pipeline_channel.PipelineChannel]:
+         """The list of all channel inputs passed to the task.
+ 
++        This includes channels referenced by the container image and resource
++        settings, which can be set after the task is constructed (e.g. via
++        ``set_container_image`` or ``set_cpu_limit``).
++
+         :meta private:
+         """
+-        return self._channel_inputs
++        channels = list(self._channel_inputs)
++        if self.container_spec is not None:
++            container_values = [self.container_spec.image]
++            if self.container_spec.resources is not None:
++                container_values += list(
++                    self.container_spec.resources.__dict__.values())
++            seen_patterns = {channel.pattern for channel in channels}
++            for channel in pipeline_channel.extract_pipeline_channels_from_any(
++                    container_values):
++                if channel.pattern not in seen_patterns:
++                    seen_patterns.add(channel.pattern)
++                    channels.append(channel)
++        return channels
+ 
+     @property
+     def output(self) -> pipeline_channel.PipelineChannel:

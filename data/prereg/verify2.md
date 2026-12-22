@@ -55,3 +55,9 @@ flips, work tree clean 50/50, simulated 0.692. The fresh tasks alone: 21 of 21; 
 The evaluator as committed before the run printed 22/25 = NO-GO: it removed ".py" anywhere, so serial's `sdk.python.kfp` became `sdkthon.kfp`
 and never matched the tool's path names. Corrected to remove the suffix only. The corrected evaluator was run on verify2-6: no other
 row or verdict changes, and verify5 stays NO-GO with its real kubeflow defect still shown.
+
+# verify7 — 6.0.0b8.dev17 (written 2026-12-22 before its run)
+A third review found 11 more defects in dev16 (12 failing tests written first), four of them a "passed" or "verified" that was not earned:
+a project's own `-x` hid later failures, a file that loads only alone, an original run that never started, a new test name that matches
+nothing. dev17 fixes them. 24 fresh tasks (seed 1227), rule (a)-(e) unchanged. Also read, without a bar: the verdict text of every task whose
+recorded patch solved it (a FAILED there is a false alarm unless the failing test really breaks), and where the "verified" sentence appears.

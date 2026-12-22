@@ -1,0 +1,108 @@
+diff --git a/copier/_cli.py b/copier/_cli.py
+index 4e6ef1b..fe87c02 100644
+--- a/copier/_cli.py
++++ b/copier/_cli.py
+@@ -459,6 +459,14 @@ class CopierCheckUpdateSubApp(cli.Application):  # type: ignore[misc]
+         """
+     )
+ 
++    answers_file = cli.SwitchAttr(
++        ["-a", "--answers-file"],
++        default=None,
++        help=(
++            "Check using this path (relative to `destination_path`) "
++            "to find the answers file"
++        ),
++    )
+     quiet = cli.Flag(
+         ["-q", "--quiet"],
+         help=(
+@@ -493,6 +501,7 @@ class CopierCheckUpdateSubApp(cli.Application):  # type: ignore[misc]
+             update_available, current_version, latest_version = get_update_data(
+                 dst_path=destination_path,
+                 use_prereleases=self.prereleases,
++                answers_file=self.answers_file,
+             )
+ 
+             update_json = json.dumps(
+diff --git a/copier/_main.py b/copier/_main.py
+index 94b5bdc..0a8b5c6 100644
+--- a/copier/_main.py
++++ b/copier/_main.py
+@@ -1664,7 +1664,9 @@ def run_update(
+ 
+ 
+ def get_update_data(
+-    dst_path: Path | str = ".", use_prereleases: bool = False
++    dst_path: Path | str = ".",
++    use_prereleases: bool = False,
++    answers_file: Path | str | None = None,
+ ) -> tuple[bool, str, str]:
+     """Gets data regarding if a subproject has updates.
+ 
+@@ -1674,7 +1676,15 @@ def get_update_data(
+ 
+     See [checking a project][checking-a-project].
+     """
+-    with Worker(dst_path=Path(dst_path), use_prereleases=use_prereleases) as worker:
++    with Worker(
++        dst_path=Path(dst_path),
++        use_prereleases=use_prereleases,
++        answers_file=(
++            RelativePath(answers_file)
++            if isinstance(answers_file, str)
++            else answers_file
++        ),
++    ) as worker:
+         if worker.subproject.template is None or worker.subproject.template.ref is None:
+             raise UserMessageError(
+                 "Cannot check because cannot obtain old template references "
+diff --git a/tests/test_check_update.py b/tests/test_check_update.py
+index 9dfae02..2a8a50c 100644
+--- a/tests/test_check_update.py
++++ b/tests/test_check_update.py
+@@ -494,3 +494,44 @@ def test_with_prerelease_template_prereleases_and_quiet_opts(
+     assert run_result[1] == 2
+     captured = capsys.readouterr()
+     assert captured.out == ""
++
++
++def test_check_update_respects_answers_file_opt(
++    capsys: pytest.CaptureFixture[str],
++    tmp_path_factory: pytest.TempPathFactory,
++    template_path: str,
++) -> None:
++    src = template_path
++    dst = str(tmp_path_factory.mktemp("dst"))
++
++    CopierApp.run(
++        [
++            "copier",
++            "copy",
++            src,
++            dst,
++            "--quiet",
++            "--overwrite",
++            "--vcs-ref=v2.0.0",
++            "--answers-file=.copier-answers.custom.yaml",
++        ],
++        exit=False,
++    )
++
++    run_result = CopierApp.run(
++        [
++            "copier",
++            "check-update",
++            dst,
++            "--answers-file=.copier-answers.custom.yaml",
++            "--output-format",
++            "json",
++        ],
++        exit=False,
++    )
++    assert run_result[1] == 0
++    captured = capsys.readouterr()
++    assert (
++        '{"update_available": false, "current_version": "2.0.0", "latest_version": "2.0.0"}'
++        in captured.out
++    )

@@ -1,0 +1,250 @@
+diff --git a/tests/test_formatter.py b/tests/test_formatter.py
+index 8107973..9a63e09 100644
+--- a/tests/test_formatter.py
++++ b/tests/test_formatter.py
+@@ -750,3 +750,82 @@ class TestIdempotency:
+         formatted = format_source(source, file=str(path))
+         tree = vera_parse(formatted)
+         transform(tree)  # Should not raise
++
++
++# =====================================================================
++# Comments inside function bodies stay in place
++# =====================================================================
++
++class TestInBodyCommentPlacement:
++    """Comments inside a function body must not move to another declaration."""
++
++    def test_body_comments_stay_in_body(self) -> None:
++        src = """
++        module t;
++
++        public fn f(@Int -> @Int)
++          requires(true)
++          ensures(true)
++          effects(pure)
++        {
++          -- first note
++          let @Int = 1;
++          -- before tail
++          @Int.0 + 1
++        }
++
++        public fn g(@Int -> @Int)
++          requires(true)
++          ensures(true)
++          effects(pure)
++        {
++          @Int.0
++        }
++        """
++        result = _fmt(src)
++        assert result.index("-- first note") > result.index("{")
++        assert result.index("-- first note") < result.index("let @Int = 1;")
++        assert result.index("-- before tail") < result.index("}\n\npublic fn g")
++        _fmt_roundtrip(src)
++
++    def test_inline_body_comment_preserved(self) -> None:
++        src = """
++        module t;
++
++        public fn f(@Int -> @Int)
++          requires(true)
++          ensures(true)
++          effects(pure)
++        {
++          let @Int = 1; -- inline note
++          @Int.0
++        }
++        """
++        result = _fmt(src)
++        assert "let @Int = 1; -- inline note" in result
++        _fmt_roundtrip(src)
++
++    def test_match_arm_block_comment_roundtrip(self) -> None:
++        src = """
++        module t;
++
++        public fn f(@Option<Int> -> @Int)
++          requires(true)
++          ensures(true)
++          effects(pure)
++        {
++          match @Option<Int>.0 {
++            -- arm note
++            Some(@Int) -> {
++              -- inside arm
++              let @Int = @Int.0 + 1;
++              @Int.0
++            },
++            None -> 0
++          }
++        }
++        """
++        result = _fmt(src)
++        assert result.index("-- arm note") < result.index("Some(@Int)")
++        assert result.index("-- inside arm") < result.index("let @Int")
++        _fmt_roundtrip(src)
+diff --git a/vera/formatter.py b/vera/formatter.py
+index e56eaeb..e3a9144 100644
+--- a/vera/formatter.py
++++ b/vera/formatter.py
+@@ -14,7 +14,7 @@ format_source(source, file=None) -> str
+ from __future__ import annotations
+ 
+ import re
+-from dataclasses import dataclass
++from dataclasses import dataclass, field
+ 
+ _STRING_ENCODE_MAP = {
+     "\\": "\\\\",
+@@ -93,6 +93,7 @@ from vera.ast import (
+     Requires,
+     ResultRef,
+     SlotRef,
++    Span,
+     Stmt,
+     StringLit,
+     StringPattern,
+@@ -227,6 +228,9 @@ class _Attached:
+     header: list[Comment]
+     # Comments after last declaration
+     footer: list[Comment]
++    # Comments inside a top-level declaration, emitted in place by the
++    # formatter while it walks the declaration body
++    interior: list[Comment] = field(default_factory=list)
+ 
+ 
+ def _attach_comments(
+@@ -262,12 +266,24 @@ def _attach_comments(
+ 
+     anchors.sort()
+ 
++    # Declaration spans, used to find comments that live inside a body
++    decl_spans = [
++        (tld.span.line, tld.span.end_line)
++        for tld in program.declarations if tld.span
++    ]
++
+     header: list[Comment] = []
+     footer: list[Comment] = []
+     before: dict[int, list[Comment]] = {}
+     inline: dict[int, Comment] = {}
++    interior: list[Comment] = []
+ 
+     for c in comments:
++        if any(start < c.line and c.end_line < end
++               for start, end in decl_spans):
++            interior.append(c)
++            continue
++
+         if c.inline:
+             inline[c.line] = c
+             continue
+@@ -287,7 +303,7 @@ def _attach_comments(
+                 footer.append(c)
+ 
+     return _Attached(before=before, inline=inline,
+-                     header=header, footer=footer)
++                     header=header, footer=footer, interior=interior)
+ 
+ 
+ # =====================================================================
+@@ -360,6 +376,14 @@ class Formatter:
+         self._lines: list[str] = []
+         self._indent: int = 0
+         self._attached = attached
++        # Interior comments not yet emitted, in source order
++        self._pending: list[Comment] = [
++            c for c in attached.interior if not c.inline
++        ]
++        # Interior inline comments, keyed by the line they follow
++        self._pending_inline: dict[int, Comment] = {
++            c.line: c for c in attached.interior if c.inline
++        }
+ 
+     # -- Output helpers -----------------------------------------------
+ 
+@@ -389,6 +413,22 @@ class Formatter:
+             for cline in c.text.split("\n"):
+                 self._line(cline.strip() if c.kind == "block" else cline.strip())
+ 
++    def _flush_comments(self, before_line: int) -> None:
++        """Emit pending interior comments that precede *before_line*."""
++        while self._pending and self._pending[0].line < before_line:
++            c = self._pending.pop(0)
++            for cline in c.text.split("\n"):
++                self._line(cline.strip())
++
++    def _attach_inline_comments(self, span: Span | None) -> None:
++        """Append a pending inline comment on the last emitted line."""
++        if span is None or not self._lines:
++            return
++        for line_no in range(span.line, span.end_line + 1):
++            c = self._pending_inline.pop(line_no, None)
++            if c is not None:
++                self._lines[-1] = f"{self._lines[-1]} {c.text.strip()}"
++
+     def _emit_header_comments(self) -> None:
+         for c in self._attached.header:
+             for cline in c.text.split("\n"):
+@@ -470,6 +510,9 @@ class Formatter:
+     # -- Function declarations -----------------------------------------
+ 
+     def _emit_fn_decl(self, fn: FnDecl, vis: str | None) -> None:
++        if fn.span:
++            self._flush_comments(fn.span.line)
++
+         # Build signature line
+         parts: list[str] = []
+         if vis:
+@@ -499,6 +542,13 @@ class Formatter:
+         # Body
+         self._indent_inc()
+         self._emit_block_body(fn.body)
++        # Comments after the last statement, up to the closing brace
++        # (the span of a function with a where block includes the block)
++        if fn.where_fns:
++            if fn.where_fns[0].span:
++                self._flush_comments(fn.where_fns[0].span.line)
++        elif fn.span:
++            self._flush_comments(fn.span.end_line)
+         self._indent_dec()
+ 
+         # Closing brace
+@@ -700,6 +750,8 @@ class Formatter:
+ 
+     def _emit_block_expr(self, expr: Expr) -> None:
+         """Emit a block's result expression (may be multi-line)."""
++        if expr.span:
++            self._flush_comments(expr.span.line)
+         if isinstance(expr, IfExpr):
+             self._emit_if(expr)
+         elif isinstance(expr, MatchExpr):
+@@ -715,10 +767,17 @@ class Formatter:
+             self._line("}")
+         else:
+             self._line(self._fmt_expr(expr))
++        self._attach_inline_comments(expr.span)
+ 
+     # -- Statements ----------------------------------------------------
+ 
+     def _emit_stmt(self, stmt: Stmt) -> None:
++        if stmt.span:
++            self._flush_comments(stmt.span.line)
++        self._emit_stmt_text(stmt)
++        self._attach_inline_comments(stmt.span)
++
++    def _emit_stmt_text(self, stmt: Stmt) -> None:
+         if isinstance(stmt, LetStmt):
+             te = self._fmt_param_type(stmt.type_expr)
+             val = self._fmt_expr(stmt.value)
+@@ -752,6 +811,8 @@ class Formatter:
+         self._indent_inc()
+         for i, arm in enumerate(expr.arms):
+             comma = "," if i < len(expr.arms) - 1 else ""
++            if arm.span:
++                self._flush_comments(arm.span.line)
+             pat = self._fmt_pattern(arm.pattern)
+             if isinstance(arm.body, Block) and arm.body.statements:
+                 # Multi-statement block: emit multi-line with braces

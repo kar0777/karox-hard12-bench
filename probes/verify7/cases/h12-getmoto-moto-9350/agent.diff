@@ -1,0 +1,90 @@
+diff --git a/moto/ec2/models/transit_gateway_attachments.py b/moto/ec2/models/transit_gateway_attachments.py
+index 6e63ac9..3ac9d2e 100644
+--- a/moto/ec2/models/transit_gateway_attachments.py
++++ b/moto/ec2/models/transit_gateway_attachments.py
+@@ -178,6 +178,10 @@ class TransitGatewayAttachmentBackend:
+             transit_gateway_attachment_id=transit_gateway_vpc_attachment.id,
+             transit_gateway_route_table_id=default_transit_gateway_route_table.id,
+         )
++        self.set_attachment_association(  # type: ignore[attr-defined]
++            transit_gateway_attachment_id=transit_gateway_vpc_attachment.id,
++            transit_gateway_route_table_id=default_transit_gateway_route_table.id,
++        )
+         return transit_gateway_vpc_attachment
+ 
+     def describe_transit_gateway_attachments(
+diff --git a/moto/ec2/responses/transit_gateway_attachments.py b/moto/ec2/responses/transit_gateway_attachments.py
+index 8581343..4f6d25b 100644
+--- a/moto/ec2/responses/transit_gateway_attachments.py
++++ b/moto/ec2/responses/transit_gateway_attachments.py
+@@ -243,10 +243,12 @@ DESCRIBE_TRANSIT_GATEWAY_ATTACHMENTS = """<DescribeTransitGatewayAttachmentsResp
+     <transitGatewayAttachments>
+         {% for transit_gateway_attachment in transit_gateway_attachments %}
+         <item>
++            {% if transit_gateway_attachment.association %}
+             <association>
+-                <state>associated</state>
+-                <transitGatewayRouteTableId>tgw-rtb-0b36edb9b88f0d5e3</transitGatewayRouteTableId>
++                <state>{{ transit_gateway_attachment.association.state }}</state>
++                <transitGatewayRouteTableId>{{ transit_gateway_attachment.association.transitGatewayRouteTableId }}</transitGatewayRouteTableId>
+             </association>
++            {% endif %}
+             <creationTime>2021-07-18T08:57:21.000Z</creationTime>
+             <resourceId>{{ transit_gateway_attachment.resource_id }}</resourceId>
+             <resourceOwnerId>{{ transit_gateway_attachment.resource_owner_id }}</resourceOwnerId>
+diff --git a/tests/test_ec2/test_transit_gateway.py b/tests/test_ec2/test_transit_gateway.py
+index 098f7cf..97d9926 100644
+--- a/tests/test_ec2/test_transit_gateway.py
++++ b/tests/test_ec2/test_transit_gateway.py
+@@ -933,6 +933,51 @@ def test_disassociate_transit_gateway_route_table():
+     assert len(updated) == 0
+ 
+ 
++@mock_aws
++def test_describe_transit_gateway_attachments_reports_associated_route_table():
++    ec2 = boto3.client("ec2", region_name="us-west-1")
++    gateway_id = ec2.create_transit_gateway(Description="g")["TransitGateway"][
++        "TransitGatewayId"
++    ]
++    attchmnt = ec2.create_transit_gateway_vpc_attachment(
++        TransitGatewayId=gateway_id, VpcId="vpc-id", SubnetIds=["sub1"]
++    )["TransitGatewayVpcAttachment"]
++    attachment_id = attchmnt["TransitGatewayAttachmentId"]
++    table = ec2.create_transit_gateway_route_table(TransitGatewayId=gateway_id)[
++        "TransitGatewayRouteTable"
++    ]
++    table_id = table["TransitGatewayRouteTableId"]
++
++    # Attachments are associated with the default route table on creation
++    default_table_id = ec2.describe_transit_gateways(
++        TransitGatewayIds=[gateway_id]
++    )["TransitGateways"][0]["Options"]["AssociationDefaultRouteTableId"]
++    attachment = ec2.describe_transit_gateway_attachments(
++        TransitGatewayAttachmentIds=[attachment_id]
++    )["TransitGatewayAttachments"][0]
++    assert attachment["Association"]["State"] == "associated"
++    assert attachment["Association"]["TransitGatewayRouteTableId"] == default_table_id
++
++    ec2.associate_transit_gateway_route_table(
++        TransitGatewayAttachmentId=attachment_id,
++        TransitGatewayRouteTableId=table_id,
++    )
++    attachment = ec2.describe_transit_gateway_attachments(
++        TransitGatewayAttachmentIds=[attachment_id]
++    )["TransitGatewayAttachments"][0]
++    assert attachment["Association"]["State"] == "associated"
++    assert attachment["Association"]["TransitGatewayRouteTableId"] == table_id
++
++    ec2.disassociate_transit_gateway_route_table(
++        TransitGatewayAttachmentId=attachment_id,
++        TransitGatewayRouteTableId=table_id,
++    )
++    attachment = ec2.describe_transit_gateway_attachments(
++        TransitGatewayAttachmentIds=[attachment_id]
++    )["TransitGatewayAttachments"][0]
++    assert "Association" not in attachment
++
++
+ @mock_aws
+ def test_enable_transit_gateway_route_table_propagation():
+     ec2 = boto3.client("ec2", region_name="us-east-1")

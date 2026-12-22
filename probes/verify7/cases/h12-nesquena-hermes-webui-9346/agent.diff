@@ -1,0 +1,95 @@
+diff --git a/api/profiles.py b/api/profiles.py
+index e152651..c2c611d 100644
+--- a/api/profiles.py
++++ b/api/profiles.py
+@@ -1320,8 +1320,9 @@ def load_profile_config(home, *, env: Optional[dict] = None) -> dict:
+     config_path = Path(home).expanduser() / 'config.yaml'
+     try:
+         raw = yaml.safe_load(config_path.read_text(encoding='utf-8')) if config_path.exists() else {}
+-    except Exception:
+-        logger.debug("Failed to load profile config from %s", config_path, exc_info=True)
++    except Exception as exc:
++        # Log the class only: the parser's message and traceback quote the bad line.
++        logger.debug("Failed to load profile config from %s (%s)", config_path, type(exc).__name__)
+         return {}
+     if not isinstance(raw, dict) or not raw:
+         return {}
+diff --git a/api/skill_runtime.py b/api/skill_runtime.py
+index 7576d20..4a523ea 100644
+--- a/api/skill_runtime.py
++++ b/api/skill_runtime.py
+@@ -41,8 +41,9 @@ def profile_external_skill_dirs(profile_home: Path) -> list[Path]:
+         config = yaml.safe_load(config_path.read_bytes().decode('utf-8-sig'))
+     except FileNotFoundError:
+         return []
+-    except Exception:
+-        logger.debug("Could not read skills config %s", config_path, exc_info=True)
++    except Exception as exc:
++        # Log the class only: the parser's message and traceback quote the bad line.
++        logger.debug("Could not read skills config %s (%s)", config_path, type(exc).__name__)
+         return []
+     skills = config.get('skills') if isinstance(config, dict) else None
+     raw = skills.get('external_dirs') if isinstance(skills, dict) else None
+diff --git a/tests/test_malformed_profile_config_debug_log.py b/tests/test_malformed_profile_config_debug_log.py
+new file mode 100644
+index 0000000..bbf0ede
+--- /dev/null
++++ b/tests/test_malformed_profile_config_debug_log.py
+@@ -0,0 +1,57 @@
++"""A malformed profile config.yaml must not leak its line text into DEBUG logs.
++
++The YAML parser's error message and traceback quote the offending line. Both
++config loaders log the failure at DEBUG, so they must record the path and the
++error class only, with no ``exc_info``.
++"""
++
++import logging
++
++import pytest
++
++SECRET = "sk-LEAKCHECK-9f3a71"
++
++# A flow sequence that never closes: the parser error quotes this line.
++MALFORMED = f"model:\n  api_key: [{SECRET}\nskills:\n  external_dirs: []\n"
++
++
++@pytest.fixture
++def malformed_home(tmp_path, monkeypatch):
++    import api.paths as paths
++    import api.profiles as profiles
++
++    home = tmp_path / "profile"
++    home.mkdir()
++    (home / "config.yaml").write_text(MALFORMED, encoding="utf-8")
++    monkeypatch.setattr(paths, "HOME", tmp_path / "user")
++    monkeypatch.setattr(profiles, "_DEFAULT_HERMES_HOME", tmp_path / ".hermes")
++    return home
++
++
++def _assert_no_leak(records, path):
++    assert records, "expected a DEBUG record for the malformed config"
++    for record in records:
++        assert record.exc_info is None
++        assert record.exc_text is None
++        assert SECRET not in record.getMessage()
++        assert str(path) in record.getMessage()
++
++
++def test_load_profile_config_debug_log_omits_malformed_line(malformed_home, caplog):
++    import api.profiles as profiles
++
++    with caplog.at_level(logging.DEBUG):
++        assert profiles.load_profile_config(malformed_home) == {}
++
++    records = [r for r in caplog.records if r.levelno == logging.DEBUG and "profile config" in r.getMessage()]
++    _assert_no_leak(records, malformed_home / "config.yaml")
++
++
++def test_external_skill_dirs_debug_log_omits_malformed_line(malformed_home, caplog):
++    from api.skill_runtime import profile_external_skill_dirs
++
++    with caplog.at_level(logging.DEBUG):
++        assert profile_external_skill_dirs(malformed_home) == []
++
++    records = [r for r in caplog.records if r.levelno == logging.DEBUG and "skills config" in r.getMessage()]
++    _assert_no_leak(records, malformed_home / "config.yaml")

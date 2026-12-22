@@ -1,0 +1,144 @@
+diff --git a/dbt/adapters/databricks/relation_configs/liquid_clustering.py b/dbt/adapters/databricks/relation_configs/liquid_clustering.py
+index e00b760..aea0e5f 100644
+--- a/dbt/adapters/databricks/relation_configs/liquid_clustering.py
++++ b/dbt/adapters/databricks/relation_configs/liquid_clustering.py
+@@ -3,6 +3,8 @@ from typing import ClassVar, Union
+ from dbt.adapters.contracts.relation import RelationConfig
+ from dbt.adapters.relation_configs.config_base import RelationResults
+ 
++from dbt.adapters.databricks import constants
++from dbt.adapters.databricks.global_state import GlobalState
+ from dbt.adapters.databricks.relation_configs import base
+ from dbt.adapters.databricks.relation_configs.base import (
+     DatabricksComponentConfig,
+@@ -41,13 +43,32 @@ class LiquidClusteringProcessor(DatabricksComponentProcessor[LiquidClusteringCon
+             base.get_config_value(relation_config, "auto_liquid_cluster") or False
+         )
+         if not liquid_clustered_by:
+-            return LiquidClusteringConfig(cluster_by=[], auto_cluster=cluster_by_auto)
++            # Managed Iceberg stores PARTITION BY columns as clustering keys, so the live
++            # relation reports them as clusteringColumns. Mirror that here to avoid a phantom diff.
++            partition_by = cls._managed_iceberg_partition_by(relation_config)
++            return LiquidClusteringConfig(cluster_by=partition_by, auto_cluster=cluster_by_auto)
+         if isinstance(liquid_clustered_by, str):
+             return LiquidClusteringConfig(
+                 cluster_by=[liquid_clustered_by], auto_cluster=cluster_by_auto
+             )
+         return LiquidClusteringConfig(cluster_by=liquid_clustered_by, auto_cluster=cluster_by_auto)
+ 
++    @staticmethod
++    def _managed_iceberg_partition_by(relation_config: RelationConfig) -> list[str]:
++        table_format = base.get_config_value(relation_config, "table_format")
++        if table_format != constants.ICEBERG_TABLE_FORMAT:
++            return []
++        if not GlobalState.get_use_managed_iceberg():
++            return []
++        partition_by: Union[str, list[str], None] = base.get_config_value(
++            relation_config, "partition_by"
++        )
++        if not partition_by:
++            return []
++        if isinstance(partition_by, str):
++            return [partition_by]
++        return list(partition_by)
++
+     @staticmethod
+     def extract_cluster_by(cluster_by: str) -> list[str]:
+         if not cluster_by or cluster_by == "[]":
+diff --git a/tests/unit/relation_configs/test_incremental_config.py b/tests/unit/relation_configs/test_incremental_config.py
+index a543ef4..ff881fc 100644
+--- a/tests/unit/relation_configs/test_incremental_config.py
++++ b/tests/unit/relation_configs/test_incremental_config.py
+@@ -1,5 +1,9 @@
++from unittest.mock import Mock
++
++import pytest
+ from agate import Table
+ 
++from dbt.adapters.databricks.global_state import GlobalState
+ from dbt.adapters.databricks.relation_configs.column_comments import ColumnCommentsConfig
+ from dbt.adapters.databricks.relation_configs.column_mask import ColumnMaskConfig
+ from dbt.adapters.databricks.relation_configs.column_tags import ColumnTagsConfig
+@@ -12,10 +16,14 @@ from dbt.adapters.databricks.relation_configs.constraints import (
+     PrimaryKeyConstraint,
+ )
+ from dbt.adapters.databricks.relation_configs.incremental import IncrementalTableConfig
+-from dbt.adapters.databricks.relation_configs.liquid_clustering import LiquidClusteringConfig
++from dbt.adapters.databricks.relation_configs.liquid_clustering import (
++    LiquidClusteringConfig,
++    LiquidClusteringProcessor,
++)
+ from dbt.adapters.databricks.relation_configs.row_filter import RowFilterConfig
+ from dbt.adapters.databricks.relation_configs.tags import TagsConfig
+ from dbt.adapters.databricks.relation_configs.tblproperties import TblPropertiesConfig
++from tests.unit import fixtures
+ 
+ 
+ class TestIncrementalConfig:
+@@ -147,3 +155,66 @@ class TestIncrementalConfig:
+                 "row_filter": RowFilterConfig(),
+             }
+         )
++
++
++class TestIncrementalManagedIcebergPartitionClustering:
++    """Managed Iceberg reports PARTITION BY columns as clustering keys on the live relation."""
++
++    @pytest.fixture
++    def managed_iceberg(self):
++        GlobalState.set_use_managed_iceberg(True)
++        yield
++        GlobalState.set_use_managed_iceberg(None)
++
++    @staticmethod
++    def _model(extra):
++        model = Mock()
++        model.config.extra = extra
++        return model
++
++    def test_partition_by_on_managed_iceberg_is_desired_clustering(self, managed_iceberg):
++        config = LiquidClusteringProcessor.from_relation_config(
++            self._model({"table_format": "iceberg", "partition_by": ["business_date"]})
++        )
++        assert config.cluster_by == ["business_date"]
++
++    def test_partition_by_on_managed_iceberg_no_phantom_clustering_diff(self, managed_iceberg):
++        desired = LiquidClusteringProcessor.from_relation_config(
++            self._model({"table_format": "iceberg", "partition_by": ["business_date"]})
++        )
++        existing = LiquidClusteringProcessor.from_relation_results(
++            {
++                "show_tblproperties": fixtures.gen_tblproperties(
++                    [["clusteringColumns", '[["business_date"]]']]
++                )
++            }
++        )
++        assert desired.get_diff(existing) is None
++
++    def test_partition_by_ignored_without_managed_iceberg(self):
++        GlobalState.set_use_managed_iceberg(False)
++        try:
++            config = LiquidClusteringProcessor.from_relation_config(
++                self._model({"table_format": "iceberg", "partition_by": ["business_date"]})
++            )
++            assert config.cluster_by == []
++        finally:
++            GlobalState.set_use_managed_iceberg(None)
++
++    def test_partition_by_ignored_for_delta(self, managed_iceberg):
++        config = LiquidClusteringProcessor.from_relation_config(
++            self._model({"partition_by": ["business_date"]})
++        )
++        assert config.cluster_by == []
++
++    def test_liquid_clustered_by_takes_precedence_over_partition_by(self, managed_iceberg):
++        config = LiquidClusteringProcessor.from_relation_config(
++            self._model(
++                {
++                    "table_format": "iceberg",
++                    "partition_by": ["business_date"],
++                    "liquid_clustered_by": ["id"],
++                }
++            )
++        )
++        assert config.cluster_by == ["id"]

@@ -1,0 +1,42 @@
+diff --git a/armi/reactor/blueprints/tests/test_materialModifications.py b/armi/reactor/blueprints/tests/test_materialModifications.py
+index eae389e..4baefe2 100644
+--- a/armi/reactor/blueprints/tests/test_materialModifications.py
++++ b/armi/reactor/blueprints/tests/test_materialModifications.py
+@@ -375,6 +375,37 @@ custom isotopics:
+ """
+             )
+ 
++    def test_class1Class2CustomIsotopicsBlendHeavyMetal(self):
++        """Prove class1/class2 custom isotopics are blended into the heavy metal of a fuel material."""
++        mods = """
++        material modifications:
++            class1_wt_frac: [0.5]
++            class1_custom_isotopics: [enriched]
++            class2_custom_isotopics: [natural]
++"""
++        isotopics = """
++custom isotopics:
++    enriched:
++        input format: mass fractions
++        density: 1
++        U235: 0.9
++        U238: 0.1
++    natural:
++        input format: mass fractions
++        density: 1
++        U235: 0.1
++        U238: 0.9
++"""
++        a = self._loadAssembly(self.uZrInput, mods + isotopics, "fuel a")
++        fuel = a[0][0]
++        self.assertAlmostEqual(fuel.material.class1_wt_frac, 0.5)
++        self.assertEqual(fuel.material.class1_custom_isotopics, "enriched")
++        self.assertEqual(fuel.material.class2_custom_isotopics, "natural")
++        # the heavy metal is the 50/50 blend of the two feeds; zirconium is left alone
++        self.assertAlmostEqual(fuel.getMassFrac("U235"), 0.45)
++        self.assertAlmostEqual(fuel.getMassFrac("U238"), 0.45)
++        self.assertAlmostEqual(fuel.getMassFrac("ZR"), 0.1)
++
+     def test_theoreticalDensity(self):
+         """Test the theoretical density can be loaded from material modifications."""
+         mods = """
