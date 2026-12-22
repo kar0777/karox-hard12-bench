@@ -1,0 +1,569 @@
+order_id,date,region,product,category,quantity,unit_price,discount,status
+A1001,2025-07-01,South,Coat Rack,Storage,2,59.00,0,completed
+A1001,2025-07-01,South,Desk Lamp,Lighting,4,44.95,0,completed
+A1001,2025-07-01,South,Throw Blanket,Textiles,1,48.00,0.1,completed
+A1002,2025-07-03,South,Side Table,Furniture,1,79.90,0,completed
+A1002,2025-07-03,South,Wool Rug,Textiles,4,159.00,0,completed
+A1002,2025-07-03,South,"Cushion ""Nord""",Textiles,4,22.90,0.2,completed
+A1003,2025-07-04,East,Office Chair,Furniture,4,229.00,0,completed
+A1003,2025-07-04,East,Office Chair,Furniture,4,229.00,0,completed
+A1004,2025-07-05,North,Side Table,Furniture,4,79.90,0,completed
+A1005,2025-07-05,west,Wall Clock,Decor,1,39.90,0.2,cancelled
+A1006,2025-07-06,North,"Bookshelf, tall",Furniture,4,189.50,0.1,completed
+A1007,2025-07-07,East,Side Table,Furniture,3,79.90,0.2,completed
+A1007,2025-07-07,East,Office Chair,Furniture,4,229.00,0,completed
+A1007,2025-07-07,East,Oak Desk,Furniture,2,349.00,0,completed
+A1008,2025-07-07, West,Office Chair,Furniture,2,229.00,0.1,completed
+A1009,2025-07-08,West,Picture Frame,Decor,1,14.95,0.2,completed
+A1010,2025-07-10,South,Desk Lamp,Lighting,4,44.95,0,completed
+A1010,2025-07-10,South,Linen Curtain,Textiles,3,64.50,0,completed
+A1011,2025-07-14,East,Linen Curtain,Textiles,4,64.50,0.05,completed
+A1011,2025-07-14,East,Storage Box,Storage,1,18.90,0,completed
+A1012,2025-07-15,East,Picture Frame,Decor,1,14.95,0,completed
+A1012,2025-07-15,East,Wool Rug,Textiles,1,159.00,0,completed
+A1013,2025-07-17,north,Office Chair,Furniture,4,229.00,0.1,completed
+A1014,2025-07-20,West,Coat Rack,Storage,3,59.00,0.1,completed
+A1014,2025-07-20,West,LED Strip 5 m,Lighting,1,24.90,0.1,completed
+A1015,2025-07-20, East,Linen Curtain,Textiles,4,64.50,0,completed
+A1016,2025-07-23,South,Desk Lamp,Lighting,1,44.95,0,completed
+A1016,2025-07-23,South,"Bookshelf, tall",Furniture,1,189.50,0.05,completed
+A1017,2025-07-27,North ,Storage Box,Storage,1,18.90,0,completed
+A1017,2025-07-27,North ,"Cushion ""Nord""",Textiles,1,22.90,0,completed
+A1017,2025-07-27,North ,"Plant Pot, large",Decor,2,27.50,0.05,completed
+A1018,2025-07-27, West,"Cushion ""Nord""",Textiles,4,22.90,0,completed
+A1018,2025-07-27, West,Office Chair,Furniture,1,229.00,0,completed
+A1018,2025-07-27, West,Throw Blanket,Textiles,1,48.00,0.05,completed
+A1019,2025-07-28,West,"Plant Pot, large",Decor,1,27.50,0.1,completed
+A1019,2025-07-28,West,Storage Box,Storage,4,18.90,0,completed
+A1019,2025-07-28,West,Wall Clock,Decor,1,39.90,0,completed
+A1020,2025-07-29,South,Throw Blanket,Textiles,2,48.00,0.05,completed
+A1020,2025-07-29,South,Floor Lamp,Lighting,2,119.00,0.2,completed
+A1020,2025-07-29,South,"Bookshelf, tall",Furniture,2,189.50,0,completed
+A1021,2025-07-30,West,Wool Rug,Textiles,3,159.00,0,completed
+A1021,2025-07-30,West,Storage Box,Storage,3,18.90,0,completed
+A1022,2025-07-31,EAST,Picture Frame,Decor,1,14.95,0.05,completed
+A1020,2025-07-29,South,Floor Lamp,Lighting,2,119.00,0.2,completed
+A1022,2025-07-31,EAST,Office Chair,Furniture,1,229.00,0,completed
+A1022,2025-07-31,EAST,Oak Desk,Furniture,3,349.00,0,completed
+A1022,2025-07-31,EAST,Oak Desk,Furniture,3,349.00,0,completed
+A1023,2025-07-31,South ,Oak Desk,Furniture,1,349.00,0,completed
+A1023,2025-07-31,South ,Ceramic Vase,Decor,1,34.50,0.1,completed
+A1024,2025-08-01,East,Office Chair,Furniture,4,229.00,0,completed
+A1024,2025-08-01,East,"Cushion ""Nord""",Textiles,3,22.90,0,completed
+A1024,2025-08-01,East,Side Table,Furniture,3,79.90,0,completed
+A1025,2025-08-01,east,Ceramic Vase,Decor,1,34.50,0.1,refunded
+A1026,2025-08-02,East,Storage Box,Storage,4,18.90,0,completed
+A1026,2025-08-02,East,Floor Lamp,Lighting,3,119.00,0.05,completed
+A1027,2025-08-02,North,Throw Blanket,Textiles,1,48.00,0.2,completed
+A1027,2025-08-02,North,Throw Blanket,Textiles,1,48.00,0.2,completed
+A1028,2025-08-04,South,Side Table,Furniture,2,79.90,0.2,completed
+A1029,2025-08-05,North,Floor Lamp,Lighting,3,119.00,0,refunded
+A1030,2025-08-06,East ,Wool Rug,Textiles,4,159.00,0.05,completed
+A1031,2025-08-07,East,"Bookshelf, tall",Furniture,1,189.50,0,completed
+A1032,2025-08-08, West,Storage Box,Storage,3,18.90,0.2,completed
+A1032,2025-08-08, West,Wool Rug,Textiles,1,159.00,0,completed
+A1033,2025-08-10, East,Side Table,Furniture,1,79.90,0.2,refunded
+A1034,2025-08-10,North ,Linen Curtain,Textiles,4,64.50,0,completed
+A1034,2025-08-10,North ,"Plant Pot, large",Decor,4,27.50,0,completed
+A1034,2025-08-10,North ,Desk Lamp,Lighting,1,44.95,0.05,completed
+A1035,2025-08-12,West,"Cushion ""Nord""",Textiles,1,22.90,0,completed
+A1035,2025-08-12,West,Coat Rack,Storage,3,59.00,0,completed
+A1036,2025-08-12,south,"Bookshelf, tall",Furniture,1,189.50,0.2,refunded
+A1037,2025-08-13,North,Oak Desk,Furniture,1,349.00,0.05,completed
+A1038,2025-08-13,East,"Plant Pot, large",Decor,4,27.50,0.2,completed
+A1038,2025-08-13,East,Desk Lamp,Lighting,3,44.95,0,completed
+A1039,2025-08-15,West,Linen Curtain,Textiles,1,64.50,0,completed
+A1040,2025-08-16,North,Throw Blanket,Textiles,2,48.00,0.05,completed
+A1040,2025-08-16,North,Throw Blanket,Textiles,2,48.00,0.05,completed
+A1040,2025-08-16,North,Oak Desk,Furniture,1,349.00,0,completed
+A1041,2025-08-20,North,Picture Frame,Decor,3,14.95,0,completed
+A1041,2025-08-20,North,Linen Curtain,Textiles,1,64.50,0.2,completed
+A1042,2025-08-20,South,Picture Frame,Decor,1,14.95,0.05,completed
+A1042,2025-08-20,South,Desk Lamp,Lighting,1,44.95,0.2,completed
+A1043,2025-08-21, East,Side Table,Furniture,2,79.90,0,completed
+A1043,2025-08-21, East,Throw Blanket,Textiles,1,48.00,0.2,completed
+A1043,2025-08-21, East,Oak Desk,Furniture,1,349.00,0.05,completed
+A1044,2025-08-21,North,Desk Lamp,Lighting,4,44.95,0,completed
+A1045,2025-08-22,West,Floor Lamp,Lighting,4,119.00,0,cancelled
+A1046,2025-08-22,East,"Cushion ""Nord""",Textiles,1,22.90,0.1,completed
+A1047,2025-08-23, West,Oak Desk,Furniture,2,349.00,0,completed
+A1048,2025-08-24,South ,Coat Rack,Storage,1,59.00,0,completed
+A1049,2025-08-25,South,Floor Lamp,Lighting,1,119.00,0,completed
+A1050,2025-08-26,West,Throw Blanket,Textiles,1,48.00,0.1,completed
+A1050,2025-08-26,West,Coat Rack,Storage,2,59.00,0,completed
+A1051,2025-08-28,West,Coat Rack,Storage,1,59.00,0.1,completed
+A1051,2025-08-28,West,Wool Rug,Textiles,1,159.00,0,completed
+A1051,2025-08-28,West,LED Strip 5 m,Lighting,3,24.90,0,completed
+A1052,2025-08-28, South,Office Chair,Furniture,1,229.00,0,completed
+A1052,2025-08-28, South,Desk Lamp,Lighting,1,44.95,0.1,completed
+A1052,2025-08-28, South,Throw Blanket,Textiles,4,48.00,0.1,completed
+A1053,2025-08-29,West,Floor Lamp,Lighting,1,119.00,0,completed
+A1054,2025-08-30,NORTH,Wall Clock,Decor,3,39.90,0,completed
+A1055,2025-08-31,South,Side Table,Furniture,1,79.90,0,completed
+A1055,2025-08-31,South,Linen Curtain,Textiles,1,64.50,0,completed
+A1055,2025-08-31,South,Ceramic Vase,Decor,1,34.50,0,completed
+A1056,2025-08-31,East ,Side Table,Furniture,1,79.90,0,completed
+A1057,2025-09-01,North,"Bookshelf, tall",Furniture,1,189.50,0.2,completed
+A1058,2025-09-01,South,Ceramic Vase,Decor,3,34.50,0.05,completed
+A1059,2025-09-02,West,LED Strip 5 m,Lighting,3,24.90,0.2,completed
+A1059,2025-09-02,West,Wool Rug,Textiles,4,159.00,0,completed
+A1060,2025-09-05,West,Floor Lamp,Lighting,4,119.00,0,completed
+A1060,2025-09-05,West,Desk Lamp,Lighting,4,44.95,0.05,completed
+A1060,2025-09-05,West,Oak Desk,Furniture,1,349.00,0,completed
+A1061,2025-09-06,south,Office Chair,Furniture,1,229.00,0,completed
+A1062,2025-09-12,North,Storage Box,Storage,2,18.90,0,completed
+A1062,2025-09-12,North,Throw Blanket,Textiles,1,48.00,0,completed
+A1063,2025-09-13,East ,"Cushion ""Nord""",Textiles,1,22.90,0.2,completed
+A1064,2025-09-14,East,Linen Curtain,Textiles,2,64.50,0.1,completed
+A1064,2025-09-14,East,Linen Curtain,Textiles,2,64.50,0.1,completed
+A1064,2025-09-14,East,"Cushion ""Nord""",Textiles,1,22.90,0,completed
+A1065,2025-09-15,East,Oak Desk,Furniture,3,349.00,0.05,completed
+A1066,2025-09-17,West,LED Strip 5 m,Lighting,1,24.90,0.1,completed
+A1066,2025-09-17,West,"Cushion ""Nord""",Textiles,2,22.90,0.05,completed
+A1066,2025-09-17,West,Office Chair,Furniture,4,229.00,0,completed
+A1067,2025-09-17,North,Picture Frame,Decor,2,14.95,0.05,completed
+A1067,2025-09-17,North,"Bookshelf, tall",Furniture,1,189.50,0.05,completed
+A1067,2025-09-17,North,Storage Box,Storage,1,18.90,0,completed
+A1068,2025-09-20,East,"Cushion ""Nord""",Textiles,3,22.90,0.05,completed
+A1069,2025-09-21,West,Oak Desk,Furniture,1,349.00,0.2,completed
+A1070,2025-09-22, South,Office Chair,Furniture,1,229.00,0,completed
+A1071,2025-09-24,south,"Cushion ""Nord""",Textiles,1,22.90,0.2,completed
+A1072,2025-09-26,West,"Cushion ""Nord""",Textiles,1,22.90,0,completed
+A1073,2025-09-27,WEST,Ceramic Vase,Decor,2,34.50,0.05,completed
+A1074,2025-09-28,West,Storage Box,Storage,2,18.90,0.2,cancelled
+A1074,2025-09-28,West,Office Chair,Furniture,3,229.00,0.05,cancelled
+A1074,2025-09-28,West,"Bookshelf, tall",Furniture,1,189.50,0,cancelled
+A1075,2025-09-28,East,Storage Box,Storage,1,18.90,0,completed
+A1076,2025-09-30,North,Storage Box,Storage,3,18.90,0,refunded
+A1076,2025-09-30,North,Office Chair,Furniture,1,229.00,0,refunded
+A1077,2025-10-01,North,Wool Rug,Textiles,1,159.00,0,completed
+A1077,2025-10-01,North,Floor Lamp,Lighting,3,119.00,0.1,completed
+A1077,2025-10-01,North,Oak Desk,Furniture,3,349.00,0,completed
+A1078,2025-10-04,West,Linen Curtain,Textiles,3,64.50,0,completed
+A1078,2025-10-04,West,Wool Rug,Textiles,1,159.00,0,completed
+A1078,2025-10-04,West,Oak Desk,Furniture,1,349.00,0,completed
+A1079,2025-10-05,West,Ceramic Vase,Decor,1,34.50,0.2,refunded
+A1080,2025-10-05, South,"Plant Pot, large",Decor,1,27.50,0.05,completed
+A1080,2025-10-05, South,Wool Rug,Textiles,1,159.00,0,completed
+A1081,2025-10-07,west,Picture Frame,Decor,2,14.95,0.05,completed
+A1082,2025-10-08,West,Ceramic Vase,Decor,1,34.50,0.05,completed
+A1082,2025-10-08,West,"Cushion ""Nord""",Textiles,1,22.90,0.1,completed
+A1082,2025-10-08,West,Side Table,Furniture,1,79.90,0.2,completed
+A1083,2025-10-09,North,Wool Rug,Textiles,1,159.00,0,completed
+A1084,2025-10-09,north,Coat Rack,Storage,2,59.00,0,completed
+A1084,2025-10-09,north,LED Strip 5 m,Lighting,2,24.90,0.2,completed
+A1085,2025-10-10,WEST,Wool Rug,Textiles,1,159.00,0,refunded
+A1085,2025-10-10,WEST,Picture Frame,Decor,2,14.95,0.2,refunded
+A1085,2025-10-10,WEST,Floor Lamp,Lighting,2,119.00,0.05,refunded
+A1086,2025-10-10,South ,Wool Rug,Textiles,1,159.00,0,completed
+A1086,2025-10-10,South ,Picture Frame,Decor,1,14.95,0,completed
+A1086,2025-10-10,South ,Linen Curtain,Textiles,1,64.50,0.2,completed
+A1087,2025-10-13,West,"Cushion ""Nord""",Textiles,3,22.90,0,completed
+A1087,2025-10-13,West,Wall Clock,Decor,2,39.90,0.2,completed
+A1088,2025-10-13,EAST,Throw Blanket,Textiles,1,48.00,0.2,completed
+A1088,2025-10-13,EAST,Wool Rug,Textiles,1,159.00,0,completed
+A1088,2025-10-13,EAST,Side Table,Furniture,3,79.90,0,completed
+A1089,2025-10-17,East,Floor Lamp,Lighting,4,119.00,0.1,completed
+A1090,2025-10-20,South,Picture Frame,Decor,2,14.95,0,refunded
+A1090,2025-10-20,South,Side Table,Furniture,1,79.90,0,refunded
+A1090,2025-10-20,South,"Plant Pot, large",Decor,4,27.50,0.05,refunded
+A1091,2025-10-22,North ,LED Strip 5 m,Lighting,3,24.90,0.05,refunded
+A1091,2025-10-22,North ,Oak Desk,Furniture,1,349.00,0,refunded
+A1091,2025-10-22,North ,"Cushion ""Nord""",Textiles,2,22.90,0.2,refunded
+A1092,2025-10-23, East,Coat Rack,Storage,3,59.00,0.1,completed
+A1092,2025-10-23, East,Wall Clock,Decor,1,39.90,0.1,completed
+A1092,2025-10-23, East,Linen Curtain,Textiles,1,64.50,0,completed
+A1093,2025-10-23,East,Wool Rug,Textiles,1,159.00,0,completed
+A1093,2025-10-23,East,Linen Curtain,Textiles,4,64.50,0,completed
+A1093,2025-10-23,East,Side Table,Furniture,1,79.90,0,completed
+A1094,2025-10-24, East,Desk Lamp,Lighting,3,44.95,0,completed
+A1095,2025-10-29,West,Oak Desk,Furniture,4,349.00,0,completed
+A1096,2025-10-29,West ,Picture Frame,Decor,3,14.95,0.1,completed
+A1097,2025-10-31,SOUTH,Office Chair,Furniture,2,229.00,0,completed
+A1098,2025-10-31, West,Side Table,Furniture,1,79.90,0,completed
+A1098,2025-10-31, West,Desk Lamp,Lighting,4,44.95,0,completed
+A1099,2025-11-02,East,Desk Lamp,Lighting,1,44.95,0.2,completed
+A1099,2025-11-02,East,"Plant Pot, large",Decor,2,27.50,0,completed
+A1100,2025-11-04,West,Wool Rug,Textiles,4,159.00,0,completed
+A1100,2025-11-04,West,Linen Curtain,Textiles,3,64.50,0,completed
+A1101,2025-11-04,North,Office Chair,Furniture,1,229.00,0,completed
+A1102,2025-11-05,South,Throw Blanket,Textiles,4,48.00,0,completed
+A1102,2025-11-05,South,"Bookshelf, tall",Furniture,3,189.50,0,completed
+A1103,2025-11-06,East,Oak Desk,Furniture,1,349.00,0,completed
+A1104,2025-11-06, North,Throw Blanket,Textiles,1,48.00,0,completed
+A1104,2025-11-06, North,Wool Rug,Textiles,3,159.00,0.1,completed
+A1104,2025-11-06, North,"Cushion ""Nord""",Textiles,4,22.90,0.1,completed
+A1105,2025-11-07,West ,Storage Box,Storage,1,18.90,0.05,completed
+A1105,2025-11-07,West ,"Bookshelf, tall",Furniture,3,189.50,0.1,completed
+A1105,2025-11-07,West ,Coat Rack,Storage,1,59.00,0,completed
+A1106,2025-11-07,north,"Cushion ""Nord""",Textiles,1,22.90,0,completed
+A1107,2025-11-08,North ,Storage Box,Storage,3,18.90,0.05,completed
+A1108,2025-11-09,west,LED Strip 5 m,Lighting,1,24.90,0,completed
+A1109,2025-11-11,North,"Cushion ""Nord""",Textiles,4,22.90,0,completed
+A1110,2025-11-13,South,Coat Rack,Storage,1,59.00,0,cancelled
+A1110,2025-11-13,South,Office Chair,Furniture,3,229.00,0.05,cancelled
+A1111,2025-11-13,East,Wool Rug,Textiles,3,159.00,0.05,refunded
+A1111,2025-11-13,East,Wall Clock,Decor,3,39.90,0,refunded
+A1112,2025-11-15,West,LED Strip 5 m,Lighting,2,24.90,0,refunded
+A1112,2025-11-15,West,Picture Frame,Decor,1,14.95,0.1,refunded
+A1112,2025-11-15,West,Wall Clock,Decor,3,39.90,0,refunded
+A1113,2025-11-18,NORTH,LED Strip 5 m,Lighting,1,24.90,0.1,completed
+A1113,2025-11-18,NORTH,"Bookshelf, tall",Furniture,1,189.50,0.1,completed
+A1114,2025-11-19,North,Wall Clock,Decor,1,39.90,0.2,completed
+A1114,2025-11-19,North,Office Chair,Furniture,4,229.00,0.2,completed
+A1115,2025-11-19,West,Side Table,Furniture,1,79.90,0,completed
+A1115,2025-11-19,West,Wall Clock,Decor,1,39.90,0.2,completed
+A1116,2025-11-22,South,Side Table,Furniture,3,79.90,0,completed
+A1117,2025-11-23,West,Ceramic Vase,Decor,1,34.50,0.05,completed
+A1117,2025-11-23,West,"Plant Pot, large",Decor,1,27.50,0,completed
+A1117,2025-11-23,West,Wool Rug,Textiles,1,159.00,0,completed
+A1118,2025-11-23,East,Linen Curtain,Textiles,1,64.50,0,completed
+A1118,2025-11-23,East,"Cushion ""Nord""",Textiles,4,22.90,0,completed
+A1119,2025-11-25,West,Throw Blanket,Textiles,1,48.00,0.1,completed
+A1120,2025-11-25,South,"Plant Pot, large",Decor,4,27.50,0.1,completed
+A1120,2025-11-25,South,Desk Lamp,Lighting,1,44.95,0.05,completed
+A1120,2025-11-25,South,Throw Blanket,Textiles,2,48.00,0,completed
+A1121,2025-11-26,North,Oak Desk,Furniture,1,349.00,0.2,completed
+A1122,2025-11-26, West,Office Chair,Furniture,4,229.00,0,completed
+A1123,2025-11-30,East ,Office Chair,Furniture,1,229.00,0.05,completed
+A1124,2025-12-01,North ,Picture Frame,Decor,1,14.95,0,completed
+A1124,2025-12-01,North ,"Plant Pot, large",Decor,2,27.50,0.1,completed
+A1124,2025-12-01,North ,"Cushion ""Nord""",Textiles,3,22.90,0,completed
+A1125,2025-12-01,West,Ceramic Vase,Decor,1,34.50,0,completed
+A1126,2025-12-02,South,"Bookshelf, tall",Furniture,4,189.50,0,completed
+A1126,2025-12-02,South,Side Table,Furniture,3,79.90,0,completed
+A1127,2025-12-02,north,Picture Frame,Decor,3,14.95,0.1,completed
+A1124,2025-12-01,North ,"Cushion ""Nord""",Textiles,3,22.90,0,completed
+A1127,2025-12-02,north,Office Chair,Furniture,4,229.00,0.05,completed
+A1127,2025-12-02,north,Desk Lamp,Lighting,2,44.95,0,completed
+A1128,2025-12-03,North,Throw Blanket,Textiles,1,48.00,0.2,completed
+A1128,2025-12-03,North,"Plant Pot, large",Decor,4,27.50,0,completed
+A1129,2025-12-03,West,Throw Blanket,Textiles,1,48.00,0.05,completed
+A1129,2025-12-03,West,Office Chair,Furniture,4,229.00,0.05,completed
+A1130,2025-12-05,East,"Cushion ""Nord""",Textiles,1,22.90,0.1,completed
+A1130,2025-12-05,East,Oak Desk,Furniture,3,349.00,0.1,completed
+A1130,2025-12-05,East,Picture Frame,Decor,3,14.95,0,completed
+A1131,2025-12-05,West,Picture Frame,Decor,2,14.95,0.05,completed
+A1132,2025-12-06, West,Wall Clock,Decor,1,39.90,0.2,completed
+A1133,2025-12-06,East,"Plant Pot, large",Decor,1,27.50,0,completed
+A1133,2025-12-06,East,Wall Clock,Decor,4,39.90,0.1,completed
+A1133,2025-12-06,East,"Bookshelf, tall",Furniture,1,189.50,0,completed
+A1134,2025-12-07,west,Oak Desk,Furniture,1,349.00,0.05,refunded
+A1135,2025-12-11,South,Oak Desk,Furniture,1,349.00,0,completed
+A1136,2025-12-12,east,Floor Lamp,Lighting,1,119.00,0.05,refunded
+A1136,2025-12-12,east,Wall Clock,Decor,1,39.90,0.2,refunded
+A1136,2025-12-12,east,Oak Desk,Furniture,1,349.00,0.2,refunded
+A1137,2025-12-13, South,Oak Desk,Furniture,3,349.00,0,completed
+A1137,2025-12-13, South,Storage Box,Storage,1,18.90,0.2,completed
+A1137,2025-12-13, South,Throw Blanket,Textiles,3,48.00,0,completed
+A1138,2025-12-13,West,"Bookshelf, tall",Furniture,2,189.50,0.1,completed
+A1139,2025-12-14,West,Desk Lamp,Lighting,2,44.95,0.1,completed
+A1140,2025-12-17,North,Wool Rug,Textiles,4,159.00,0,completed
+A1140,2025-12-17,North,Floor Lamp,Lighting,3,119.00,0,completed
+A1141,2025-12-17,East ,Coat Rack,Storage,1,59.00,0,completed
+A1141,2025-12-17,East ,Picture Frame,Decor,3,14.95,0.2,completed
+A1141,2025-12-17,East ,Storage Box,Storage,2,18.90,0,completed
+A1142,2025-12-18,West,Throw Blanket,Textiles,1,48.00,0.05,completed
+A1143,2025-12-19,East ,Ceramic Vase,Decor,1,34.50,0,completed
+A1144,2025-12-19,SOUTH,Ceramic Vase,Decor,1,34.50,0.2,completed
+A1145,2025-12-20,East,Throw Blanket,Textiles,4,48.00,0.2,completed
+A1141,2025-12-17,East ,Storage Box,Storage,2,18.90,0,completed
+A1145,2025-12-20,East,Throw Blanket,Textiles,4,48.00,0.2,completed
+A1146,2025-12-22,north,"Bookshelf, tall",Furniture,1,189.50,0,completed
+A1146,2025-12-22,north,Wall Clock,Decor,1,39.90,0.05,completed
+A1146,2025-12-22,north,Coat Rack,Storage,4,59.00,0.1,completed
+A1147,2025-12-24,south,"Bookshelf, tall",Furniture,4,189.50,0,completed
+A1147,2025-12-24,south,"Cushion ""Nord""",Textiles,4,22.90,0,completed
+A1147,2025-12-24,south,Linen Curtain,Textiles,4,64.50,0,completed
+A1148,2025-12-24,South,Picture Frame,Decor,2,14.95,0.1,cancelled
+A1149,2025-12-25,West,"Cushion ""Nord""",Textiles,3,22.90,0,completed
+A1149,2025-12-25,West,Oak Desk,Furniture,1,349.00,0.1,completed
+A1150,2025-12-26,North ,Wall Clock,Decor,3,39.90,0,completed
+A1150,2025-12-26,North ,Office Chair,Furniture,2,229.00,0.05,completed
+A1151,2025-12-26, South,Desk Lamp,Lighting,2,44.95,0.2,completed
+A1152,2025-12-27,WEST,Coat Rack,Storage,1,59.00,0.2,completed
+A1153,2025-12-27,East,Wall Clock,Decor,2,39.90,0.05,completed
+A1153,2025-12-27,East,Throw Blanket,Textiles,1,48.00,0.1,completed
+A1153,2025-12-27,East,Side Table,Furniture,3,79.90,0.1,completed
+A1154,2025-12-28,South,Picture Frame,Decor,1,14.95,0,completed
+A1155,2025-12-29,North,"Bookshelf, tall",Furniture,4,189.50,0.2,completed
+A1155,2025-12-29,North,Throw Blanket,Textiles,3,48.00,0.2,completed
+A1155,2025-12-29,North,Oak Desk,Furniture,4,349.00,0.2,completed
+A1156,2025-12-30,East,Storage Box,Storage,1,18.90,0.2,completed
+A1156,2025-12-30,East,Throw Blanket,Textiles,4,48.00,0.1,completed
+A1157,2025-12-31,East,Desk Lamp,Lighting,1,44.95,0,completed
+A1158,2026-01-01,East ,Storage Box,Storage,1,18.90,0.05,refunded
+A1159,2026-01-02,East ,Oak Desk,Furniture,2,349.00,0,completed
+A1160,2026-01-02,South,"Plant Pot, large",Decor,3,27.50,0,completed
+A1161,2026-01-04,SOUTH,Side Table,Furniture,3,79.90,0.1,completed
+A1162,2026-01-05,West,Floor Lamp,Lighting,4,119.00,0.1,completed
+A1162,2026-01-05,West,Wall Clock,Decor,1,39.90,0.2,completed
+A1163,2026-01-05,North,Ceramic Vase,Decor,1,34.50,0.2,completed
+A1163,2026-01-05,North,"Plant Pot, large",Decor,1,27.50,0.2,completed
+A1163,2026-01-05,North,Wool Rug,Textiles,1,159.00,0.05,completed
+A1164,2026-01-07,EAST,"Bookshelf, tall",Furniture,1,189.50,0.05,completed
+A1165,2026-01-08,East,Oak Desk,Furniture,4,349.00,0.05,completed
+A1165,2026-01-08,East,Wool Rug,Textiles,1,159.00,0.1,completed
+A1166,2026-01-09,North,Ceramic Vase,Decor,2,34.50,0.05,completed
+A1167,2026-01-09,SOUTH,Desk Lamp,Lighting,1,44.95,0.1,completed
+A1167,2026-01-09,SOUTH,Throw Blanket,Textiles,1,48.00,0.1,completed
+A1167,2026-01-09,SOUTH,Coat Rack,Storage,1,59.00,0.05,completed
+A1168,2026-01-11,South,Floor Lamp,Lighting,3,119.00,0.05,completed
+A1168,2026-01-11,South,LED Strip 5 m,Lighting,1,24.90,0,completed
+A1169,2026-01-11,East ,Wall Clock,Decor,3,39.90,0.1,refunded
+A1170,2026-01-16,West,Ceramic Vase,Decor,2,34.50,0,completed
+A1171,2026-01-18,North ,Side Table,Furniture,2,79.90,0,completed
+A1171,2026-01-18,North ,Throw Blanket,Textiles,1,48.00,0.2,completed
+A1172,2026-01-18,North,Storage Box,Storage,1,18.90,0,completed
+A1173,2026-01-20,South,Storage Box,Storage,1,18.90,0,completed
+A1174,2026-01-21,South ,Picture Frame,Decor,1,14.95,0.2,completed
+A1175,2026-01-21,East,Picture Frame,Decor,1,14.95,0,completed
+A1176,2026-01-22,South,"Cushion ""Nord""",Textiles,1,22.90,0,completed
+A1176,2026-01-22,South,Wool Rug,Textiles,3,159.00,0.1,completed
+A1177,2026-01-23,NORTH,Floor Lamp,Lighting,1,119.00,0.05,completed
+A1178,2026-01-24,North,"Plant Pot, large",Decor,1,27.50,0.2,completed
+A1178,2026-01-24,North,"Bookshelf, tall",Furniture,3,189.50,0,completed
+A1178,2026-01-24,North,Wool Rug,Textiles,3,159.00,0.1,completed
+A1179,2026-01-25,West,Wool Rug,Textiles,1,159.00,0,completed
+A1180,2026-01-26,North,Wool Rug,Textiles,1,159.00,0.05,completed
+A1180,2026-01-26,North,Wall Clock,Decor,1,39.90,0,completed
+A1180,2026-01-26,North,LED Strip 5 m,Lighting,3,24.90,0.05,completed
+A1181,2026-01-26, North,Floor Lamp,Lighting,1,119.00,0,completed
+A1182,2026-01-27,South,Floor Lamp,Lighting,2,119.00,0.05,completed
+A1183,2026-01-27,North ,Linen Curtain,Textiles,1,64.50,0,completed
+A1183,2026-01-27,North ,Side Table,Furniture,2,79.90,0,completed
+A1183,2026-01-27,North ,"Plant Pot, large",Decor,2,27.50,0,completed
+A1184,2026-01-28, South,"Bookshelf, tall",Furniture,2,189.50,0.1,completed
+A1184,2026-01-28, South,Side Table,Furniture,1,79.90,0,completed
+A1183,2026-01-27,North ,Linen Curtain,Textiles,1,64.50,0,completed
+A1185,2026-01-28,north,Desk Lamp,Lighting,2,44.95,0,completed
+A1186,2026-01-29,West,Ceramic Vase,Decor,1,34.50,0,completed
+A1187,2026-01-30,north,Desk Lamp,Lighting,1,44.95,0,completed
+A1188,2026-02-01, North,Desk Lamp,Lighting,1,44.95,0,completed
+A1189,2026-02-01,North,"Bookshelf, tall",Furniture,1,189.50,0.1,refunded
+A1189,2026-02-01,North,Picture Frame,Decor,4,14.95,0.2,refunded
+A1190,2026-02-02,East,"Cushion ""Nord""",Textiles,1,22.90,0,completed
+A1190,2026-02-02,East,Desk Lamp,Lighting,1,44.95,0.1,completed
+A1190,2026-02-02,East,Coat Rack,Storage,4,59.00,0.2,completed
+A1191,2026-02-04,East,"Bookshelf, tall",Furniture,1,189.50,0,completed
+A1191,2026-02-04,East,Wool Rug,Textiles,1,159.00,0,completed
+A1192,2026-02-05,South,Picture Frame,Decor,1,14.95,0.1,completed
+A1193,2026-02-07,South,"Bookshelf, tall",Furniture,2,189.50,0.05,refunded
+A1194,2026-02-09,East,Floor Lamp,Lighting,1,119.00,0.1,completed
+A1195,2026-02-11,East,"Plant Pot, large",Decor,3,27.50,0.1,refunded
+A1195,2026-02-11,East,Linen Curtain,Textiles,4,64.50,0,refunded
+A1196,2026-02-13,WEST,Floor Lamp,Lighting,2,119.00,0.1,completed
+A1197,2026-02-14,East,Wall Clock,Decor,3,39.90,0.2,completed
+A1198,2026-02-16,North,Wool Rug,Textiles,2,159.00,0,completed
+A1199,2026-02-16, East,Coat Rack,Storage,1,59.00,0,completed
+A1199,2026-02-16, East,Storage Box,Storage,2,18.90,0.05,completed
+A1200,2026-02-17,East,Ceramic Vase,Decor,1,34.50,0.1,completed
+A1201,2026-02-19,north,Desk Lamp,Lighting,2,44.95,0.1,completed
+A1201,2026-02-19,north,Throw Blanket,Textiles,2,48.00,0,completed
+A1202,2026-02-20,south,Desk Lamp,Lighting,2,44.95,0,completed
+A1203,2026-02-21,south,Office Chair,Furniture,4,229.00,0.2,completed
+A1203,2026-02-21,south,Throw Blanket,Textiles,1,48.00,0.05,completed
+A1203,2026-02-21,south,Linen Curtain,Textiles,3,64.50,0.05,completed
+A1204,2026-02-22,South ,Picture Frame,Decor,1,14.95,0.1,completed
+A1204,2026-02-22,South ,Side Table,Furniture,3,79.90,0.05,completed
+A1205,2026-02-24,East,Desk Lamp,Lighting,1,44.95,0,completed
+A1206,2026-02-25,West,"Bookshelf, tall",Furniture,4,189.50,0.05,completed
+A1206,2026-02-25,West,Office Chair,Furniture,1,229.00,0,completed
+A1207,2026-02-25,South,Wall Clock,Decor,1,39.90,0,completed
+A1208,2026-02-26,East,Side Table,Furniture,2,79.90,0.05,completed
+A1208,2026-02-26,East,Ceramic Vase,Decor,3,34.50,0,completed
+A1208,2026-02-26,East,LED Strip 5 m,Lighting,3,24.90,0,completed
+A1209,2026-02-28,West,Office Chair,Furniture,1,229.00,0.1,refunded
+A1209,2026-02-28,West,Desk Lamp,Lighting,4,44.95,0.1,refunded
+A1209,2026-02-28,West,"Cushion ""Nord""",Textiles,1,22.90,0,refunded
+A1210,2026-03-01,West,Ceramic Vase,Decor,1,34.50,0.2,cancelled
+A1210,2026-03-01,West,Throw Blanket,Textiles,1,48.00,0.2,cancelled
+A1210,2026-03-01,West,LED Strip 5 m,Lighting,1,24.90,0.2,cancelled
+A1211,2026-03-02,West,Floor Lamp,Lighting,4,119.00,0,completed
+A1211,2026-03-02,West,LED Strip 5 m,Lighting,1,24.90,0.05,completed
+A1211,2026-03-02,West,"Bookshelf, tall",Furniture,1,189.50,0.2,completed
+A1212,2026-03-02,West ,Oak Desk,Furniture,1,349.00,0,completed
+A1213,2026-03-03,West,"Bookshelf, tall",Furniture,2,189.50,0.05,completed
+A1213,2026-03-03,West,Storage Box,Storage,2,18.90,0.05,completed
+A1214,2026-03-03,North,Wall Clock,Decor,4,39.90,0,completed
+A1215,2026-03-06,North,Side Table,Furniture,4,79.90,0.2,refunded
+A1215,2026-03-06,North,Throw Blanket,Textiles,1,48.00,0,refunded
+A1216,2026-03-08,West,"Plant Pot, large",Decor,4,27.50,0.2,completed
+A1216,2026-03-08,West,"Cushion ""Nord""",Textiles,3,22.90,0,completed
+A1216,2026-03-08,West,LED Strip 5 m,Lighting,1,24.90,0.2,completed
+A1217,2026-03-08,West ,Floor Lamp,Lighting,1,119.00,0,completed
+A1217,2026-03-08,West ,Wool Rug,Textiles,1,159.00,0.05,completed
+A1217,2026-03-08,West ,"Plant Pot, large",Decor,3,27.50,0,completed
+A1218,2026-03-09,EAST,Office Chair,Furniture,1,229.00,0,completed
+A1219,2026-03-10,North,"Bookshelf, tall",Furniture,4,189.50,0.2,completed
+A1220,2026-03-12,East,Throw Blanket,Textiles,4,48.00,0.2,completed
+A1220,2026-03-12,East,Office Chair,Furniture,1,229.00,0.2,completed
+A1221,2026-03-13,north,Ceramic Vase,Decor,1,34.50,0,cancelled
+A1221,2026-03-13,north,Wall Clock,Decor,1,39.90,0,cancelled
+A1221,2026-03-13,north,Floor Lamp,Lighting,3,119.00,0,cancelled
+A1222,2026-03-13, West,"Bookshelf, tall",Furniture,4,189.50,0.1,completed
+A1223,2026-03-18,north,Wall Clock,Decor,3,39.90,0,completed
+A1224,2026-03-18,South ,Coat Rack,Storage,2,59.00,0,completed
+A1224,2026-03-18,South ,Coat Rack,Storage,2,59.00,0,completed
+A1225,2026-03-19,north,Wool Rug,Textiles,1,159.00,0,completed
+A1225,2026-03-19,north,Coat Rack,Storage,4,59.00,0.2,completed
+A1226,2026-03-20,West,Wall Clock,Decor,1,39.90,0.2,completed
+A1226,2026-03-20,West,Office Chair,Furniture,3,229.00,0,completed
+A1226,2026-03-20,West,Coat Rack,Storage,4,59.00,0,completed
+A1227,2026-03-23,East,"Bookshelf, tall",Furniture,1,189.50,0,completed
+A1228,2026-03-26,South,Office Chair,Furniture,4,229.00,0,completed
+A1228,2026-03-26,South,Wall Clock,Decor,2,39.90,0.05,completed
+A1228,2026-03-26,South,"Cushion ""Nord""",Textiles,2,22.90,0.1,completed
+A1229,2026-03-26,West,"Cushion ""Nord""",Textiles,1,22.90,0.2,completed
+A1229,2026-03-26,West,Wall Clock,Decor,4,39.90,0,completed
+A1229,2026-03-26,West,Side Table,Furniture,4,79.90,0.05,completed
+A1230,2026-03-27,North,Floor Lamp,Lighting,4,119.00,0,completed
+A1231,2026-03-29,south,Side Table,Furniture,3,79.90,0.2,completed
+A1231,2026-03-29,south,Picture Frame,Decor,4,14.95,0,completed
+A1231,2026-03-29,south,Storage Box,Storage,1,18.90,0,completed
+A1232,2026-03-29,South,Throw Blanket,Textiles,3,48.00,0.1,completed
+A1232,2026-03-29,South,LED Strip 5 m,Lighting,3,24.90,0,completed
+A1232,2026-03-29,South,Oak Desk,Furniture,3,349.00,0,completed
+A1233,2026-03-30,South ,"Plant Pot, large",Decor,1,27.50,0,completed
+A1234,2026-04-01,North,"Bookshelf, tall",Furniture,2,189.50,0,completed
+A1235,2026-04-03,West,"Bookshelf, tall",Furniture,1,189.50,0.1,refunded
+A1235,2026-04-03,West,"Cushion ""Nord""",Textiles,1,22.90,0.05,refunded
+A1235,2026-04-03,West,Picture Frame,Decor,1,14.95,0,refunded
+A1236,2026-04-03,West,LED Strip 5 m,Lighting,1,24.90,0.05,refunded
+A1236,2026-04-03,West,Office Chair,Furniture,1,229.00,0,refunded
+A1237,2026-04-06,South,Floor Lamp,Lighting,1,119.00,0.05,completed
+A1237,2026-04-06,South,Wool Rug,Textiles,3,159.00,0.1,completed
+A1238,2026-04-07, South,Throw Blanket,Textiles,1,48.00,0,completed
+A1238,2026-04-07, South,Oak Desk,Furniture,4,349.00,0,completed
+A1239,2026-04-08,West,Linen Curtain,Textiles,1,64.50,0.1,completed
+A1239,2026-04-08,West,Storage Box,Storage,3,18.90,0.2,completed
+A1240,2026-04-11,North,Storage Box,Storage,2,18.90,0,completed
+A1240,2026-04-11,North,LED Strip 5 m,Lighting,1,24.90,0,completed
+A1240,2026-04-11,North,Coat Rack,Storage,4,59.00,0.1,completed
+A1241,2026-04-11,South ,Storage Box,Storage,1,18.90,0.2,refunded
+A1241,2026-04-11,South ,Floor Lamp,Lighting,1,119.00,0,refunded
+A1241,2026-04-11,South ,Coat Rack,Storage,2,59.00,0,refunded
+A1241,2026-04-11,South ,Coat Rack,Storage,2,59.00,0,refunded
+A1242,2026-04-13,West,Desk Lamp,Lighting,2,44.95,0,completed
+A1243,2026-04-14,West,Floor Lamp,Lighting,4,119.00,0,completed
+A1244,2026-04-14,South ,Picture Frame,Decor,1,14.95,0,completed
+A1245,2026-04-15,North,"Cushion ""Nord""",Textiles,2,22.90,0.1,completed
+A1245,2026-04-15,North,Picture Frame,Decor,1,14.95,0,completed
+A1245,2026-04-15,North,Floor Lamp,Lighting,1,119.00,0,completed
+A1246,2026-04-17,East ,Office Chair,Furniture,1,229.00,0,completed
+A1247,2026-04-18,East,Floor Lamp,Lighting,1,119.00,0,completed
+A1247,2026-04-18,East,Side Table,Furniture,4,79.90,0.1,completed
+A1248,2026-04-19,West,Floor Lamp,Lighting,4,119.00,0.2,completed
+A1248,2026-04-19,West,Desk Lamp,Lighting,1,44.95,0.05,completed
+A1248,2026-04-19,West,Coat Rack,Storage,1,59.00,0.05,completed
+A1249,2026-04-20,West,Office Chair,Furniture,1,229.00,0.2,completed
+A1249,2026-04-20,West,Wall Clock,Decor,1,39.90,0.1,completed
+A1250,2026-04-24,EAST,Storage Box,Storage,2,18.90,0,completed
+A1250,2026-04-24,EAST,Picture Frame,Decor,3,14.95,0.2,completed
+A1250,2026-04-24,EAST,Coat Rack,Storage,4,59.00,0,completed
+A1251,2026-04-25,South,Oak Desk,Furniture,1,349.00,0,refunded
+A1252,2026-04-27, North,Wool Rug,Textiles,2,159.00,0.1,completed
+A1252,2026-04-27, North,Throw Blanket,Textiles,2,48.00,0.05,completed
+A1252,2026-04-27, North,Desk Lamp,Lighting,1,44.95,0.05,completed
+A1253,2026-04-28,West,Wool Rug,Textiles,4,159.00,0.2,completed
+A1253,2026-04-28,West,Floor Lamp,Lighting,3,119.00,0.05,completed
+A1253,2026-04-28,West,"Cushion ""Nord""",Textiles,1,22.90,0,completed
+A1254,2026-04-29,North ,Linen Curtain,Textiles,4,64.50,0,refunded
+A1254,2026-04-29,North ,Coat Rack,Storage,3,59.00,0,refunded
+A1255,2026-05-01,WEST,Throw Blanket,Textiles,1,48.00,0.05,completed
+A1255,2026-05-01,WEST,Desk Lamp,Lighting,2,44.95,0,completed
+A1255,2026-05-01,WEST,Coat Rack,Storage,4,59.00,0.1,completed
+A1256,2026-05-02,north,"Bookshelf, tall",Furniture,1,189.50,0.05,completed
+A1256,2026-05-02,north,"Plant Pot, large",Decor,3,27.50,0,completed
+A1257,2026-05-03,West,LED Strip 5 m,Lighting,3,24.90,0.2,completed
+A1258,2026-05-04,North,Desk Lamp,Lighting,4,44.95,0,completed
+A1258,2026-05-04,North,Oak Desk,Furniture,1,349.00,0.1,completed
+A1258,2026-05-04,North,Wool Rug,Textiles,3,159.00,0.05,completed
+A1259,2026-05-05,North,Side Table,Furniture,2,79.90,0.2,completed
+A1260,2026-05-06,South,"Bookshelf, tall",Furniture,1,189.50,0.05,completed
+A1260,2026-05-06,South,Linen Curtain,Textiles,2,64.50,0,completed
+A1261,2026-05-06,South,"Cushion ""Nord""",Textiles,1,22.90,0,cancelled
+A1261,2026-05-06,South,Picture Frame,Decor,2,14.95,0.05,cancelled
+A1261,2026-05-06,South,Throw Blanket,Textiles,2,48.00,0.2,cancelled
+A1262,2026-05-09,SOUTH,Office Chair,Furniture,1,229.00,0.1,completed
+A1263,2026-05-13,east,Desk Lamp,Lighting,1,44.95,0.05,cancelled
+A1263,2026-05-13,east,Wall Clock,Decor,1,39.90,0,cancelled
+A1264,2026-05-14,West,Wool Rug,Textiles,1,159.00,0,completed
+A1265,2026-05-15,NORTH,Linen Curtain,Textiles,4,64.50,0,completed
+A1266,2026-05-19,WEST,Storage Box,Storage,1,18.90,0.2,completed
+A1266,2026-05-19,WEST,Wall Clock,Decor,2,39.90,0,completed
+A1267,2026-05-19,WEST,Storage Box,Storage,2,18.90,0.05,completed
+A1268,2026-05-20, South,Wall Clock,Decor,1,39.90,0,completed
+A1268,2026-05-20, South,Side Table,Furniture,3,79.90,0,completed
+A1269,2026-05-20,East,"Bookshelf, tall",Furniture,1,189.50,0.2,refunded
+A1269,2026-05-20,East,Desk Lamp,Lighting,1,44.95,0,refunded
+A1270,2026-05-23,West ,Side Table,Furniture,1,79.90,0,completed
+A1271,2026-05-24,west,"Cushion ""Nord""",Textiles,1,22.90,0,completed
+A1271,2026-05-24,west,Oak Desk,Furniture,1,349.00,0,completed
+A1272,2026-05-24,west,Coat Rack,Storage,1,59.00,0,completed
+A1273,2026-05-26,WEST,Oak Desk,Furniture,4,349.00,0.05,completed
+A1273,2026-05-26,WEST,"Plant Pot, large",Decor,3,27.50,0,completed
+A1273,2026-05-26,WEST,Office Chair,Furniture,1,229.00,0,completed
+A1274,2026-05-26, North,Desk Lamp,Lighting,1,44.95,0,completed
+A1275,2026-05-28,North ,LED Strip 5 m,Lighting,4,24.90,0.2,completed
+A1275,2026-05-28,North ,Wall Clock,Decor,1,39.90,0,completed
+A1276,2026-05-30,West,"Bookshelf, tall",Furniture,1,189.50,0.2,completed
+A1277,2026-05-30,North,Linen Curtain,Textiles,1,64.50,0,completed
+A1278,2026-06-01,West ,Picture Frame,Decor,3,14.95,0.1,cancelled
+A1278,2026-06-01,West ,"Cushion ""Nord""",Textiles,1,22.90,0.1,cancelled
+A1279,2026-06-02,South,Wool Rug,Textiles,4,159.00,0,completed
+A1279,2026-06-02,South,Side Table,Furniture,1,79.90,0.05,completed
+A1280,2026-06-03,SOUTH,"Cushion ""Nord""",Textiles,3,22.90,0,completed
+A1280,2026-06-03,SOUTH,LED Strip 5 m,Lighting,2,24.90,0.2,completed
+A1281,2026-06-03,west,Storage Box,Storage,1,18.90,0.2,completed
+A1281,2026-06-03,west,Office Chair,Furniture,1,229.00,0.2,completed
+A1282,2026-06-04,East,"Bookshelf, tall",Furniture,1,189.50,0.2,completed
+A1282,2026-06-04,East,Linen Curtain,Textiles,2,64.50,0,completed
+A1282,2026-06-04,East,Floor Lamp,Lighting,3,119.00,0,completed
+A1283,2026-06-05,West,Wool Rug,Textiles,1,159.00,0.2,completed
+A1283,2026-06-05,West,LED Strip 5 m,Lighting,1,24.90,0.05,completed
+A1283,2026-06-05,West,Throw Blanket,Textiles,1,48.00,0,completed
+A1284,2026-06-06,West,Ceramic Vase,Decor,1,34.50,0,completed
+A1285,2026-06-07,East,"Bookshelf, tall",Furniture,3,189.50,0,completed
+A1286,2026-06-07,east,"Cushion ""Nord""",Textiles,2,22.90,0.1,completed
+A1287,2026-06-08,South,Storage Box,Storage,4,18.90,0,completed
+A1288,2026-06-10,East,Office Chair,Furniture,3,229.00,0.1,completed
+A1288,2026-06-10,East,"Bookshelf, tall",Furniture,4,189.50,0.05,completed
+A1288,2026-06-10,East,Wall Clock,Decor,3,39.90,0,completed
+A1289,2026-06-12, North,"Cushion ""Nord""",Textiles,1,22.90,0,completed
+A1289,2026-06-12, North,"Cushion ""Nord""",Textiles,1,22.90,0,completed
+A1289,2026-06-12, North,Storage Box,Storage,1,18.90,0.2,completed
+A1290,2026-06-12,North,Oak Desk,Furniture,1,349.00,0.05,completed
+A1291,2026-06-14,NORTH,Coat Rack,Storage,1,59.00,0.1,completed
+A1291,2026-06-14,NORTH,Linen Curtain,Textiles,2,64.50,0,completed
+A1292,2026-06-17,North,"Cushion ""Nord""",Textiles,3,22.90,0,completed
+A1293,2026-06-17,South,Oak Desk,Furniture,1,349.00,0.1,completed
+A1294,2026-06-18,South,Picture Frame,Decor,2,14.95,0,completed
+A1294,2026-06-18,South,Ceramic Vase,Decor,1,34.50,0,completed
+A1294,2026-06-18,South,Office Chair,Furniture,1,229.00,0,completed
+A1295,2026-06-18,NORTH,Desk Lamp,Lighting,1,44.95,0.2,completed
+A1296,2026-06-19,East,LED Strip 5 m,Lighting,1,24.90,0.1,completed
+A1296,2026-06-19,East,Coat Rack,Storage,1,59.00,0.1,completed
+A1297,2026-06-20,east,Side Table,Furniture,1,79.90,0.05,cancelled
+A1297,2026-06-20,east,Floor Lamp,Lighting,3,119.00,0,cancelled
+A1297,2026-06-20,east,Picture Frame,Decor,1,14.95,0,cancelled
+A1298,2026-06-20,east,"Cushion ""Nord""",Textiles,3,22.90,0.2,completed
+A1299,2026-06-21,South,Ceramic Vase,Decor,4,34.50,0,completed
+A1300,2026-06-21,North,LED Strip 5 m,Lighting,3,24.90,0.05,completed
+A1300,2026-06-21,North,"Plant Pot, large",Decor,1,27.50,0,completed
+A1301,2026-06-22,east,Desk Lamp,Lighting,1,44.95,0,completed
+A1302,2026-06-23,East,Wool Rug,Textiles,3,159.00,0.2,completed
+A1302,2026-06-23,East,Picture Frame,Decor,3,14.95,0.2,completed
+A1303,2026-06-23,south,Wool Rug,Textiles,2,159.00,0.2,completed
+A1303,2026-06-23,south,Coat Rack,Storage,3,59.00,0.1,completed
+A1304,2026-06-25,South,Floor Lamp,Lighting,1,119.00,0.05,completed
+A1305,2026-06-27,north,Desk Lamp,Lighting,3,44.95,0,completed
+A1306,2026-06-27,East,Wall Clock,Decor,3,39.90,0.1,completed
+A1307,2026-06-28,South,Wool Rug,Textiles,1,159.00,0.05,refunded
+A1307,2026-06-28,South,Side Table,Furniture,2,79.90,0,refunded
+A1308,2026-06-29,NORTH,Wall Clock,Decor,4,39.90,0.1,completed
+A1309,2026-06-30,East,Linen Curtain,Textiles,4,64.50,0.05,completed
+A1309,2026-06-30,East,Desk Lamp,Lighting,1,44.95,0,completed
+A1309,2026-06-30,East,LED Strip 5 m,Lighting,2,24.90,0.1,completed
+A1310,2026-06-30,East,"Cushion ""Nord""",Textiles,2,22.90,0.05,completed
+A1309,2026-06-30,East,Linen Curtain,Textiles,4,64.50,0.05,completed

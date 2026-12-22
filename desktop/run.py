@@ -1,4 +1,4 @@
-"""One run of a coding CLI as on an ordinary PC. Usage: python desktop/run.py OUT_DIR ARM (key in LANE_KEY).
+"""One run of a coding CLI as on an ordinary PC. Usage: python desktop/run.py OUT_DIR ARM TASK (key in LANE_KEY).
 ARM: karox | claude_code | zcode. Every arm gets the same task text, model, endpoint, folder, Chrome and open internet, and its own defaults."""
 import json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
@@ -7,10 +7,12 @@ here = Path(__file__).resolve().parent
 out = Path(sys.argv[1]).resolve(); out.mkdir(parents=True, exist_ok=True)
 arm = sys.argv[2]
 cfg = json.loads((here / "run.json").read_text(encoding="utf-8"))
+cfg["task"] = sys.argv[3]
 key = os.environ["LANE_KEY"]
 assert key, "the key secret is empty"
 home = Path.home()
 work = home / "Documents" / cfg["task"]; work.mkdir(parents=True, exist_ok=True)
+if (here / "tasks" / cfg["task"]).is_dir(): shutil.copytree(here / "tasks" / cfg["task"], work, dirs_exist_ok=True)
 # an ordinary PC has no CI variables (tools behave differently when they see them)
 env = {k: v for k, v in os.environ.items() if not re.match(r"(?i)(GITHUB_|RUNNER_|ACTIONS_|CI$|LANE_KEY$)", k)}
 task = (here / "tasks" / f"{cfg['task']}.md").read_text(encoding="utf-8")
@@ -41,7 +43,8 @@ else:
 print("arm", arm, "workspace", work, flush=True)
 t = time.time()
 with open(out / "events.jsonl", "wb") as o, open(out / "stderr.txt", "wb") as e:
-    p = subprocess.run(cmd, input=(stdin or "").encode(), stdout=o, stderr=e, cwd=work, env=env)
+    try: code = subprocess.run(cmd, input=(stdin or "").encode(), stdout=o, stderr=e, cwd=work, env=env, timeout=60 * cfg["limit_minutes"]).returncode
+    except subprocess.TimeoutExpired: code = "time limit"
 seconds = round(time.time() - t)
 events = []
 for line in (out / "events.jsonl").read_text(encoding="utf-8", errors="replace").splitlines():
@@ -55,10 +58,11 @@ blocks = re.findall(r"```(?:html)?\s*\n(.*?)\n```", text, re.S)
 html = max((b for b in blocks if "<html" in b.lower()), key=len, default="")
 if html: (out / "reply.html").write_text(html, encoding="utf-8")
 shutil.copytree(work, out / "workspace", dirs_exist_ok=True, ignore=shutil.ignore_patterns("node_modules", ".git", "*.exe", "*.zip", "venv", ".venv"))
-page = next((f for f in (out / "workspace" / cfg["result"], out / "reply.html") if f.is_file()), None)
+found = sorted((out / "workspace").rglob(cfg["result"]), key=lambda f: len(f.parts))
+page = next((f for f in (out / "workspace" / cfg["result"], *found, out / "reply.html") if f.is_file()), None)
 if page: shutil.copy(page, out / "result.html")
 small = {k: v for k, v in end.items() if k not in ("final_text", "result", "response") and len(json.dumps(v)) < 1500}
-info = dict(arm=arm, exit=p.returncode, seconds=seconds, page_from=page and page.name, page_bytes=page and page.stat().st_size,
+info = dict(task=cfg["task"], arm=arm, exit=code, seconds=seconds, page_from=page and page.name, page_bytes=page and page.stat().st_size,
             reply_only_html=bool(html) and not re.sub(r"```.*?```", "", text, flags=re.S).strip(), end=small)
 (out / "info.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
 print(json.dumps(info, indent=1).replace(key, "***"))

@@ -39,7 +39,7 @@ jobs:
           RUN: ${{ matrix.run }}
         run: |
           get() { python -c "import json,sys;print(json.load(open('desktop/run.json'))[sys.argv[1]])" "$1"; }
-          arm="${RUN%-*}"; echo "ARM=$arm" >> "$GITHUB_ENV"
+          t="${RUN%%.*}"; arm="${RUN#*.}"; arm="${arm%-*}"; echo "TASK=$t" >> "$GITHUB_ENV"; echo "ARM=$arm" >> "$GITHUB_ENV"
           case "$arm" in
           karox) python -m pip install -q "wheels/$(get karox_wheel)"; karox --version ;;
           claude_code) npm i -g --silent "@anthropic-ai/claude-code@$(get claude_code)"; claude --version ;;
@@ -51,10 +51,10 @@ jobs:
             z="$PWD/apps/zcode-cli/packages/cli/dist/zcode.cjs"; echo "ZCODE_CJS=$z" >> "$GITHUB_ENV"; node "$z" --version; node "$z" doctor --json ;;
           esac
       - name: Run it
-        timeout-minutes: 320
+        timeout-minutes: 60
         env:
           LANE_KEY: ${{ secrets.FREEINFERENCE_API_KEY }}
-        run: python -X utf8 desktop/run.py out "$ARM"
+        run: python -X utf8 desktop/run.py out "$ARM" "$TASK"
       - name: Pictures of the result
         if: always()
         timeout-minutes: 15
