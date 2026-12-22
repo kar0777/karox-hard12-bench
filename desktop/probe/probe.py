@@ -7,8 +7,8 @@ here = Path(__file__).resolve().parent; out = Path(sys.argv[1]); out.mkdir(paren
 async def main():
     b = find_browser(); print("browser", b, "cpus", os.cpu_count())
     ctx = SimpleNamespace(resolve=lambda p: here / p, workspace=here, cwd=here)
-    for i, w in enumerate((1000, 3000)):
-        t = time.time(); r = await PageScreenshotTool(b).run({"target": "glass.html", "wait_ms": w}, ctx)
+    for i, (page, w) in enumerate((("glass.html", 1000), ("glass.html", 3000), ("frames.html", 2500))):
+        t = time.time(); r = await PageScreenshotTool(b).run({"target": page, "wait_ms": w}, ctx)
         print("wait_ms", w, "took", round(time.time() - t, 1), "ERROR" if r.is_error else "ok", r.content[:600].replace("\n", " | "), flush=True)
         png = (r.meta or {}).get("image_png")
         if png: (out / f"shot{i}.png").write_bytes(png if isinstance(png, bytes) else base64.b64decode(png))

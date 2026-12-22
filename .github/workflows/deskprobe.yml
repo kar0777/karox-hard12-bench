@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, windows-11-arm, macos-latest, ubuntu-24.04]
+        os: [ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     defaults: {run: {shell: bash}}
@@ -20,7 +20,7 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: python -m pip install -q wheels/karox6-6.0.0b8.dev26-py3-none-any.whl
+      - run: python -m pip install -q wheels/karox6-6.0.0b8.dev27-py3-none-any.whl
       - run: python -X utf8 desktop/probe/probe.py out
       - uses: actions/upload-artifact@v4
         if: always()

@@ -1,0 +1,1 @@
+<canvas></canvas><script>let n=0,first,last;(function f(t){n++;first??=t;last=t;requestAnimationFrame(f)})();for(const ms of [500,1000,2400])setTimeout(()=>console.log("at",ms,"frames",n,"raf",first|0,last|0,"now",performance.now()|0),ms)</script>
