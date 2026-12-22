@@ -94,3 +94,7 @@ broke them".
 verify9's 53 tasks again, one call each. dev22-24 changed what counts as a new test (edited tests that still fail are FAILED now), how files are
 compared and how the snapshot is written. Condition for starting the A/B with dev24: at most 5 FAILED among the solved (verify9: 5), and every
 verdict that goes from passed or incomplete (dev19) to FAILED on a solved task is explained by a test that really fails on the change.
+
+**verify10 result (run 50960692856, dev24): condition met.** 5 FAILED among the solved, the same five tasks as with dev19; no solved task went from passed or
+incomplete to FAILED. One more unsolved task is FAILED now (conan-20088: an edited test that still fails). Evaluator: the pattern now knows the
+wording "so your change probably broke them", checked on verify9 too (its counts do not change).
