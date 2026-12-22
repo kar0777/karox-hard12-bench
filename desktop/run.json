@@ -1,12 +1,19 @@
 {
- "task": "smoke",
- "result": "cube.html",
- "runs": ["zcode-1"],
+ "task": "aquarium",
+ "result": "aquarium-test.html",
+ "runs": [
+  "zcode-1",
+  "claude_code-1",
+  "zcode-2",
+  "claude_code-2"
+ ],
  "site": "https://freeinference.org",
  "model": "glm-5.3-flash",
  "context_window": 1000000,
  "karox_wheel": "karox6-6.0.0b8.dev27-py3-none-any.whl",
- "karox_flags": ["--final-check"],
+ "karox_flags": [
+  "--final-check"
+ ],
  "claude_code": "2.1.354",
  "zcode_commit": "82a618d43999f50b22115cfba5d602ec2c6b9e8b"
 }
