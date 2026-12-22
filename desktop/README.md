@@ -7,3 +7,10 @@ display to watch, no user skills or MCP servers. The key is taken out of the env
 Why Linux (run 51146810895, 2026-12-22, `desktop/probe`): a glass Three.js scene takes KaroX's page_screenshot 2-4 s on the owner's PC (RX 570), 10-22 s
 here (SwiftShader), but on the Windows machines Chrome loses the WebGL context and the shot hits its 90 s limit; in the smoke run there (51143346682)
 glass came out black and the model gave it up. The Mac machine stayed in the queue.
+
+## Aquarium on dev27, GLM-5.3-Flash (run 51151974195, 2026-12-22, 2 attempts, $0)
+Both pages load without errors and run at 53-58 fps on the owner's PC; both replies are one HTML block. Judged by eye, both fail the clownfish part.
+1: 326 s, 7 steps, 3 screenshots, all from the start camera; the bands come out orange (white multiplied by the body colour), spindle body, tiny fins.
+2: 669 s, 76 steps, 21 screenshots, several close-ups; bands white, but tails, eyes and mouths float apart from the bodies, the floor is not covered
+and the plants are blunt strips. The model saw a close-up with the loose parts and wrote "Good enough at normal distance". Steps 28-57 or so went into
+one syntax error the browser reported with a line number only.
