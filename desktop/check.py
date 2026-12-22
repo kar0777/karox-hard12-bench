@@ -163,7 +163,7 @@ def sales(b):
     @check("reset")
     def _(): reset(); return same(full)
     @check("date filter, both days included")
-    def _(): date("from", "2026-02-03"); date("to", "2026-03-17"); return same(expected("2026-02-03", "2026-03-17"))
+    def _(): date("from", "2026-02-04"); date("to", "2026-03-18"); return same(expected("2026-02-04", "2026-03-18"))
     @check("empty message")
     def _(): e = p.locator(T("empty")).first; a = e.is_visible(); date("to", "2031-01-31"); date("from", "2031-01-01"); return not a and e.is_visible()
     @check("export downloads a CSV")
