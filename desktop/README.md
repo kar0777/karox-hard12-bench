@@ -14,3 +14,10 @@ Both pages load without errors and run at 53-58 fps on the owner's PC; both repl
 2: 669 s, 76 steps, 21 screenshots, several close-ups; bands white, but tails, eyes and mouths float apart from the bodies, the floor is not covered
 and the plants are blunt strips. The model saw a close-up with the loose parts and wrote "Good enough at normal distance". Steps 28-57 or so went into
 one syntax error the browser reported with a line number only.
+
+## Aquarium with ZCode and Claude Code (run 51161864744, 2026-12-22, same model, 2 attempts each, $0)
+No page errors. By eye: claude_code-2 (205 s) cleanest fish, zcode-1 (533 s) good but round, claude_code-1 (604 s) fish swim through each other,
+zcode-2 (594 s) shows no fish at all: they are created but never added to the scene. Both KaroX pages above are weaker on the fish than the first two.
+
+## Four new tasks (data/prereg/desk4.md)
+Lighthouse, clock movement, kanban, sales dashboard: KaroX dev27 is behind both rivals in blind picture scores; the result is in that file.

@@ -1,0 +1,274 @@
+{
+ "lighthouse.karoxmax-1": {
+  "claude": 7.5,
+  "neon": 8.5,
+  "sec": 1979,
+  "limit": false,
+  "checks": null
+ },
+ "lighthouse.karoxmax-2": {
+  "claude": 8.5,
+  "neon": 9,
+  "sec": 2585,
+  "limit": false,
+  "checks": null
+ },
+ "lighthouse.karox-2": {
+  "claude": 2.5,
+  "neon": 5.5,
+  "sec": 439,
+  "limit": false,
+  "checks": null
+ },
+ "lighthouse.karox-1": {
+  "claude": 5,
+  "neon": 5,
+  "sec": 236,
+  "limit": false,
+  "checks": null
+ },
+ "lighthouse.zcode-2": {
+  "claude": 6,
+  "neon": 6,
+  "sec": 1087,
+  "limit": false,
+  "checks": null
+ },
+ "lighthouse.zcode-1": {
+  "claude": 7.5,
+  "neon": 8.5,
+  "sec": 2489,
+  "limit": false,
+  "checks": null
+ },
+ "lighthouse.claude_code-2": {
+  "claude": 6,
+  "neon": 7.5,
+  "sec": 719,
+  "limit": false,
+  "checks": null
+ },
+ "lighthouse.claude_code-1": {
+  "claude": 5.5,
+  "neon": 6.5,
+  "sec": 831,
+  "limit": false,
+  "checks": null
+ },
+ "clockwork.karox-2": {
+  "claude": 4.5,
+  "neon": 4.5,
+  "sec": 971,
+  "limit": false,
+  "checks": null
+ },
+ "clockwork.karox-1": {
+  "claude": 5,
+  "neon": 5.5,
+  "sec": 1040,
+  "limit": false,
+  "checks": null
+ },
+ "clockwork.claude_code-2": {
+  "claude": 7.5,
+  "neon": 8,
+  "sec": 1921,
+  "limit": false,
+  "checks": null
+ },
+ "clockwork.claude_code-1": {
+  "claude": 6.5,
+  "neon": 4,
+  "sec": 1715,
+  "limit": false,
+  "checks": null
+ },
+ "clockwork.zcode-2": {
+  "claude": 7,
+  "neon": 7.5,
+  "sec": 1108,
+  "limit": false,
+  "checks": null
+ },
+ "clockwork.zcode-1": {
+  "claude": 8.5,
+  "neon": 9,
+  "sec": 963,
+  "limit": false,
+  "checks": null
+ },
+ "clockwork.karoxmax-2": {
+  "claude": 4.5,
+  "neon": 3,
+  "sec": 3000,
+  "limit": true,
+  "checks": null
+ },
+ "clockwork.karoxmax-1": {
+  "claude": 6,
+  "neon": 6.5,
+  "sec": 2049,
+  "limit": false,
+  "checks": null
+ },
+ "kanban.karoxmax-2": {
+  "claude": 8.5,
+  "neon": 9,
+  "sec": 768,
+  "limit": false,
+  "checks": [
+   19,
+   21
+  ]
+ },
+ "kanban.karoxmax-1": {
+  "claude": 8.5,
+  "neon": 8,
+  "sec": 409,
+  "limit": false,
+  "checks": [
+   21,
+   21
+  ]
+ },
+ "kanban.karox-2": {
+  "claude": 8,
+  "neon": 7,
+  "sec": 133,
+  "limit": false,
+  "checks": [
+   21,
+   21
+  ]
+ },
+ "kanban.karox-1": {
+  "claude": 6.5,
+  "neon": 5.5,
+  "sec": 93,
+  "limit": false,
+  "checks": [
+   20,
+   21
+  ]
+ },
+ "kanban.claude_code-2": {
+  "claude": 8.5,
+  "neon": 8.5,
+  "sec": 439,
+  "limit": false,
+  "checks": [
+   21,
+   21
+  ]
+ },
+ "kanban.claude_code-1": {
+  "claude": 6.5,
+  "neon": 6,
+  "sec": 215,
+  "limit": false,
+  "checks": [
+   21,
+   21
+  ]
+ },
+ "kanban.zcode-1": {
+  "claude": 7,
+  "neon": 6.5,
+  "sec": 3000,
+  "limit": true,
+  "checks": [
+   19,
+   21
+  ]
+ },
+ "kanban.zcode-2": {
+  "claude": 8,
+  "neon": 7.5,
+  "sec": 796,
+  "limit": false,
+  "checks": [
+   19,
+   21
+  ]
+ },
+ "sales.karoxmax-2": {
+  "claude": 7.5,
+  "neon": 8.5,
+  "sec": 653,
+  "limit": false,
+  "checks": [
+   17,
+   18
+  ]
+ },
+ "sales.karoxmax-1": {
+  "claude": 6.5,
+  "neon": 5,
+  "sec": 1920,
+  "limit": false,
+  "checks": [
+   10,
+   18
+  ]
+ },
+ "sales.karox-2": {
+  "claude": 6.5,
+  "neon": 4.5,
+  "sec": 165,
+  "limit": false,
+  "checks": [
+   17,
+   18
+  ]
+ },
+ "sales.karox-1": {
+  "claude": 6.5,
+  "neon": 4,
+  "sec": 257,
+  "limit": false,
+  "checks": [
+   10,
+   18
+  ]
+ },
+ "sales.claude_code-2": {
+  "claude": 8.5,
+  "neon": 9,
+  "sec": 869,
+  "limit": false,
+  "checks": [
+   18,
+   18
+  ]
+ },
+ "sales.claude_code-1": {
+  "claude": 7,
+  "neon": 6.5,
+  "sec": 423,
+  "limit": false,
+  "checks": [
+   18,
+   18
+  ]
+ },
+ "sales.zcode-2": {
+  "claude": 9,
+  "neon": 9.5,
+  "sec": 602,
+  "limit": false,
+  "checks": [
+   18,
+   18
+  ]
+ },
+ "sales.zcode-1": {
+  "claude": 7.5,
+  "neon": 8,
+  "sec": 1097,
+  "limit": false,
+  "checks": [
+   18,
+   18
+  ]
+ }
+}
