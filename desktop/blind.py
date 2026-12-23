@@ -1,4 +1,4 @@
-"""Blind picture sheets (data/prereg/desk4.md). Usage: python desktop/blind.py ARTIFACTS OUT TASK
+"""Blind picture sheets (data/prereg/desk4.md, desk5.md). Usage: python desktop/blind.py ARTIFACTS OUT TASK
 ARTIFACTS holds desktop-<task>.<arm>-<n>/result.html. Writes OUT/<task>/<letter>.png (one sheet per page), <letter>.json (errors, fps) and, apart from
 them, OUT/key-<task>.json, which stays closed until every score is written down."""
 import json, random, sys
@@ -9,6 +9,7 @@ src, out, task = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
 pages = sorted(src.glob(f"desktop-{task}.*")); random.SystemRandom().shuffle(pages)
 (out / task).mkdir(parents=True, exist_ok=True)
 (out / f"key-{task}.json").write_text(json.dumps({chr(65 + i): p.name for i, p in enumerate(pages)}))
+SCENES = ("lighthouse", "clockwork", "tram")
 CAM = """([k, turn, up]) => { const {camera: c, controls: o} = window.app; const w = window; w.__p ??= c.position.clone(); w.__t ??= o.target.clone();
  const v = w.__p.clone().sub(w.__t), s = Math.sin(turn), q = Math.cos(turn); o.minDistance = 0; const d = v.length() * k;
  const x = v.x * q + v.z * s, z = -v.x * s + v.z * q; v.set(x, v.y * up, z).setLength(d); c.position.copy(w.__t).add(v); o.update() }"""
@@ -19,7 +20,7 @@ def shoot(b, page, letter):
     def new(w=1280, h=800, **kw):
         p = b.new_context(viewport={"width": w, "height": h}, **kw).new_page(); p.set_default_timeout(8000)
         p.on("pageerror", lambda e: log.append("page: " + str(e)[:200])); p.on("console", lambda m: m.type == "error" and log.append("console: " + m.text[:200]))
-        p.goto(page.as_uri(), wait_until="load"); p.wait_for_timeout(4000 if task in ("lighthouse", "clockwork") else 900); return p
+        p.goto(page.as_uri(), wait_until="load"); p.wait_for_timeout(4000 if task in SCENES else 900); return p
     def snap(p, name, full=False):
         f = out / task / f"_{letter}_{name}.png"
         try: p.screenshot(path=str(f), full_page=full, timeout=30000); shots.append(f)
@@ -28,19 +29,22 @@ def shoot(b, page, letter):
         try: f()
         except Exception as e: log.append(f"step {name}: {str(e).splitlines()[0][:140]}")
     fps = None
-    if task in ("lighthouse", "clockwork"):
+    if task in SCENES:
         p = new(); snap(p, "start"); fps = p.evaluate(FPS)
         for name, a in (("near", [0.5, 0, 1]), ("close", [0.28, 0.5, 1]), ("side", [0.8, 1.6, 0.7]), ("back", [0.9, 3.1, 1.3])):
             safely(name, lambda: p.evaluate(CAM, a)); p.wait_for_timeout(900); snap(p, name)
         safely("home", lambda: p.evaluate(CAM, [0.75, 0, 1]))
-        if task == "lighthouse": safely("night", lambda: p.locator("button").first.click())
+        if task != "clockwork": safely("first button", lambda: p.locator("button").first.click())
         else: safely("explode", lambda: p.locator("input[type=range]").last.evaluate("e => { e.value = e.max; for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, {bubbles: true})) }"))
         p.wait_for_timeout(4000); snap(p, "state2")
     else:
         for name, kw in (("light", dict(color_scheme="light")), ("dark", dict(color_scheme="dark")), ("phone", dict(w=375, h=800, color_scheme="light"))):
-            p = new(**kw); snap(p, name, full=task == "sales")
+            p = new(**kw); snap(p, name, full=task in ("sales", "bikes"))
         p = new(color_scheme="light")
         if task == "kanban": safely("dialog", lambda: p.locator('[data-testid="card"]').first.click())
+        elif task == "sheet": safely("range", lambda: (p.locator('[data-testid="cell-A2"]').click(), [p.keyboard.press(k) for k in ("ArrowRight", *["Shift+ArrowDown"] * 3)]))
+        elif task == "golf": safely("aim", lambda: (lambda q: (p.mouse.move(q["x"], q["y"]), p.mouse.down(), p.mouse.move(q["x"] - 50, q["y"] - 30, steps=5)))(p.evaluate("({x: game.ball.x, y: game.ball.y})")))
+        elif task == "bikes": safely("empty form", lambda: p.locator("form").last.locator("button[type=submit], button:not([type]), input[type=submit]").last.click())
         else: safely("filter", lambda: p.locator('[data-testid="filter-category"]').select_option(index=2)); safely("hover", lambda: p.locator('[data-testid="chart-month"]').hover())
         p.wait_for_timeout(600); snap(p, "state2")
     W, H = 900, 563; sheet = Image.new("RGB", (W * 2, H * ((len(shots) + 1) // 2)), "#808080")

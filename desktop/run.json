@@ -1,19 +1,27 @@
 {
  "result": "index.html",
  "runs": [
-  "lighthouse.karoxmax-1",
-  "kanban.karoxmax-1",
-  "clockwork.karoxmax-1",
-  "sales.karoxmax-1",
-  "lighthouse.karoxmax-2",
-  "kanban.karoxmax-2",
-  "clockwork.karoxmax-2",
-  "sales.karoxmax-2"
+  "tram.karox-1",
+  "lighthouse.karox-3",
+  "sheet.karox-1",
+  "clockwork.karox-3",
+  "golf.karox-1",
+  "kanban.karox-3",
+  "bikes.karox-1",
+  "sales.karox-3",
+  "tram.karox-2",
+  "lighthouse.karox-4",
+  "sheet.karox-2",
+  "clockwork.karox-4",
+  "golf.karox-2",
+  "kanban.karox-4",
+  "bikes.karox-2",
+  "sales.karox-4"
  ],
  "site": "https://freeinference.org",
  "model": "glm-5.3-flash",
  "context_window": 1000000,
- "karox_wheel": "karox6-6.0.0b8.dev27-py3-none-any.whl",
+ "karox_wheel": "karox6-6.0.0b8.dev29-py3-none-any.whl",
  "karox_flags": [
   "--final-check"
  ],

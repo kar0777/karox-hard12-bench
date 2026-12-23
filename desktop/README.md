@@ -21,3 +21,6 @@ zcode-2 (594 s) shows no fish at all: they are created but never added to the sc
 
 ## Four new tasks (data/prereg/desk4.md)
 Lighthouse, clock movement, kanban, sales dashboard: KaroX dev27 is behind both rivals in blind picture scores; the result is in that file.
+
+## KaroX dev29 (data/prereg/desk5.md)
+Four new tasks and the four above again, KaroX only, now that it asks for a thinking level itself.
