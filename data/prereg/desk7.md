@@ -25,3 +25,6 @@ Rule
 - LEVEL WITH CLAUDE CODE: at most 3 checks fewer and looks at most 0.5 lower. AHEAD: at least 4 checks more and looks not lower. Otherwise BEHIND.
 Limits known before: two pages per cell, no dev29 arm, so a better level than in desk5 cannot be put down to one of the two changes except by C;
 the tasks were written by the same hand as the checks.
+
+Changed 2026-12-24 after the first run (invoice.karox31-1), before any page of Claude Code was finished: two checks typed "1.005" and "1,125", which the
+German or the English way are also 1005 and 1125, and the task does not say which. Now "0.285" and "0,125", which have one meaning. For both arms alike.

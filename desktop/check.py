@@ -394,11 +394,11 @@ def invoice(b):
     def _():
         disc("0"); ok = True
         for s in ("1.234,50", "1234,5", "1234.50", "1,234.50"): only(("Oak", "1", s, 19)); ok &= near(tot(0), 1234.5)
-        only(("Oak", "1,125", "8", 19)); return ok and near(tot(0), 9)
+        only(("Oak", "0,125", "8", 19)); return ok and near(tot(0), 1)
     @check("amounts written the German way")
     def _(): only(("Oak", "1", "1234.5", 19)); return "1.234,50" in p.locator(T("sum-lines")).first.inner_text()
     @check("half a cent goes up, no binary slip")
-    def _(): only(("a", "1", "1.005", 19), ("b", "3", "0.335", 19), ("c", "1", "-1.005", 19)); return near(tot(0), 1.01) and near(tot(1), 1.01) and near(tot(2), -1.01)
+    def _(): only(("a", "1", "0.285", 19), ("b", "3", "0.335", 19), ("c", "1", "-0,285", 19)); return near(tot(0), .29) and near(tot(1), 1.01) and near(tot(2), -.29)
     @check("VAT per rate, not per line")
     def _(): only(*[(x, "1", "0.33", 19) for x in "abc"]); return near("net-19", .99) and near("vat-19", .19) and near("total", 1.18)
     @check("discount lowers each rate, VAT after it")
