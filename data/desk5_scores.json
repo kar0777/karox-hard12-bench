@@ -1,0 +1,529 @@
+{
+ "lighthouse.karox29-3": {
+  "l": "A",
+  "me": 7,
+  "neon": 6.5,
+  "page": 6.75,
+  "rule": 6.75,
+  "sec": 1241,
+  "lim": false,
+  "chk": null
+ },
+ "lighthouse.karox29-4": {
+  "l": "C",
+  "me": 7,
+  "neon": 7.0,
+  "page": 7.0,
+  "rule": 7.0,
+  "sec": 2118,
+  "lim": false,
+  "chk": null
+ },
+ "lighthouse.claude_code-1": {
+  "l": "B",
+  "me": 5.5,
+  "neon": 5.5,
+  "page": 5.5,
+  "rule": 5.5,
+  "sec": 831,
+  "lim": false,
+  "chk": null
+ },
+ "lighthouse.claude_code-2": {
+  "l": "G",
+  "me": 7,
+  "neon": 7.5,
+  "page": 7.25,
+  "rule": 7.25,
+  "sec": 719,
+  "lim": false,
+  "chk": null
+ },
+ "lighthouse.karox-2": {
+  "l": "D",
+  "me": 3.5,
+  "neon": 3.5,
+  "page": 3.5,
+  "rule": 3.5,
+  "sec": 439,
+  "lim": false,
+  "chk": null
+ },
+ "lighthouse.karox-1": {
+  "l": "F",
+  "me": 6,
+  "neon": 5.0,
+  "page": 5.5,
+  "rule": 5.5,
+  "sec": 236,
+  "lim": false,
+  "chk": null
+ },
+ "lighthouse.zcode-2": {
+  "l": "E",
+  "me": 6,
+  "neon": 4.5,
+  "page": 5.25,
+  "rule": 5.25,
+  "sec": 1087,
+  "lim": false,
+  "chk": null
+ },
+ "lighthouse.zcode-1": {
+  "l": "H",
+  "me": 8,
+  "neon": 8.5,
+  "page": 8.25,
+  "rule": 8.25,
+  "sec": 2489,
+  "lim": false,
+  "chk": null
+ },
+ "clockwork.zcode-1": {
+  "l": "A",
+  "me": 7.5,
+  "neon": 8.5,
+  "page": 8.0,
+  "rule": 8.0,
+  "sec": 963,
+  "lim": false,
+  "chk": null
+ },
+ "clockwork.zcode-2": {
+  "l": "G",
+  "me": 6.5,
+  "neon": 7.5,
+  "page": 7.0,
+  "rule": 7.0,
+  "sec": 1108,
+  "lim": false,
+  "chk": null
+ },
+ "clockwork.claude_code-1": {
+  "l": "B",
+  "me": 4.5,
+  "neon": 4,
+  "page": 4.25,
+  "rule": 4.25,
+  "sec": 1715,
+  "lim": false,
+  "chk": null
+ },
+ "clockwork.claude_code-2": {
+  "l": "D",
+  "me": 6.5,
+  "neon": 8,
+  "page": 7.25,
+  "rule": 7.25,
+  "sec": 1921,
+  "lim": false,
+  "chk": null
+ },
+ "clockwork.karox-2": {
+  "l": "C",
+  "me": 5.5,
+  "neon": 3.5,
+  "page": 4.5,
+  "rule": 4.5,
+  "sec": 971,
+  "lim": false,
+  "chk": null
+ },
+ "clockwork.karox-1": {
+  "l": "H",
+  "me": 5.5,
+  "neon": 6.5,
+  "page": 6.0,
+  "rule": 6.0,
+  "sec": 1040,
+  "lim": false,
+  "chk": null
+ },
+ "clockwork.karox29-4": {
+  "l": "E",
+  "me": 7,
+  "neon": 6,
+  "page": 6.5,
+  "rule": 6.5,
+  "sec": 2592,
+  "lim": false,
+  "chk": null
+ },
+ "clockwork.karox29-3": {
+  "l": "F",
+  "me": 8,
+  "neon": 7,
+  "page": 7.5,
+  "rule": 7.5,
+  "sec": 2707,
+  "lim": false,
+  "chk": null
+ },
+ "kanban.zcode-2": {
+  "l": "A",
+  "me": 7.5,
+  "neon": 9,
+  "page": 8.25,
+  "rule": 8.25,
+  "sec": 796,
+  "lim": false,
+  "chk": [
+   19,
+   21,
+   [
+    "drag to an exact place",
+    "undo a move"
+   ]
+  ]
+ },
+ "kanban.zcode-1": {
+  "l": "G",
+  "me": 7,
+  "neon": 7,
+  "page": 7.0,
+  "rule": 0,
+  "sec": 3000,
+  "lim": true,
+  "chk": [
+   19,
+   21,
+   [
+    "drag to an exact place",
+    "undo a move"
+   ]
+  ]
+ },
+ "kanban.claude_code-2": {
+  "l": "B",
+  "me": 8,
+  "neon": 8.5,
+  "page": 8.25,
+  "rule": 8.25,
+  "sec": 439,
+  "lim": false,
+  "chk": [
+   21,
+   21,
+   []
+  ]
+ },
+ "kanban.claude_code-1": {
+  "l": "H",
+  "me": 6.5,
+  "neon": 6.5,
+  "page": 6.5,
+  "rule": 6.5,
+  "sec": 215,
+  "lim": false,
+  "chk": [
+   21,
+   21,
+   []
+  ]
+ },
+ "kanban.karox-2": {
+  "l": "C",
+  "me": 7.5,
+  "neon": 8,
+  "page": 7.75,
+  "rule": 7.75,
+  "sec": 133,
+  "lim": false,
+  "chk": [
+   21,
+   21,
+   []
+  ]
+ },
+ "kanban.karox-1": {
+  "l": "E",
+  "me": 5.5,
+  "neon": 5.5,
+  "page": 5.5,
+  "rule": 5.5,
+  "sec": 93,
+  "lim": false,
+  "chk": [
+   20,
+   21,
+   [
+    "kept after a reload"
+   ]
+  ]
+ },
+ "kanban.karox29-3": {
+  "l": "D",
+  "me": 7,
+  "neon": 7.5,
+  "page": 7.25,
+  "rule": 7.25,
+  "sec": 443,
+  "lim": false,
+  "chk": [
+   20,
+   21,
+   [
+    "delete and undo"
+   ]
+  ]
+ },
+ "kanban.karox29-4": {
+  "l": "F",
+  "me": 8.5,
+  "neon": 9.5,
+  "page": 9.0,
+  "rule": 9.0,
+  "sec": 1058,
+  "lim": false,
+  "chk": [
+   20,
+   21,
+   [
+    "drag to an exact place"
+   ]
+  ]
+ },
+ "sales.karox29-4": {
+  "l": "A",
+  "me": 5,
+  "neon": 3.5,
+  "page": 4.25,
+  "rule": 4.25,
+  "sec": 373,
+  "lim": false,
+  "chk": [
+   10,
+   18,
+   [
+    "all data: revenue",
+    "all data: aov",
+    "table: revenue of the first row",
+    "region filter",
+    "region and category together",
+    "reload keeps the view",
+    "reset",
+    "date filter, both days included"
+   ]
+  ]
+ },
+ "sales.karox29-3": {
+  "l": "G",
+  "me": 6,
+  "neon": 8,
+  "page": 7.0,
+  "rule": 7.0,
+  "sec": 387,
+  "lim": false,
+  "chk": [
+   17,
+   18,
+   [
+    "empty message"
+   ]
+  ]
+ },
+ "sales.claude_code-1": {
+  "l": "B",
+  "me": 6.5,
+  "neon": 5.5,
+  "page": 6.0,
+  "rule": 6.0,
+  "sec": 423,
+  "lim": false,
+  "chk": [
+   18,
+   18,
+   []
+  ]
+ },
+ "sales.claude_code-2": {
+  "l": "E",
+  "me": 8,
+  "neon": 9,
+  "page": 8.5,
+  "rule": 8.5,
+  "sec": 869,
+  "lim": false,
+  "chk": [
+   18,
+   18,
+   []
+  ]
+ },
+ "sales.zcode-1": {
+  "l": "C",
+  "me": 7,
+  "neon": 8.5,
+  "page": 7.75,
+  "rule": 7.75,
+  "sec": 1097,
+  "lim": false,
+  "chk": [
+   18,
+   18,
+   []
+  ]
+ },
+ "sales.zcode-2": {
+  "l": "H",
+  "me": 8,
+  "neon": 9.5,
+  "page": 8.75,
+  "rule": 8.75,
+  "sec": 602,
+  "lim": false,
+  "chk": [
+   18,
+   18,
+   []
+  ]
+ },
+ "sales.karox-2": {
+  "l": "D",
+  "me": 6,
+  "neon": 5,
+  "page": 5.5,
+  "rule": 5.5,
+  "sec": 165,
+  "lim": false,
+  "chk": [
+   17,
+   18,
+   [
+    "table: revenue of the first row"
+   ]
+  ]
+ },
+ "sales.karox-1": {
+  "l": "F",
+  "me": 7,
+  "neon": 4.5,
+  "page": 5.75,
+  "rule": 5.75,
+  "sec": 257,
+  "lim": false,
+  "chk": [
+   10,
+   18,
+   [
+    "all data: revenue",
+    "all data: aov",
+    "table: revenue of the first row",
+    "region filter",
+    "region and category together",
+    "reload keeps the view",
+    "reset",
+    "date filter, both days included"
+   ]
+  ]
+ },
+ "tram.karox29-2": {
+  "l": "A",
+  "me": 5,
+  "neon": 3.5,
+  "page": 4.25,
+  "rule": 4.25,
+  "sec": 1706,
+  "lim": false,
+  "chk": null
+ },
+ "tram.karox29-1": {
+  "l": "B",
+  "me": 7,
+  "neon": 5.5,
+  "page": 6.25,
+  "rule": 6.25,
+  "sec": 2507,
+  "lim": false,
+  "chk": null
+ },
+ "sheet.karox29-1": {
+  "l": "A",
+  "me": 6,
+  "neon": 7.5,
+  "page": 6.75,
+  "rule": 6.75,
+  "sec": 1346,
+  "lim": false,
+  "chk": [
+   22,
+   22,
+   []
+  ]
+ },
+ "sheet.karox29-2": {
+  "l": "B",
+  "me": 7,
+  "neon": 7,
+  "page": 7.0,
+  "rule": 7.0,
+  "sec": 839,
+  "lim": false,
+  "chk": [
+   18,
+   22,
+   [
+    "Escape cancels an edit",
+    "F2 edits, typing replaces",
+    "copy moves references, $ stays",
+    "undo and redo with keys and buttons"
+   ]
+  ]
+ },
+ "golf.karox29-2": {
+  "l": "A",
+  "me": 7.5,
+  "neon": 8.5,
+  "page": 8.0,
+  "rule": 8.0,
+  "sec": 1297,
+  "lim": false,
+  "chk": [
+   8,
+   8,
+   []
+  ]
+ },
+ "golf.karox29-1": {
+  "l": "B",
+  "me": 7.5,
+  "neon": 7.5,
+  "page": 7.5,
+  "rule": 7.5,
+  "sec": 1355,
+  "lim": false,
+  "chk": [
+   8,
+   8,
+   []
+  ]
+ },
+ "bikes.karox29-1": {
+  "l": "A",
+  "me": 7,
+  "neon": 8.5,
+  "page": 7.75,
+  "rule": 7.75,
+  "sec": 424,
+  "lim": false,
+  "chk": [
+   4,
+   4,
+   []
+  ]
+ },
+ "bikes.karox29-2": {
+  "l": "B",
+  "me": 8,
+  "neon": 8,
+  "page": 8.0,
+  "rule": 8.0,
+  "sec": 521,
+  "lim": false,
+  "chk": [
+   4,
+   4,
+   []
+  ]
+ }
+}
