@@ -319,7 +319,11 @@ def gantt(b):
         p.locator(T("save-task")).click(); wait()
     def close():
         if p.locator(T("panel")).first.is_visible(): p.keyboard.press("Escape"); wait()
-    def add(name, start, length, progress=0, pred=None): close(); p.locator(T("add-task")).first.click(); wait(); fill(name, start, length, progress, pred or [])
+    def add(name, start, length, progress=0, pred=None):
+        close(); old = names(); p.locator(T("add-task")).first.click(); wait()
+        if not p.locator(T("panel")).first.is_visible():  # a page may also put a new bar there at once: open that one
+            new = [i for i, n in enumerate(names()) if n not in old] or [len(names()) - 1]; b = p.locator(T("task-bar")).nth(new[0]); b.scroll_into_view_if_needed(); b.click(); wait()
+        fill(name, start, length, progress, pred or [])
     def edit(n, **kw): close(); bar(n).scroll_into_view_if_needed(); bar(n).click(); wait(); fill(**kw)
     def pull(n, days, edge=False):  # drags with the real mouse by whole days, measured on the bar itself
         close(); bar(n).scroll_into_view_if_needed(); wait(150); a, z = span(n); w = bar(n).bounding_box(); step = w["width"] / ((z - a).days + 1)

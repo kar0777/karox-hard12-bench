@@ -31,3 +31,10 @@ German or the English way are also 1005 and 1125, and the task does not say whic
 Changed 2026-12-24 before any solitaire page was made: the check "won game says so" compared the text of the page, which the score alone changes, so a page
 broken on purpose passed it. Now new visible words must appear and the clock must stand still, both named in the task. The line above that every broken page was noticed
 was wrong for this one until now.
+Changed 2026-12-24 after gantt.claude_code-1: the checks took it for granted that "add task" opens the panel. The task does not say so; this page puts a new bar
+on the chart at once, and 17 checks fell for that alone (4 of 21, now 21 of 21). The check now opens the new bar if no panel is open. For both arms alike.
+
+Added 2026-12-24 with 3 of 16 pages finished (21 of 21 each), because the checks may be too easy to tell the arms apart:
+E. Fault hunt, a second measure that does not change the rule above. For every page of the three checked tasks Gemini Neon gets the task and the page under a
+   letter, without the maker's name, and lists behaviour that breaks the words of the task. Each claim is tried in a real browser; only confirmed ones count,
+   each fault once per page. Reported as confirmed faults per page and arm. KaroX's copies from before the fresh read are hunted in the same way.
