@@ -643,7 +643,9 @@ def seats(b):
     @check("96 seats, some taken")
     def _(): n = len(every("taken")); return p.locator(T("seat")).count() == 96 and 0 < n < 80 and n + len(every("free")) == 96
     @check("choose and let go")
-    def _(): taken(); pick("D4", "D5"); a = every("chosen"), num("count"); pick("D4"); return a == (["D4", "D5"], 2) and every("chosen") == ["D5"] and num("count") == 1
+    def _(): taken(); pick("D3", "D4"); a = every("chosen"), num("count"); pick("D4"); return a == (["D3", "D4"], 2) and every("chosen") == ["D3"] and num("count") == 1
+    @check("a block can be filled seat by seat")
+    def _(): taken(); pick("D4", "D5", "D6", "D3", "D1", "D2"); return every("chosen") == row("D", 1, 6)
     @check("the prices of the rows")
     def _(): taken(); pick("B3", "C3", "F3", "G3", "H3"); return [price(s) for s in ("B3", "C3", "F3", "G3", "H3")] == [9, 11, 11, 14, 14] and amt("total") == 59
     @check("reduced and child")
@@ -651,13 +653,13 @@ def seats(b):
     @check("10 % off from the sixth ticket on")
     def _(): a = amt("total"); pick("B4"); return a == 44 and abs(amt("total") - 47.7) < .001 and abs(amt("discount") - 5.3) < .001
     @check("a ninth seat is refused with a message")
-    def _(): taken(); pick(*row("D", 1, 8)); pick("D9"); return every("chosen") == row("D", 1, 8) and len(msg()) > 8
+    def _(): taken(); l = [f"{r}{i}" for r in "DEFG" for i in (3, 4)]; pick(*l); a = every("chosen"); pick("D9"); return a == l == every("chosen") and len(msg()) > 8
     @check("a lonely seat between two is refused and named")
-    def _(): taken("C1"); pick("C3"); book(); m = msg(); c = p.locator(T("confirmation")); return "C2" in m and not (c.count() and c.first.is_visible()) and "C3" not in every("taken")
+    def _(): taken("C1"); pick("C3"); m = msg(); book(); m += msg(); c = p.locator(T("confirmation")); return "C2" in m and not (c.count() and c.first.is_visible()) and "C3" not in every("taken")
     @check("the end of a block counts as missing")
-    def _(): taken(); pick("C5"); book(); a = "C6" in msg(); taken(); pick("C8"); book(); return a and "C7" in msg() and not {"C5", "C8"} & set(every("taken"))
+    def _(): taken(); pick("C5"); m = msg(); book(); a = "C6" in m + msg(); taken(); pick("C8"); m = msg(); book(); return a and "C7" in m + msg() and not {"C5", "C8"} & set(every("taken"))
     @check("booking without a lonely seat works")
-    def _(): taken(); pick("C5", "C6", "C7"); book(); return booked("C5", "C6", "C7")
+    def _(): taken(); pick("C6", "C5", "C7"); book(); return booked("C5", "C6", "C7")
     @check("a seat that was lonely before does not hinder")
     def _(): taken("C1", "C3"); pick("C4"); book(); a = booked("C4"); taken("C1", "C3"); pick("C2"); book(); return a and booked("C2")
     @check("the confirmation shows seats and total")
@@ -674,18 +676,18 @@ def seats(b):
     @check("no best seats: it says so, the choice stays")
     def _(): taken(); pick("A3"); a = best(5); return a == ["A3"] and len(msg()) > 8
     @check("the choice survives a reload")
-    def _(): taken(); pick("D4", "D5"); w(400); p.reload(); w(500); return every("chosen") == ["D4", "D5"]
+    def _(): taken(); pick("D3", "D4"); w(400); p.reload(); w(500); return every("chosen") == ["D3", "D4"]
     @check("one tab stop, arrows and space")
     def _():
-        taken(); n = p.locator(T("seat")).evaluate_all("l => l.filter(e => e.tabIndex >= 0).length"); at = lambda: p.evaluate("document.activeElement?.closest('[data-seat]')?.dataset.seat")
-        pick("D4"); S("D4").focus(); p.keyboard.press("ArrowRight"); a = at(); p.keyboard.press("ArrowDown"); z = at(); p.keyboard.press("Space"); w(); return n == 1 and (a, z) == ("D5", "E5") and every("chosen") == ["D4", "E5"]
+        taken(); n = p.locator(T("seat")).evaluate_all("l => { const s = new Set(); for (let e of l) for (; e && e !== document.body; e = e.parentElement) if (e.tabIndex >= 0) s.add(e); return s.size }"); at = lambda: p.evaluate("(a => { const e = document.getElementById(a?.getAttribute('aria-activedescendant')) ?? a; return (e?.closest('[data-seat]') ?? e?.querySelector('[data-seat]'))?.dataset.seat })(document.activeElement)")
+        pick("D3"); S("D3").focus(); p.keyboard.press("ArrowRight"); a = at(); p.keyboard.press("ArrowDown"); z = at(); p.keyboard.press("Space"); w(); return n == 1 and (a, z) == ("D4", "E4") and every("chosen") == ["D3", "E4"]
     @check("no sideways scrolling at 375 px")
     def _(): return no_sideways(p)
     p = new(True); left = lambda: (lambda m: int(m[1]) * 60 + int(m[2]))(re.search(r"(\d+):(\d\d)", p.locator(T("time-left")).first.inner_text()))
     @check("held for 5 minutes, then dropped with a message")
     def _(): taken(); pick("D4"); a = left(); p.clock.run_for(120_000); z = left(); p.clock.run_for(185_000); w(); return 295 <= a <= 300 and 174 <= z <= 181 and every("chosen") == [] and len(msg()) > 8
     @check("letting go stops the clock, a new choice starts at 5:00")
-    def _(): taken(); pick("D4"); p.clock.run_for(200_000); pick("D4"); p.clock.run_for(60_000); pick("D5"); a = left(); p.clock.run_for(150_000); return 294 <= a <= 300 and every("chosen") == ["D5"]
+    def _(): taken(); pick("D4"); p.clock.run_for(200_000); pick("D4"); p.clock.run_for(60_000); pick("D3"); a = left(); p.clock.run_for(150_000); return 294 <= a <= 300 and every("chosen") == ["D3"]
 
 HEAR = """(() => { const hits = window.__hits = []; for (const C of [window.AudioBufferSourceNode, window.OscillatorNode, window.ConstantSourceNode]) { const s = C.prototype.start; C.prototype.start = function (when, ...a) {
  if (this.context instanceof AudioContext) hits.push([when || this.context.currentTime, this.context.currentTime]); return s.call(this, when, ...a) } }

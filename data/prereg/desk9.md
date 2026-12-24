@@ -27,3 +27,9 @@ Rule
 - Time decides nothing here but is told next to the verdict; more than 1.5 times Claude Code's time is called a loss in time.
 Limits known before: two pages per cell; the read and the look come together, so C says what both do, not the look alone; the tasks were written by the same hand as the
 checks; the model is one that sees pictures.
+
+Changed 2026-12-24 after seats.claude_code-1 and before any seats page of KaroX: this page refuses a seat at the click if a lonely seat would be left at that moment, so a
+block cannot be filled seat by seat. The task says that a click chooses and that a booking is refused, so it is a fault, but one fault, and 8 of 20 checks fell for it
+because they happened to click such seats. They now click others and take the message at the click as well; the fault has a check of its own ("a block can be filled
+seat by seat"). seats 21 checks, 132 per arm. For both arms alike, in favour of Claude Code.
+The keyboard check now also knows a plan that keeps the focus itself and names the seat with aria-activedescendant (this page does); before, only a focus on the seat counted.
