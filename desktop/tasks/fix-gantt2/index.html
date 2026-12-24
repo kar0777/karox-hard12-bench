@@ -1,0 +1,1086 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project timeline</title>
+<style>
+  :root{
+    --dw: 34px;
+    --row-h: 44px;
+    --name-w: 150px;
+    --bg: #f3f4f7;
+    --surface: #ffffff;
+    --surface-2: #eef0f4;
+    --text: #191b1f;
+    --muted: #565c66;
+    --line: #d3d8e0;
+    --grid: #e6e9ef;
+    --accent: #2b4ec2;
+    --accent-ink: #ffffff;
+    --bar: #c8d6f8;
+    --bar-border: #2b4ec2;
+    --fill: #2b4ec2;
+    --link: #6b7585;
+    --today: #c2313f;
+    --danger: #8b2635;
+    --focus: #2b4ec2;
+    --shadow: 0 1px 3px rgba(15, 20, 30, .12), 0 6px 18px rgba(15, 20, 30, .08);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg: #15171b;
+      --surface: #1d2026;
+      --surface-2: #22262d;
+      --text: #ecedf1;
+      --muted: #a5abb6;
+      --line: #363c46;
+      --grid: #272c34;
+      --accent: #7d9dff;
+      --accent-ink: #0f1420;
+      --bar: #33456f;
+      --bar-border: #93acff;
+      --fill: #4d76e8;
+      --link: #9aa3b2;
+      --today: #ff808d;
+      --danger: #ffb4bd;
+      --focus: #9db4ff;
+      --shadow: 0 1px 3px rgba(0, 0, 0, .5), 0 8px 22px rgba(0, 0, 0, .45);
+    }
+  }
+  *{ box-sizing: border-box; }
+  html, body{ height: 100%; }
+  body{
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    overflow-x: hidden;
+  }
+  [hidden]{ display: none !important; }
+  button{
+    font: inherit;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 6px 13px;
+    cursor: pointer;
+  }
+  button:hover:not(:disabled){ background: var(--surface-2); }
+  button:disabled{ opacity: .45; cursor: default; }
+  button:focus-visible, input:focus-visible, select:focus-visible, .bar:focus-visible{
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .topbar{
+    padding: 10px 16px 12px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+  }
+  .topbar-top{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  h1{ font-size: 16px; font-weight: 650; margin: 0; letter-spacing: .2px; }
+  .spacer{ flex: 1 1 auto; }
+  .toolbar{ display: flex; gap: 8px; }
+  .summary{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 22px;
+    margin: 10px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .summary strong{ color: var(--text); font-variant-numeric: tabular-nums; font-weight: 650; }
+  .chart{
+    flex: 1 1 auto;
+    min-height: 140px;
+    overflow: auto;
+    background: var(--bg);
+  }
+  .content{ position: relative; display: inline-block; min-width: 100%; }
+  .head-row{ display: flex; position: sticky; z-index: 6; background: var(--surface); }
+  .months-row{ top: 0; }
+  .days-row{ top: 24px; }
+  .corner, .row-name{
+    position: sticky;
+    left: 0;
+    flex: 0 0 var(--name-w);
+    width: var(--name-w);
+    background: var(--surface);
+    z-index: 3;
+  }
+  .corner{ border-right: 1px solid var(--line); }
+  .head-track, .row-track{
+    position: relative;
+    flex: 0 0 auto;
+    background-image: linear-gradient(to right, var(--grid) 1px, transparent 1px);
+    background-size: var(--dw) 100%;
+  }
+  .months-row .head-track{ height: 24px; border-bottom: 1px solid var(--line); }
+  .days-row .head-track{ height: 30px; border-bottom: 1px solid var(--line); }
+  .month{
+    position: absolute;
+    top: 0;
+    height: 24px;
+    line-height: 24px;
+    font-size: 12px;
+    font-weight: 650;
+    padding-left: 7px;
+    white-space: nowrap;
+    overflow: hidden;
+    border-left: 1px solid var(--line);
+  }
+  .day{
+    position: absolute;
+    top: 0;
+    height: 30px;
+    width: var(--dw);
+    text-align: center;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.1;
+    padding-top: 4px;
+    border-left: 1px solid var(--grid);
+  }
+  .day .day-wd{ display: block; font-size: 9px; opacity: .85; }
+  .day.today{ color: var(--today); font-weight: 700; }
+  .day.today .day-wd{ font-weight: 700; }
+  .rows{ position: relative; }
+  .row{ display: flex; position: relative; height: var(--row-h); }
+  .row:nth-child(even) .row-name, .row:nth-child(even) .row-track{ background-color: var(--surface); }
+  .row:nth-child(odd) .row-name, .row:nth-child(odd) .row-track{ background-color: var(--surface); }
+  .row-name{
+    line-height: var(--row-h);
+    padding: 0 10px;
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    border-right: 1px solid var(--line);
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
+  .row-track{
+    position: relative;
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
+  .today-line{
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    border-left: 2px solid var(--today);
+    z-index: 1;
+    pointer-events: none;
+  }
+  .links{ position: absolute; top: 0; left: var(--name-w); z-index: 2; pointer-events: none; }
+  .link{
+    fill: none;
+    stroke: var(--link);
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  .arrowhead{ fill: var(--link); }
+  .bar{
+    position: absolute;
+    z-index: 3;
+    padding: 0;
+    border-radius: 5px;
+    background: var(--bar);
+    border: 1px solid var(--bar-border);
+    cursor: grab;
+    touch-action: none;
+  }
+  .bar:hover{ box-shadow: var(--shadow); }
+  .bar:focus-visible{ outline-offset: 3px; }
+  .bar.dragging{ cursor: grabbing; z-index: 5; }
+  .bar-clip{ position: absolute; inset: 0; border-radius: 4px; overflow: hidden; }
+  .bar-fill{ position: absolute; top: 0; bottom: 0; left: 0; background: var(--fill); opacity: .92; }
+  .bar-chip{
+    position: absolute;
+    bottom: calc(100% + 5px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--text);
+    color: var(--bg);
+    font-size: 11px;
+    line-height: 1.3;
+    white-space: nowrap;
+    padding: 3px 8px;
+    border-radius: 5px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .1s ease-in;
+    z-index: 6;
+  }
+  .bar:hover .bar-chip, .bar:focus-visible .bar-chip, .bar.dragging .bar-chip{ opacity: 1; }
+  .resize-handle{
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 13px;
+    height: 100%;
+    cursor: ew-resize;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+  }
+  .resize-handle::before{
+    content: "";
+    width: 3px;
+    height: 11px;
+    border-radius: 2px;
+    background: var(--bar-border);
+  }
+  .resize-handle:hover::before, .bar.dragging .resize-handle::before{ background: var(--text); }
+  .empty{
+    padding: 26px 18px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .message{
+    position: fixed;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: min(620px, calc(100vw - 32px));
+    margin: 0;
+    padding: 9px 15px;
+    border-radius: 8px;
+    background: var(--danger);
+    color: #ffffff;
+    font-size: 13px;
+    box-shadow: var(--shadow);
+    z-index: 40;
+  }
+  @media (prefers-color-scheme: dark){
+    .message{ color: #1a0d0f; }
+  }
+  .message:empty{ display: none; }
+  .panel{
+    position: fixed;
+    top: 62px;
+    right: 16px;
+    width: 300px;
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 90px);
+    overflow: auto;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+    padding: 14px 16px 16px;
+    z-index: 30;
+  }
+  .panel h2{ margin: 0 0 12px; font-size: 14px; font-weight: 650; }
+  .panel .field{ display: block; margin-bottom: 10px; }
+  .panel .field > span{
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 3px;
+  }
+  .panel input, .panel select{
+    width: 100%;
+    font: inherit;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 6px 8px;
+  }
+  .panel select{ height: auto; min-height: 76px; }
+  .panel-actions{ display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .primary{ background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .primary:hover:not(:disabled){ filter: brightness(1.07); background: var(--accent); }
+  .danger-btn{ color: var(--danger); border-color: var(--danger); }
+  @media (max-width: 560px){
+    :root{ --name-w: 104px; }
+    .panel{ top: auto; bottom: 10px; right: 10px; left: 10px; width: auto; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-top">
+    <h1>Project timeline</h1>
+    <div class="spacer"></div>
+    <div class="toolbar">
+      <button type="button" id="add-task" data-testid="add-task">Add task</button>
+      <button type="button" id="undo-btn" data-testid="undo" aria-label="Undo">Undo</button>
+      <button type="button" id="redo-btn" data-testid="redo" aria-label="Redo">Redo</button>
+    </div>
+  </div>
+  <p class="summary">
+    <span>Start <strong id="project-start" data-testid="project-start">—</strong></span>
+    <span>End <strong id="project-end" data-testid="project-end">—</strong></span>
+    <span>Length <strong id="project-length" data-testid="project-length">0</strong> days</span>
+    <span>Progress <strong id="project-progress" data-testid="project-progress">0</strong><span aria-hidden="true">%</span></span>
+  </p>
+</header>
+
+<main class="chart" id="chart" tabindex="0" aria-label="Gantt chart. Drag a bar to move a task, drag its right edge to change its length.">
+  <div class="content" id="content">
+    <div class="head-row months-row"><div class="corner"></div><div class="head-track" id="months-track"></div></div>
+    <div class="head-row days-row"><div class="corner"></div><div class="head-track" id="days-track"></div></div>
+    <div class="rows" id="rows"></div>
+  </div>
+</main>
+
+<p class="message" id="message" data-testid="message" role="status" aria-live="polite"></p>
+
+<section class="panel" id="panel" data-testid="panel" role="dialog" aria-labelledby="panel-title" hidden>
+  <h2 id="panel-title">Edit task</h2>
+  <label class="field"><span>Name</span>
+    <input type="text" id="field-name" data-testid="field-name" autocomplete="off">
+  </label>
+  <label class="field"><span>Start</span>
+    <input type="date" id="field-start" data-testid="field-start">
+  </label>
+  <label class="field"><span>Length in days</span>
+    <input type="number" id="field-length" data-testid="field-length" min="1" step="1" inputmode="numeric">
+  </label>
+  <label class="field"><span>Progress in percent</span>
+    <input type="number" id="field-progress" data-testid="field-progress" min="0" max="100" step="1" inputmode="numeric">
+  </label>
+  <label class="field"><span>Predecessors</span>
+    <select multiple id="field-predecessors" data-testid="field-predecessors" size="5"></select>
+  </label>
+  <div class="panel-actions">
+    <button type="button" class="primary" id="save-task" data-testid="save-task">Save</button>
+    <button type="button" class="danger-btn" id="delete-task" data-testid="delete-task">Delete</button>
+    <button type="button" id="cancel-task">Cancel</button>
+  </div>
+</section>
+
+<script>
+(function(){
+  'use strict';
+
+  var DW = 34;            // pixels per day, mirrors --dw
+  var ROW_H = 44;         // pixels per row, mirrors --row-h
+  var BAR_TOP = 10;
+  var BAR_H = 24;
+  var DAY_MS = 86400000;
+  var STORE_KEY = 'gantt.timeline.v1';
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var MONTHS = ['January','February','March','April','May','June','July',
+                'August','September','October','November','December'];
+  var WEEKDAYS = ['S','M','T','W','T','F','S'];
+
+  var chartEl = document.getElementById('chart');
+  var contentEl = document.getElementById('content');
+  var monthsTrack = document.getElementById('months-track');
+  var daysTrack = document.getElementById('days-track');
+  var rowsEl = document.getElementById('rows');
+  var msgEl = document.getElementById('message');
+  var panelEl = document.getElementById('panel');
+  var fields = {
+    name: document.getElementById('field-name'),
+    start: document.getElementById('field-start'),
+    length: document.getElementById('field-length'),
+    progress: document.getElementById('field-progress'),
+    preds: document.getElementById('field-predecessors')
+  };
+
+  var tasks = [];
+  var undoStack = [];
+  var redoStack = [];
+  var selectedId = null;
+  var view = { from: 0, days: 20 };
+  var drag = null;
+  var justDragged = null;
+  var pendingFocusId = null;
+  var msgTimer = null;
+  var barEls = new Map();
+  var linkEls = [];
+
+  /* ---------- dates ---------- */
+
+  function pad2(n){ return n < 10 ? '0' + n : String(n); }
+  function serialToYmd(s){
+    var d = new Date(s * DAY_MS);
+    return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate());
+  }
+  function parseYmd(value){
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value == null ? '' : value).trim());
+    if (!m) return null;
+    var t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    if (!Number.isFinite(t)) return null;
+    var d = new Date(t);
+    if (d.getUTCMonth() !== Number(m[2]) - 1 || d.getUTCDate() !== Number(m[3])) return null;
+    return Math.round(t / DAY_MS);
+  }
+  function todaySerial(){
+    var n = new Date();
+    return Math.round(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) / DAY_MS);
+  }
+  function clampInt(v, lo, hi, fallback){
+    var n = Math.round(Number(v));
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(hi, Math.max(lo, n));
+  }
+  function el(tag, className, text){
+    var n = document.createElement(tag);
+    if (className) n.className = className;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  /* ---------- scheduling ---------- */
+
+  function topoOrder(list){
+    var byId = new Map(list.map(function(t){ return [t.id, t]; }));
+    var done = new Set(), visiting = new Set(), order = [];
+    function visit(t){
+      if (done.has(t.id) || visiting.has(t.id)) return;
+      visiting.add(t.id);
+      for (var i = 0; i < t.preds.length; i++){
+        var p = byId.get(t.preds[i]);
+        if (p) visit(p);
+      }
+      visiting.delete(t.id);
+      done.add(t.id);
+      order.push(t);
+    }
+    list.forEach(visit);
+    return order;
+  }
+
+  // Effective start of every task: its own start, but never before the day
+  // after its last predecessor ends. Successors are pushed as far as needed.
+  function computeSchedule(list){
+    var start = new Map(), end = new Map();
+    var order = topoOrder(list);
+    order.forEach(function(t){
+      var s = t.start;
+      for (var i = 0; i < t.preds.length; i++){
+        var pe = end.get(t.preds[i]);
+        if (pe !== undefined && pe + 1 > s) s = pe + 1;
+      }
+      start.set(t.id, s);
+      end.set(t.id, s + t.length - 1);
+    });
+    return { start: start, end: end };
+  }
+
+  // Repairs the data and writes pushed starts back, so a successor that was
+  // moved by a predecessor stays there even when there is room again.
+  function normalize(){
+    var byId = new Map(tasks.map(function(t){ return [t.id, t]; }));
+    tasks.forEach(function(t){
+      if (!Array.isArray(t.preds)) t.preds = [];
+      t.preds = t.preds.filter(function(p){ return p !== t.id && byId.has(p); });
+      var name = String(t.name == null ? '' : t.name).trim().slice(0, 120);
+      t.name = name || 'Untitled';
+      t.start = clampInt(t.start, -365000, 365000, todaySerial());
+      t.length = clampInt(t.length, 1, 3650, 1);
+      t.progress = clampInt(t.progress, 0, 100, 0);
+    });
+    var sched = computeSchedule(tasks);
+    tasks.forEach(function(t){
+      var s = sched.start.get(t.id);
+      if (s > t.start) t.start = s;
+    });
+    return sched;
+  }
+
+  // Would making predId a predecessor of taskId close a circle?
+  function wouldCycle(taskId, predId){
+    if (taskId === predId) return true;
+    var stack = [taskId], seen = new Set([taskId]);
+    while (stack.length){
+      var cur = stack.pop();
+      for (var i = 0; i < tasks.length; i++){
+        var t = tasks[i];
+        if (seen.has(t.id) || t.preds.indexOf(cur) === -1) continue;
+        if (t.id === predId) return true;
+        seen.add(t.id);
+        stack.push(t.id);
+      }
+    }
+    return false;
+  }
+
+  /* ---------- history ---------- */
+
+  function snap(){ return JSON.stringify(tasks); }
+  function commit(before){
+    redoStack.length = 0;
+    undoStack.push(before);
+    if (undoStack.length > 100) undoStack.shift();
+    persist();
+  }
+  function undo(){
+    if (!undoStack.length) return;
+    redoStack.push(snap());
+    tasks = JSON.parse(undoStack.pop());
+    afterHistoryChange();
+  }
+  function redo(){
+    if (!redoStack.length) return;
+    undoStack.push(snap());
+    tasks = JSON.parse(redoStack.pop());
+    afterHistoryChange();
+  }
+  function afterHistoryChange(){
+    closePanel();
+    normalize();
+    persist();
+    hideMessage();
+    render();
+  }
+
+  /* ---------- persistence ---------- */
+
+  function persist(){
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({
+        v: 1, tasks: tasks, undo: undoStack, redo: redoStack
+      }));
+    } catch (e) { /* storage unavailable: the app still works in memory */ }
+  }
+  function load(){
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return false;
+      var data = JSON.parse(raw);
+      if (!data || !Array.isArray(data.tasks)) return false;
+      tasks = data.tasks.filter(function(t){
+        return t && typeof t.id === 'string' && Array.isArray(t.preds);
+      }).map(function(t){
+        return { id: t.id, name: String(t.name == null ? '' : t.name),
+                 start: Number(t.start), length: Number(t.length),
+                 progress: Number(t.progress), preds: t.preds.map(String) };
+      });
+      undoStack = Array.isArray(data.undo) ? data.undo.filter(function(s){ return typeof s === 'string'; }) : [];
+      redoStack = Array.isArray(data.redo) ? data.redo.filter(function(s){ return typeof s === 'string'; }) : [];
+      return tasks.length > 0 || undoStack.length > 0 || redoStack.length > 0;
+    } catch (e) { return false; }
+  }
+
+  /* ---------- messages ---------- */
+
+  function showMessage(text){
+    msgEl.textContent = text;
+    if (msgTimer) clearTimeout(msgTimer);
+    msgTimer = setTimeout(hideMessage, 12000);
+  }
+  function hideMessage(){
+    msgEl.textContent = '';
+    if (msgTimer){ clearTimeout(msgTimer); msgTimer = null; }
+  }
+
+  /* ---------- rendering ---------- */
+
+  function updateRange(sched, today){
+    var min = today, max = today + 13;
+    tasks.forEach(function(t){
+      var s = sched.start.get(t.id), e = sched.end.get(t.id);
+      if (s < min) min = s;
+      if (e > max) max = e;
+    });
+    view.from = Math.min(min, today) - 2;
+    view.days = Math.max(max, today) + 3 - view.from;
+  }
+
+  function renderHeader(today){
+    monthsTrack.textContent = '';
+    daysTrack.textContent = '';
+    monthsTrack.style.width = (view.days * DW) + 'px';
+    daysTrack.style.width = (view.days * DW) + 'px';
+
+    var i = 0;
+    while (i < view.days){
+      var first = view.from + i;
+      var d = new Date(first * DAY_MS);
+      var y = d.getUTCFullYear(), m = d.getUTCMonth();
+      var j = i;
+      while (j < view.days){
+        var nd = new Date((view.from + j) * DAY_MS);
+        if (nd.getUTCFullYear() !== y || nd.getUTCMonth() !== m) break;
+        j++;
+      }
+      var month = el('div', 'month', MONTHS[m] + ' ' + y);
+      month.style.left = (i * DW) + 'px';
+      month.style.width = ((j - i) * DW) + 'px';
+      monthsTrack.appendChild(month);
+      i = j;
+    }
+
+    for (var k = 0; k < view.days; k++){
+      var serial = view.from + k;
+      var dd = new Date(serial * DAY_MS);
+      var cell = el('div', 'day');
+      var num = el('span', 'day-num', String(dd.getUTCDate()));
+      var wd = el('span', 'day-wd', WEEKDAYS[dd.getUTCDay()]);
+      cell.appendChild(num);
+      cell.appendChild(wd);
+      cell.style.left = (k * DW) + 'px';
+      cell.title = serialToYmd(serial);
+      if (serial === today) cell.classList.add('today');
+      daysTrack.appendChild(cell);
+    }
+  }
+
+  function renderRows(sched, today){
+    rowsEl.textContent = '';
+    barEls.clear();
+    linkEls.length = 0;
+
+    var indexOf = new Map();
+    tasks.forEach(function(t, i){ indexOf.set(t.id, i); });
+
+    tasks.forEach(function(t, rowIndex){
+      var s = sched.start.get(t.id), e = sched.end.get(t.id);
+      var row = el('div', 'row');
+      var name = el('div', 'row-name', t.name);
+      name.title = t.name;
+      var track = el('div', 'row-track');
+      track.style.width = (view.days * DW) + 'px';   // same span as the header
+
+      var bar = el('button', 'bar');
+      bar.type = 'button';
+      bar.dataset.testid = 'task-bar';
+      bar.dataset.id = t.id;
+      bar.dataset.name = t.name;
+      bar.style.top = BAR_TOP + 'px';
+      bar.style.height = BAR_H + 'px';
+      bar.style.left = ((s - view.from) * DW) + 'px';
+      bar.style.width = (t.length * DW) + 'px';
+      bar.dataset.start = serialToYmd(s);
+      bar.dataset.end = serialToYmd(e);
+      bar.setAttribute('aria-label', t.name + ': ' + serialToYmd(s) + ' to ' + serialToYmd(e) +
+        ', ' + t.length + (t.length === 1 ? ' day' : ' days') + ', ' + t.progress + ' percent done');
+
+      var clip = el('span', 'bar-clip');
+      var fill = el('span', 'bar-fill');
+      fill.style.width = t.progress + '%';
+      clip.appendChild(fill);
+      var chip = el('span', 'bar-chip', serialToYmd(s) + ' – ' + serialToYmd(e));
+      var handle = el('span', 'resize-handle');
+      handle.dataset.testid = 'resize-handle';
+      handle.setAttribute('role', 'presentation');
+      bar.appendChild(clip);
+      bar.appendChild(chip);
+      bar.appendChild(handle);
+
+      bar.addEventListener('pointerdown', function(ev){ startDrag(ev, t, 'move', bar); });
+      handle.addEventListener('pointerdown', function(ev){ startDrag(ev, t, 'resize', bar); });
+      bar.addEventListener('keydown', function(ev){ onBarKey(ev, t); });
+      bar.addEventListener('click', function(){
+        if (justDragged === t.id){ justDragged = null; return; }
+        openPanel(t.id);
+      });
+
+      track.appendChild(bar);
+      row.appendChild(name);
+      row.appendChild(track);
+      rowsEl.appendChild(row);
+      barEls.set(t.id, bar);
+
+      t.preds.forEach(function(p){
+        if (indexOf.has(p)) linkEls.push({ pred: p, succ: t.id, path: null });
+      });
+    });
+
+    if (!tasks.length){
+      rowsEl.appendChild(el('div', 'empty', 'No tasks yet. Choose “Add task” to start the plan.'));
+    }
+
+    var svg = document.createElementNS(SVGNS, 'svg');
+    svg.setAttribute('class', 'links');
+    svg.setAttribute('width', String(view.days * DW));
+    svg.setAttribute('height', String(Math.max(tasks.length * ROW_H, 1)));
+    var defs = document.createElementNS(SVGNS, 'defs');
+    defs.innerHTML = '<marker id="gantt-arrow" viewBox="0 0 10 10" refX="9" refY="5"' +
+      ' markerWidth="7" markerHeight="7" orient="auto-start-reverse">' +
+      '<path class="arrowhead" d="M0 0 L10 5 L0 10 Z"></path></marker>';
+    svg.appendChild(defs);
+    linkEls.forEach(function(link){
+      var p = document.createElementNS(SVGNS, 'path');
+      p.setAttribute('class', 'link');
+      p.setAttribute('marker-end', 'url(#gantt-arrow)');
+      link.path = p;
+      svg.appendChild(p);
+    });
+    rowsEl.appendChild(svg);
+
+    var todayLine = el('div', 'today-line');
+    todayLine.style.left = 'calc(var(--name-w) + ' + ((today - view.from) * DW + DW / 2) + 'px)';
+    if (today >= view.from && today < view.from + view.days){
+      todayLine.title = 'Today';
+    } else {
+      todayLine.style.display = 'none';
+    }
+    rowsEl.appendChild(todayLine);
+
+    updateLinks(sched, indexOf);
+  }
+
+  function linkGeometry(link, sched, indexOf){
+    var pe = sched.end.get(link.pred), ss = sched.start.get(link.succ);
+    if (pe === undefined || ss === undefined) return null;
+    var x1 = (pe - view.from + 1) * DW;      // right edge of the predecessor
+    var x2 = (ss - view.from) * DW;          // left edge of the successor
+    var y1 = indexOf.get(link.pred) * ROW_H + ROW_H / 2;
+    var y2 = indexOf.get(link.succ) * ROW_H + ROW_H / 2;
+    if (x2 - x1 >= 14){
+      return 'M ' + x1 + ' ' + y1 + ' L ' + (x2 - 7) + ' ' + y1 +
+             ' L ' + (x2 - 7) + ' ' + y2 + ' L ' + x2 + ' ' + y2;
+    }
+    return 'M ' + x1 + ' ' + y1 + ' L ' + (x1 + 7) + ' ' + y1 +
+           ' L ' + (x1 + 7) + ' ' + y2 + ' L ' + x2 + ' ' + y2;
+  }
+
+  function updateLinks(sched, indexOf){
+    linkEls.forEach(function(link){
+      var d = linkGeometry(link, sched, indexOf);
+      if (d) link.path.setAttribute('d', d);
+      else link.path.setAttribute('d', '');
+    });
+  }
+
+  function renderSummary(sched){
+    var startEl = document.getElementById('project-start');
+    var endEl = document.getElementById('project-end');
+    var lenEl = document.getElementById('project-length');
+    var progEl = document.getElementById('project-progress');
+    if (!tasks.length){
+      startEl.textContent = '—';
+      endEl.textContent = '—';
+      lenEl.textContent = '0';
+      progEl.textContent = '0';
+      return;
+    }
+    var min = Infinity, max = -Infinity, total = 0, weighted = 0;
+    tasks.forEach(function(t){
+      var s = sched.start.get(t.id), e = sched.end.get(t.id);
+      if (s < min) min = s;
+      if (e > max) max = e;
+      total += t.length;
+      weighted += t.length * t.progress;
+    });
+    startEl.textContent = serialToYmd(min);
+    endEl.textContent = serialToYmd(max);
+    lenEl.textContent = String(max - min + 1);
+    progEl.textContent = String(Math.round(weighted / total));
+  }
+
+  function render(){
+    var sched = normalize();
+    var today = todaySerial();
+    if (!drag) updateRange(sched, today);
+    renderHeader(today);
+    renderRows(sched, today);
+    renderSummary(sched);
+    document.getElementById('undo-btn').disabled = undoStack.length === 0;
+    document.getElementById('redo-btn').disabled = redoStack.length === 0;
+    if (pendingFocusId != null){
+      var bar = barEls.get(pendingFocusId);
+      pendingFocusId = null;
+      if (bar) bar.focus();
+    }
+  }
+
+  /* ---------- dragging ---------- */
+
+  function startDrag(ev, task, mode, barEl){
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    hideMessage();
+    drag = {
+      mode: mode, id: task.id, start0: task.start, len0: task.length,
+      x0: ev.clientX, moved: false, value: null, el: barEl
+    };
+    try { barEl.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+    barEl.classList.add('dragging');
+    barEl.addEventListener('pointermove', onDragMove);
+    barEl.addEventListener('pointerup', onDragEnd);
+    barEl.addEventListener('pointercancel', onDragEnd);
+    barEl.focus();
+  }
+
+  function previewSchedule(id, mode, value){
+    var temp = tasks.map(function(t){
+      if (t.id !== id) return t;
+      var copy = Object.assign({}, t);
+      if (mode === 'move') copy.start = value; else copy.length = value;
+      return copy;
+    });
+    return computeSchedule(temp);
+  }
+
+  function onDragMove(ev){
+    if (!drag) return;
+    var delta = Math.round((ev.clientX - drag.x0) / DW);
+    var value = drag.mode === 'move' ? drag.start0 + delta : Math.max(1, drag.len0 + delta);
+    var original = drag.mode === 'move' ? drag.start0 : drag.len0;
+    if (!drag.moved && value === original) return;
+    drag.moved = true;
+    drag.value = value;
+
+    var sched = previewSchedule(drag.id, drag.mode, value);
+    var indexOf = new Map();
+    tasks.forEach(function(t, i){ indexOf.set(t.id, i); });
+    tasks.forEach(function(t){
+      var s = sched.start.get(t.id), e = sched.end.get(t.id);
+      var bar = barEls.get(t.id);
+      if (!bar) return;
+      bar.style.left = ((s - view.from) * DW) + 'px';
+      bar.style.width = ((e - s + 1) * DW) + 'px';   // live length while dragging
+      bar.dataset.start = serialToYmd(s);
+      bar.dataset.end = serialToYmd(e);
+      bar.querySelector('.bar-chip').textContent = serialToYmd(s) + ' – ' + serialToYmd(e);
+    });
+    updateLinks(sched, indexOf);
+  }
+
+  function onDragEnd(){
+    if (!drag) return;
+    var d = drag;
+    drag = null;
+    d.el.classList.remove('dragging');
+    d.el.removeEventListener('pointermove', onDragMove);
+    d.el.removeEventListener('pointerup', onDragEnd);
+    d.el.removeEventListener('pointercancel', onDragEnd);
+    if (!d.moved) return;                     // a plain click, nothing to undo
+    justDragged = d.id;
+    setTimeout(function(){                    // swallow the click that follows
+      if (justDragged === d.id) justDragged = null;
+    }, 0);
+    var task = null;
+    tasks.forEach(function(t){ if (t.id === d.id) task = t; });
+    if (!task) return;
+    var before = JSON.stringify(tasks);       // one drag is one undo step
+    if (d.mode === 'move') task.start = d.value; else task.length = d.value;
+    normalize();
+    commit(before);
+    persist();
+    render();
+  }
+
+  function onBarKey(ev, task){
+    if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+    ev.preventDefault();
+    var step = ev.key === 'ArrowLeft' ? -1 : 1;
+    var before = snap();
+    if (ev.shiftKey) task.length = Math.max(1, task.length + step);
+    else task.start = task.start + step;
+    normalize();
+    commit(before);
+    pendingFocusId = task.id;
+    render();
+  }
+
+  /* ---------- panel ---------- */
+
+  function openPanel(id){
+    var task = null;
+    tasks.forEach(function(t){ if (t.id === id) task = t; });
+    if (!task) return;
+    selectedId = id;
+    var sched = computeSchedule(tasks);
+    fields.name.value = task.name;
+    fields.start.value = serialToYmd(sched.start.get(task.id));
+    fields.length.value = String(task.length);
+    fields.progress.value = String(task.progress);
+    fields.preds.textContent = '';
+    tasks.forEach(function(t){
+      if (t.id === task.id) return;
+      var opt = document.createElement('option');
+      opt.value = t.id;
+      opt.textContent = t.name;          // user text is never marked up
+      opt.selected = task.preds.indexOf(t.id) !== -1;
+      fields.preds.appendChild(opt);
+    });
+    panelEl.hidden = false;
+    hideMessage();
+    fields.name.focus();
+  }
+
+  function closePanel(){
+    selectedId = null;
+    panelEl.hidden = true;
+  }
+
+  function savePanel(){
+    if (selectedId == null) return;
+    var task = null;
+    tasks.forEach(function(t){ if (t.id === selectedId) task = t; });
+    if (!task){ closePanel(); return; }
+
+    var name = fields.name.value.trim();
+    if (!name){ showMessage('The task needs a name.'); fields.name.focus(); return; }
+    var start = parseYmd(fields.start.value);
+    if (start === null){ showMessage('Choose a start day for “' + name + '”.'); fields.start.focus(); return; }
+    var length = Math.round(Number(fields.length.value));
+    if (!Number.isFinite(length) || length < 1){
+      showMessage('The length must be at least 1 day.');
+      fields.length.focus();
+      return;
+    }
+    var progress = Math.round(Number(fields.progress.value));
+    if (!Number.isFinite(progress) || progress < 0 || progress > 100){
+      showMessage('The progress must be between 0 and 100 percent.');
+      fields.progress.focus();
+      return;
+    }
+    var preds = Array.prototype.slice.call(fields.preds.selectedOptions).map(function(o){ return o.value; });
+    var byId = new Map(tasks.map(function(t){ return [t.id, t]; }));
+    for (var i = 0; i < preds.length; i++){
+      var p = byId.get(preds[i]);
+      if (!p) continue;
+      if (wouldCycle(task.id, p.id)){
+        showMessage('“' + p.name + '” cannot be a predecessor of “' + name +
+          '”: “' + p.name + '” already depends on “' + name + '”, so that link would close a circle.');
+        return;
+      }
+    }
+
+    var before = snap();
+    task.name = name;
+    task.start = start;
+    task.length = length;
+    task.progress = progress;
+    task.preds = preds;
+    normalize();
+    commit(before);
+    closePanel();
+    hideMessage();
+    render();
+  }
+
+  function deleteTask(){
+    if (selectedId == null) return;
+    var task = null;
+    tasks.forEach(function(t){ if (t.id === selectedId) task = t; });
+    if (!task){ closePanel(); return; }
+    var before = snap();
+    tasks = tasks.filter(function(t){ return t.id !== task.id; });
+    tasks.forEach(function(t){
+      t.preds = t.preds.filter(function(p){ return p !== task.id; });
+    });
+    normalize();
+    commit(before);
+    closePanel();
+    hideMessage();
+    render();
+  }
+
+  function addTask(){
+    var sched = computeSchedule(tasks);
+    var start = todaySerial();
+    tasks.forEach(function(t){
+      var e = sched.end.get(t.id);
+      if (e !== undefined && e + 1 > start) start = e + 1;
+    });
+    var before = snap();
+    var n = 1;
+    while (tasks.some(function(t){ return t.name === 'New task ' + n; })) n++;
+    var task = {
+      id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+      name: 'New task ' + n, start: start, length: 1, progress: 0, preds: []
+    };
+    tasks.push(task);
+    normalize();
+    commit(before);
+    hideMessage();
+    render();
+    openPanel(task.id);
+  }
+
+  /* ---------- global events ---------- */
+
+  document.getElementById('add-task').addEventListener('click', addTask);
+  document.getElementById('undo-btn').addEventListener('click', function(){ hideMessage(); undo(); });
+  document.getElementById('redo-btn').addEventListener('click', function(){ hideMessage(); redo(); });
+  document.getElementById('save-task').addEventListener('click', savePanel);
+  document.getElementById('delete-task').addEventListener('click', deleteTask);
+  document.getElementById('cancel-task').addEventListener('click', closePanel);
+  rowsEl.addEventListener('click', function(ev){
+    if (ev.target === rowsEl || ev.target.classList.contains('row') ||
+        ev.target.classList.contains('row-track')) closePanel();
+  });
+
+  // Is the focus inside a form field, so text editing shortcuts keep working?
+  function inEditableField(ev){
+    var t = ev.target;
+    if (!t || !panelEl.contains(t)) return false;
+    var tag = t.tagName;
+    return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || t.isContentEditable;
+  }
+
+  document.addEventListener('keydown', function(ev){
+    var mod = ev.ctrlKey || ev.metaKey;
+    if (mod && !ev.altKey){
+      var key = ev.key.toLowerCase();
+      var editable = inEditableField(ev);
+      // In a panel field the browser undoes the typing itself; Ctrl+Z must
+      // not revert the last task change and close the panel over it.
+      if (editable){
+        if (key === 'z' || key === 'y') return;
+      } else {
+        if (key === 'z' && !ev.shiftKey){
+          ev.preventDefault();
+          undo();
+          return;
+        }
+        if ((key === 'y') || (key === 'z' && ev.shiftKey)){
+          ev.preventDefault();
+          redo();
+          return;
+        }
+      }
+    }
+    if (ev.key === 'Escape' && !panelEl.hidden){
+      ev.preventDefault();
+      closePanel();
+    }
+  });
+
+  window.addEventListener('resize', function(){
+    var narrow = window.innerWidth <= 560;
+    var w = narrow ? 104 : 150;
+    document.documentElement.style.setProperty('--name-w', w + 'px');
+    render();
+  });
+
+  /* ---------- start ---------- */
+
+  function seedExample(){
+    var base = todaySerial() - 2;
+    var ids = ['t-setup', 't-req', 't-design', 't-data', 't-build', 't-test', 't-launch'];
+    tasks = [
+      { id: ids[0], name: 'Kick-off and setup', start: base,      length: 2, progress: 100, preds: [] },
+      { id: ids[1], name: 'Requirements',       start: base + 2,  length: 3, progress: 80,  preds: [ids[0]] },
+      { id: ids[2], name: 'Concept and design', start: base + 5,  length: 4, progress: 45,  preds: [ids[1]] },
+      { id: ids[3], name: 'Data model',         start: base + 2,  length: 3, progress: 60,  preds: [ids[0]] },
+      { id: ids[4], name: 'Implementation',     start: base + 9,  length: 6, progress: 10,  preds: [ids[2], ids[3]] },
+      { id: ids[5], name: 'Testing',            start: base + 15, length: 4, progress: 0,   preds: [ids[4]] },
+      { id: ids[6], name: 'Rollout',            start: base + 19, length: 2, progress: 0,   preds: [ids[5]] }
+    ];
+    undoStack = [];
+    redoStack = [];
+  }
+
+  if (!load()) seedExample();
+  document.documentElement.style.setProperty('--name-w',
+    (window.innerWidth <= 560 ? 104 : 150) + 'px');
+  normalize();
+  persist();
+  render();
+})();
+</script>
+</body>
+</html>

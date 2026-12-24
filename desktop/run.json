@@ -1,27 +1,19 @@
 {
  "result": "index.html",
  "runs": [
-  "invoice.karox31-1",
-  "invoice.claude_code-1",
-  "gantt.claude_code-1",
-  "gantt.karox31-1",
-  "solitaire.karox31-1",
-  "solitaire.claude_code-1",
-  "snowglobe.claude_code-1",
-  "snowglobe.karox31-1",
-  "invoice.claude_code-2",
-  "invoice.karox31-2",
-  "gantt.karox31-2",
-  "gantt.claude_code-2",
-  "solitaire.claude_code-2",
-  "solitaire.karox31-2",
-  "snowglobe.karox31-2",
-  "snowglobe.claude_code-2"
+  "fix-invoice1.karox34-1",
+  "fix-invoice2.karox34-1",
+  "fix-gantt1.karox34-1",
+  "fix-gantt2.karox34-1",
+  "fix-solitaire1.karox34-1",
+  "fix-solitaire2.karox34-1",
+  "fix-snowglobe1.karox34-1",
+  "fix-snowglobe2.karox34-1"
  ],
  "site": "https://freeinference.org",
  "model": "glm-5.3-flash",
  "context_window": 1000000,
- "karox_wheel": "karox6-6.0.0b8.dev31-py3-none-any.whl",
+ "karox_wheel": "karox6-6.0.0b8.dev34-py3-none-any.whl",
  "karox_flags": [
   "--final-check"
  ],
@@ -36,5 +28,8 @@
  "karox31_flags": [
   "--final-check",
   "--fresh-read"
+ ],
+ "karox34_flags": [
+  "--final-check"
  ]
 }

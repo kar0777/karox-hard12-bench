@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rechnung schreiben</title>
+<style>
+  :root{
+    --bg:#f3f2ef;
+    --panel:#ffffff;
+    --panel-2:#faf9f6;
+    --text:#212528;
+    --muted:#5d6469;
+    --line:#dedcd5;
+    --line-strong:#c2bfb7;
+    --accent:#2e6b5b;
+    --accent-ink:#ffffff;
+    --accent-soft:#e7efec;
+    --err:#b3261e;
+    --err-bg:#fdecea;
+    --shadow:0 12px 32px rgba(22,26,24,.12);
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#14161a;
+      --panel:#1c1f24;
+      --panel-2:#22262c;
+      --text:#e7e9ea;
+      --muted:#a6adb4;
+      --line:#343941;
+      --line-strong:#4a515b;
+      --accent:#7fc0ac;
+      --accent-ink:#0e1a16;
+      --accent-soft:#24322d;
+      --err:#ff9c90;
+      --err-bg:#3a2422;
+      --shadow:0 12px 32px rgba(0,0,0,.5);
+    }
+  }
+
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; }
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:ui-sans-serif,system-ui,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    font-size:15px;
+    line-height:1.45;
+    -webkit-text-size-adjust:100%;
+  }
+
+  /* ---------- layout ---------- */
+  .layout{
+    display:grid;
+    grid-template-columns:minmax(340px,460px) minmax(0,1fr);
+    gap:26px;
+    max-width:1460px;
+    margin:0 auto;
+    padding:22px 20px 60px;
+    align-items:start;
+  }
+  @media (max-width:920px){
+    .layout{ grid-template-columns:minmax(0,1fr); padding:14px 12px 48px; gap:20px; }
+  }
+
+  /* ---------- form side ---------- */
+  .topbar{
+    display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+    margin-bottom:14px;
+  }
+  .topbar h1{
+    font-size:19px; font-weight:650; letter-spacing:.01em; margin:0 auto 0 0;
+  }
+  .btn{
+    font:inherit; font-size:14px; font-weight:550;
+    display:inline-flex; align-items:center; gap:7px;
+    padding:7px 13px; border-radius:9px;
+    border:1px solid var(--line-strong);
+    background:var(--panel); color:var(--text);
+    cursor:pointer; white-space:nowrap;
+  }
+  .btn:hover{ background:var(--panel-2); border-color:var(--muted); }
+  .btn:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+  .btn[disabled]{ opacity:.42; cursor:default; }
+  .btn[disabled]:hover{ background:var(--panel); border-color:var(--line-strong); }
+  .btn-primary{ background:var(--accent); border-color:transparent; color:var(--accent-ink); }
+  .btn-primary:hover{ background:var(--accent); filter:brightness(1.06); border-color:transparent; }
+  .btn svg{ width:15px; height:15px; fill:currentColor; }
+
+  .card{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:16px 16px 18px;
+    margin-bottom:16px;
+  }
+  .card h2{
+    margin:0 0 12px; font-size:11.5px; font-weight:700; letter-spacing:.09em;
+    text-transform:uppercase; color:var(--muted);
+  }
+  .field{ display:block; margin-bottom:11px; min-width:0; }
+  .field:last-child{ margin-bottom:0; }
+  .field > .lbl{
+    display:block; font-size:12px; font-weight:600; color:var(--muted); margin-bottom:4px;
+  }
+  .row{ display:flex; gap:10px; flex-wrap:wrap; }
+  .row > .field{ flex:1 1 130px; margin-bottom:0; }
+  .row + .row{ margin-top:11px; }
+
+  input[type="text"], input[type="date"], select{
+    font:inherit; color:var(--text); width:100%; min-width:0;
+    background:var(--panel); border:1px solid var(--line-strong);
+    border-radius:8px; padding:7px 9px;
+  }
+  input[type="date"]{ font-variant-numeric:tabular-nums; }
+  input::placeholder{ color:var(--muted); opacity:.75; }
+  input:focus-visible, select:focus-visible{ outline:2px solid var(--accent); outline-offset:1px; }
+  input.invalid{ border-color:var(--err); background:var(--err-bg); }
+  .err{
+    display:none; margin-top:4px; font-size:12px; color:var(--err); font-weight:550;
+  }
+  .err.show{ display:block; }
+  .hint{ font-size:12px; color:var(--muted); margin-top:5px; font-variant-numeric:tabular-nums; }
+
+  /* ---------- lines ---------- */
+  #lines{ display:flex; flex-direction:column; gap:10px; }
+  .line{
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    border-radius:12px;
+    padding:9px 10px 10px;
+    display:grid;
+    grid-template-columns:24px minmax(0,1fr) auto;
+    grid-template-areas:"h t a" "h f f";
+    gap:2px 9px;
+  }
+  .line.dragging{ opacity:.55; border-style:dashed; border-color:var(--accent); user-select:none; }
+  body.dragging-line{ cursor:grabbing; user-select:none; }
+  body.dragging-line *{ cursor:grabbing !important; }
+
+  .handle{
+    grid-area:h; align-self:center;
+    width:24px; height:34px; padding:0;
+    border:0; background:none; color:var(--muted);
+    cursor:grab; touch-action:none; border-radius:6px;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .handle:hover{ color:var(--accent); background:var(--accent-soft); }
+  .handle:focus-visible{ outline:2px solid var(--accent); outline-offset:1px; }
+  .handle svg{ width:13px; height:17px; fill:currentColor; pointer-events:none; }
+
+  .line-text{ grid-area:t; }
+  .line-actions{ grid-area:a; display:flex; gap:5px; align-self:start; }
+  .iconbtn{
+    width:29px; height:29px; padding:0;
+    display:inline-flex; align-items:center; justify-content:center;
+    border:1px solid var(--line); border-radius:8px;
+    background:var(--panel); color:var(--muted); cursor:pointer;
+  }
+  .iconbtn:hover{ color:var(--text); border-color:var(--line-strong); background:var(--panel); }
+  .iconbtn:focus-visible{ outline:2px solid var(--accent); outline-offset:1px; }
+  .iconbtn svg{ width:14px; height:14px; fill:currentColor; pointer-events:none; }
+
+  .line-fields{ grid-area:f; display:flex; flex-wrap:wrap; gap:8px 9px; align-items:flex-end; margin-top:5px; }
+  .cell{ min-width:0; }
+  .cell .lbl{
+    display:block; font-size:10.5px; font-weight:650; letter-spacing:.06em;
+    text-transform:uppercase; color:var(--muted); margin-bottom:3px;
+  }
+  .cell input, .cell select{ width:100%; padding:5px 7px; font-size:14px; }
+  .c-qty{ width:82px; }
+  .c-price{ width:106px; }
+  .c-vat{ width:74px; }
+  .c-total{ margin-left:auto; text-align:right; }
+  .c-total .lbl{ margin-bottom:1px; }
+  .line-total{
+    display:block; font-size:15px; font-weight:650;
+    font-variant-numeric:tabular-nums; white-space:nowrap;
+  }
+
+  .add-line{
+    width:100%; margin-top:10px;
+    padding:9px; font-weight:600; font-size:14px;
+    border:1px dashed var(--line-strong); border-radius:10px;
+    background:none; color:var(--accent); cursor:pointer;
+  }
+  .add-line:hover{ background:var(--accent-soft); border-color:var(--accent); }
+  .add-line:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+
+  .suffix{ position:relative; display:block; }
+  .suffix input{ padding-right:30px; }
+  .suffix::after{
+    content:attr(data-suffix); position:absolute; right:10px; top:50%;
+    transform:translateY(-50%);
+    color:var(--muted); font-size:13px; pointer-events:none;
+  }
+
+  /* ---------- preview side ---------- */
+  .sheet-wrap{ min-width:0; }
+  .sheet{
+    background:#fff; color:#1b1d1f;
+    max-width:800px; margin:0 auto;
+    padding:46px 50px 40px;
+    border-radius:6px; box-shadow:var(--shadow);
+  }
+  .sheet .grey{ color:#5b6167; }
+  .sheet .small{ font-size:12px; }
+  .sheet .tnum{ font-variant-numeric:tabular-nums; }
+  .paper-top{ display:flex; justify-content:space-between; gap:24px; align-items:flex-start; }
+  .paper-sender{ font-size:12.5px; color:#5b6167; line-height:1.5; }
+  .paper-title{ font-size:27px; font-weight:700; letter-spacing:.01em; margin:26px 0 4px; }
+  .paper-subtitle{ margin:0 0 6px; }
+  .totals .dim td{ color:#6b7177; }
+  .paper-meta{ font-size:13px; line-height:1.65; text-align:right; white-space:nowrap; }
+  .paper-meta .grey{ margin-right:8px; }
+  .paper-address{ margin:34px 0 30px; font-size:13.5px; line-height:1.55; min-height:20px; }
+  .paper-address .k{ font-size:11.5px; letter-spacing:.08em; text-transform:uppercase; color:#5b6167; margin-bottom:6px; }
+  .paper-table{ width:100%; border-collapse:collapse; table-layout:fixed; font-size:13.5px; }
+  .paper-table th{
+    text-align:left; font-size:11.5px; letter-spacing:.07em; text-transform:uppercase;
+    color:#5b6167; font-weight:650; padding:0 8px 7px 0; border-bottom:1.5px solid #1b1d1f;
+  }
+  .paper-table td{ padding:8px 8px 8px 0; border-bottom:1px solid #e4e2dd; vertical-align:top; }
+  .paper-table tr:last-child td{ border-bottom:1.5px solid #1b1d1f; }
+  .paper-table .num{ text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .paper-table .c-text{ overflow-wrap:break-word; }
+  .totals{ margin:6px 0 0 auto; width:min(320px,100%); border-collapse:collapse; font-size:13.5px; }
+  .totals td{ padding:6px 0; vertical-align:baseline; }
+  .totals td:last-child{ text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .totals .sep td{ border-top:1.5px solid #1b1d1f; padding-top:9px; }
+  .totals .grand td{ font-size:16px; font-weight:700; border-top:1.5px solid #1b1d1f; padding-top:10px; }
+  .terms{ margin-top:30px; font-size:13px; line-height:1.7; }
+  .terms b{ font-weight:650; }
+  .paper-foot{ margin-top:34px; padding-top:12px; border-top:1px solid #e4e2dd; font-size:11.5px; color:#5b6167; line-height:1.6; }
+
+  /* ---------- print ---------- */
+  @media print{
+    @page{ size:A4; margin:17mm 16mm; }
+    body{ background:#fff; }
+    .no-print{ display:none !important; }
+    .layout{ display:block; max-width:none; padding:0; }
+    .sheet-wrap{ padding:0; }
+    .sheet{ box-shadow:none; border-radius:0; max-width:none; padding:0; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="no-print" id="editor">
+    <div class="topbar">
+      <h1>Rechnung schreiben</h1>
+      <button type="button" class="btn" data-testid="undo" id="btn-undo" title="Rückgängig (Strg+Z)"></button>
+      <button type="button" class="btn" data-testid="redo" id="btn-redo" title="Wiederholen (Strg+Y)"></button>
+      <button type="button" class="btn btn-primary" data-testid="new-invoice" id="btn-new"></button>
+    </div>
+
+    <section class="card">
+      <h2>Absender</h2>
+      <label class="field"><span class="lbl">Name</span><input type="text" data-bind="sender.name"></label>
+      <label class="field"><span class="lbl">Straße und Hausnummer</span><input type="text" data-bind="sender.street"></label>
+      <div class="row">
+        <label class="field"><span class="lbl">PLZ und Ort</span><input type="text" data-bind="sender.city"></label>
+      </div>
+      <div class="row">
+        <label class="field"><span class="lbl">E-Mail</span><input type="text" data-bind="sender.email"></label>
+        <label class="field"><span class="lbl">Telefon</span><input type="text" data-bind="sender.phone"></label>
+      </div>
+      <label class="field"><span class="lbl">USt-IdNr. oder Steuernummer</span><input type="text" data-bind="sender.vatid"></label>
+    </section>
+
+    <section class="card">
+      <h2>Kunde</h2>
+      <label class="field"><span class="lbl">Name</span><input type="text" data-bind="customer.name"></label>
+      <label class="field"><span class="lbl">Straße und Hausnummer</span><input type="text" data-bind="customer.street"></label>
+      <label class="field"><span class="lbl">PLZ und Ort</span><input type="text" data-bind="customer.city"></label>
+    </section>
+
+    <section class="card">
+      <h2>Rechnungsdaten</h2>
+      <div class="row">
+        <label class="field">
+          <span class="lbl">Rechnungsnummer</span>
+          <span class="line-total" data-testid="invoice-number" id="inv-number"></span>
+        </label>
+        <label class="field">
+          <span class="lbl">Rechnungsdatum</span>
+          <input type="date" data-testid="invoice-date" id="inv-date">
+          <span class="hint" id="due-hint"></span>
+        </label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Positionen</h2>
+      <div id="lines"></div>
+      <button type="button" class="add-line" data-testid="add-line" id="btn-add"></button>
+    </section>
+
+    <section class="card">
+      <h2>Rabatt</h2>
+      <label class="field" style="max-width:190px">
+        <span class="lbl">Rabatt auf die ganze Rechnung</span>
+        <span class="suffix" data-suffix="%"><input type="text" inputmode="decimal" data-testid="discount" id="discount"></span>
+        <span class="err" id="err-discount"></span>
+      </label>
+    </section>
+
+    <section class="card">
+      <h2>Zahlungsbedingungen</h2>
+      <div class="row">
+        <label class="field">
+          <span class="lbl">Zahlungsziel (Tage)</span>
+          <input type="text" inputmode="numeric" data-testid="term-days" id="term-days">
+          <span class="err" id="err-term"></span>
+        </label>
+        <label class="field">
+          <span class="lbl">Skonto in Prozent</span>
+          <input type="text" inputmode="decimal" data-testid="skonto-percent" id="skonto-percent">
+          <span class="err" id="err-skonto-p"></span>
+        </label>
+        <label class="field">
+          <span class="lbl">Skonto innerhalb (Tage)</span>
+          <input type="text" inputmode="numeric" data-testid="skonto-days" id="skonto-days">
+          <span class="err" id="err-skonto-d"></span>
+        </label>
+      </div>
+      <div class="hint" id="skonto-hint"></div>
+    </section>
+  </aside>
+
+  <main class="sheet-wrap">
+    <div class="sheet" id="sheet" aria-label="Rechnungsvorschau"></div>
+  </main>
+</div>
+
+<script>
+"use strict";
+
+/* ============================================================
+   Small helpers
+   ============================================================ */
+const $ = (sel) => document.querySelector(sel);
+
+function el(tag, attrs){
+  const node = document.createElement(tag);
+  if (attrs) for (const k of Object.keys(attrs)){
+    const v = attrs[k];
+    if (v === undefined || v === null) continue;
+    if (k === "class") node.className = v;
+    else if (k === "text") node.textContent = v;
+    else if (k.slice(0,2) === "on") node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v);
+  }
+  for (let i = 2; i < arguments.length; i++){
+    const c = arguments[i];
+    if (c === null || c === undefined) continue;
+    node.append(c);
+  }
+  return node;
+}
+
+function icon(name){
+  const paths = {
+    grip:  '<circle cx="4" cy="3.5" r="1.7"/><circle cx="11" cy="3.5" r="1.7"/><circle cx="4" cy="9" r="1.7"/><circle cx="11" cy="9" r="1.7"/><circle cx="4" cy="14.5" r="1.7"/><circle cx="11" cy="14.5" r="1.7"/>',
+    copy:  '<path d="M5 1h7a2 2 0 0 1 2 2v8h-2V3H5V1zm-2 4h7a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm0 2v6h7V7H3z"/>',
+    trash: '<path d="M6 1h4l1 2h4v2H1V3h4l1-2zM2.5 6h11l-.9 8.2A2 2 0 0 1 10.6 16H5.4a2 2 0 0 1-2-1.8L2.5 6z"/>',
+    undo:  '<path d="M7 4 2 8.5 7 13v-3.2c3.2 0 5.4 1 7 3.4-.6-4.6-3.2-7-7-7V4z"/>',
+    redo:  '<path d="M9 4l5 4.5L9 13v-3.2c-3.2 0-5.4 1-7 3.4.6-4.6 3.2-7 7-7V4z"/>',
+    plus:  '<path d="M8 2h1v5h5v1H9v6H8V8H3V7h5V2z"/>'
+  };
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = paths[name];   /* static markup only, never user text */
+  return svg;
+}
+
+/* ============================================================
+   Numbers: German and English input, exact integer arithmetic
+   ============================================================ */
+
+/* Parses a typed amount into an exact fraction n/d (BigInt).
+   Accepts "1.234,50", "1234,5", "1234.50", "1,234.50", "1.234", "-5", "2,5".
+   Returns {ok, empty, n, d, err}. */
+function parseNumber(raw, opts){
+  opts = opts || {};
+  const res = { ok:false, empty:false, n:0n, d:1n, err:"Keine Zahl" };
+  let s = String(raw == null ? "" : raw).trim().replace(/[\s\u00a0\u202f']/g, "").replace(/[€$]/g, "");
+  if (s === ""){ res.ok = true; res.empty = true; return res; }
+
+  let neg = false;
+  if (s[0] === "-" || s[0] === "+"){ neg = s[0] === "-"; s = s.slice(1); }
+  if (s === "" || !/^[0-9.,]+$/.test(s)) return res;
+
+  const lastDot = s.lastIndexOf("."), lastComma = s.lastIndexOf(",");
+  let dec = null;                      /* character used as decimal separator */
+  if (lastDot >= 0 && lastComma >= 0){
+    dec = lastDot > lastComma ? "." : ",";
+  } else if (lastComma >= 0){
+    dec = (s.indexOf(",") !== lastComma) ? null : ",";
+  } else if (lastDot >= 0){
+    if (s.indexOf(".") !== lastDot){
+      dec = null;                      /* "1.234.567" -> grouping */
+    } else {
+      const ip = s.slice(0, lastDot), fp = s.slice(lastDot + 1);
+      /* "1.234" reads as one thousand two hundred thirty four (German),
+         "1234.50" and "0.500" read as decimals */
+      dec = (fp.length === 3 && ip.length >= 1 && ip.length <= 3 && ip !== "0" && /^[1-9]/.test(ip)) ? null : ".";
+    }
+  }
+
+  let intStr = "", fracStr = "";
+  if (dec !== null){
+    const i = s.indexOf(dec);
+    intStr = s.slice(0, i); fracStr = s.slice(i + 1);
+    if (/[.,]/.test(fracStr)) return res;
+    const other = dec === "." ? "," : ".";
+    if (intStr.indexOf(other) >= 0){
+      if (!new RegExp("^\\d{1,3}(\\" + other + "\\d{3})*$").test(intStr)) return res;
+      intStr = intStr.split(other).join("");
+    }
+    if (intStr !== "" && !/^\d+$/.test(intStr)) return res;
+    if (fracStr !== "" && !/^\d+$/.test(fracStr)) return res;
+  } else {
+    const sep = lastDot >= 0 ? "." : (lastComma >= 0 ? "," : null);
+    if (sep){
+      if (!new RegExp("^\\d{1,3}(\\" + sep + "\\d{3})*$").test(s)) return res;
+      intStr = s.split(sep).join("");
+    } else {
+      intStr = s;
+    }
+  }
+
+  if (opts.maxFrac !== undefined && fracStr.length > opts.maxFrac){
+    res.err = "Höchstens " + opts.maxFrac + " Nachkommastelle" + (opts.maxFrac === 1 ? "" : "n");
+    return res;
+  }
+  if (opts.integer && /[1-9]/.test(fracStr)){
+    res.err = "Ganze Zahl erwarten";
+    return res;
+  }
+
+  const digits = (intStr === "" ? "0" : intStr) + (fracStr === "" ? "" : fracStr);
+  let n = BigInt(digits);
+  const d = 10n ** BigInt(fracStr.length);
+  if (neg) n = -n;
+  res.ok = true; res.n = n; res.d = d;
+  return res;
+}
+
+/* n/d rounded to an integer, half away from zero. d > 0. */
+function roundDiv(n, d){
+  const neg = n < 0n;
+  const a = neg ? -n : n;
+  let q = a / d, r = a % d;
+  if (2n * r >= d) q += 1n;
+  return neg ? -q : q;
+}
+
+/* cents (BigInt) -> "1.234,50" */
+function fmtMoney(cents){
+  const neg = cents < 0n;
+  const a = neg ? -cents : cents;
+  const ct = a % 100n;
+  const whole = a / 100n;
+  let wholeStr = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  if (neg) wholeStr = "-" + wholeStr;
+  return wholeStr + "," + ct.toString().padStart(2, "0");
+}
+const money = (cents) => fmtMoney(cents) + " €";
+
+/* quantity -> German, up to 3 decimals, no trailing zeros */
+function fmtQty(n, d){
+  const v = Number(n) / Number(d);
+  return v.toLocaleString("de-DE", { maximumFractionDigits: 3 });
+}
+
+/* ============================================================
+   Dates
+   ============================================================ */
+const pad2 = (x) => String(x).padStart(2, "0");
+
+function todayISO(){
+  const t = new Date();
+  return t.getFullYear() + "-" + pad2(t.getMonth() + 1) + "-" + pad2(t.getDate());
+}
+function isoToDate(iso){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+  if (!m) return null;
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+}
+function dateToISO(dt){
+  return dt.getFullYear() + "-" + pad2(dt.getMonth() + 1) + "-" + pad2(dt.getDate());
+}
+function plusDays(iso, days){
+  const dt = isoToDate(iso);
+  if (!dt) return null;
+  dt.setDate(dt.getDate() + days);
+  return dt;
+}
+function fmtDate(dt){
+  return dt ? pad2(dt.getDate()) + "." + pad2(dt.getMonth() + 1) + "." + dt.getFullYear() : "—";
+}
+
+/* ============================================================
+   State
+   ============================================================ */
+const STORE_KEY = "rechnung-maker-v1";
+const RATES = ["19", "7", "0"];
+let idSeq = 1;
+const newId = () => idSeq++;
+
+function blankLine(){
+  return { id: newId(), text: "", qty: "", price: "", vat: "19" };
+}
+
+function exampleState(){
+  return {
+    sender: {
+      name: "Tischlerei Braun",
+      street: "Lindenweg 12",
+      city: "83278 Traunstein",
+      email: "hallo@tischlerei-braun.de",
+      phone: "0861 20 54 78",
+      vatid: "USt-IdNr. DE 138 245 679"
+    },
+    customer: { name: "Familie Huber", street: "Seestraße 3", city: "83209 Prien am Chiemsee" },
+    date: todayISO(),
+    lines: [
+      { id: newId(), text: "Arbeitsplatte Eiche massiv, nach Maß gefertigt", qty: "1", price: "480,00", vat: "19" },
+      { id: newId(), text: "Montage inkl. Ausschnitt für die Spüle", qty: "1", price: "120,00", vat: "19" },
+      { id: newId(), text: "Arbeitsstunden Anpassung an Ort und Stelle", qty: "3,5", price: "45,00", vat: "19" },
+      { id: newId(), text: "Pflegeset Holz (Arbeitsplattenöl und Tuch)", qty: "1", price: "24,00", vat: "7" }
+    ],
+    discount: "",
+    termDays: "30",
+    skonto: { percent: "2", days: "14" }
+  };
+}
+
+function sanitize(data){
+  const s = data && typeof data === "object" ? data : {};
+  const str = (v) => (typeof v === "string" ? v : "");
+  const out = {
+    sender: { name:str(s.sender && s.sender.name), street:str(s.sender && s.sender.street), city:str(s.sender && s.sender.city),
+              email:str(s.sender && s.sender.email), phone:str(s.sender && s.sender.phone), vatid:str(s.sender && s.sender.vatid) },
+    customer: { name:str(s.customer && s.customer.name), street:str(s.customer && s.customer.street), city:str(s.customer && s.customer.city) },
+    date: str(s.date) || todayISO(),
+    lines: Array.isArray(s.lines) ? s.lines.map((l) => ({
+      id: newId(),
+      text: str(l && l.text),
+      qty: str(l && l.qty),
+      price: str(l && l.price),
+      vat: RATES.indexOf(String(l && l.vat)) >= 0 ? String(l.vat) : "19"
+    })) : [],
+    discount: str(s.discount),
+    termDays: str(s.termDays),
+    skonto: { percent:str(s.skonto && s.skonto.percent), days:str(s.skonto && s.skonto.days) }
+  };
+  if (out.lines.length === 0) out.lines = [blankLine()];
+  meta.seqByYear = (s.meta && s.meta.seqByYear && typeof s.meta.seqByYear === "object") ? s.meta.seqByYear : {};
+  return out;
+}
+
+let state, meta = { seqByYear: {} };
+
+function load(){
+  try{
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    state = sanitize(data.state && typeof data.state === "object" ? { ...data.state, meta: data.meta } : data);
+    if (data.meta) meta.seqByYear = data.meta.seqByYear || {};
+    return true;
+  }catch(e){
+    return false;
+  }
+}
+function save(){
+  try{
+    localStorage.setItem(STORE_KEY, JSON.stringify({ state: state, meta: meta }));
+  }catch(e){ /* storage unavailable: the app keeps working in memory */ }
+}
+
+/* ============================================================
+   Computation (all amounts are integer cents, BigInt)
+   ============================================================ */
+function computeAll(){
+  const lines = state.lines.map((l) => {
+    const q = parseNumber(l.qty, { maxFrac: 3 });
+    const p = parseNumber(l.price);
+    let total = 0n;
+    if (q.ok && p.ok && !q.empty && !p.empty) total = roundDiv(q.n * p.n * 100n, q.d * p.d);
+    return { id: l.id, q: q, p: p, total: total, rate: l.vat };
+  });
+
+  const rateSum = { "19": 0n, "7": 0n, "0": 0n };
+  for (const ln of lines) rateSum[ln.rate] = rateSum[ln.rate] + ln.total;
+  const sumLines = rateSum["19"] + rateSum["7"] + rateSum["0"];
+
+  const disc = parseNumber(state.discount);
+  const parts = {};
+  for (const r of RATES){
+    let net = rateSum[r];
+    if (disc.ok && !disc.empty) net = roundDiv(rateSum[r] * (disc.d * 100n - disc.n), disc.d * 100n);
+    parts[r] = { sum: rateSum[r], net: net, vat: roundDiv(net * BigInt(r), 100n) };
+  }
+  const sumNet = parts["19"].net + parts["7"].net + parts["0"].net;
+  const sumVat = parts["19"].vat + parts["7"].vat + parts["0"].vat;
+  const total = sumNet + sumVat;
+
+  const sp = parseNumber(state.skonto.percent);
+  const sd = parseNumber(state.skonto.days, { integer: true });
+  const td = parseNumber(state.termDays, { integer: true });
+  let skontoTotal = total, skontoActive = false;
+  if (sp.ok && !sp.empty && sd.ok && !sd.empty && sp.n > 0n && sd.n > 0n){
+    skontoTotal = roundDiv(total * (sp.d * 100n - sp.n), sp.d * 100n);
+    skontoActive = true;
+  }
+
+  const dueDate = (td.ok && !td.empty) ? plusDays(state.date, Number(td.n)) : plusDays(state.date, 0);
+  const skontoDate = (sd.ok && !sd.empty) ? plusDays(state.date, Number(sd.n)) : null;
+
+  return { lines, parts, sumLines, disc, sumNet, sumVat, total, skontoTotal, skontoActive, dueDate, skontoDate, sp, sd, td };
+}
+
+/* ============================================================
+   Invoice number: 2026-0001, per year, restarts at 0001
+   ============================================================ */
+function yearOfISO(iso){
+  const m = /^(\d{4})-/.exec(String(iso || ""));
+  return m ? Number(m[1]) : Number(String(todayISO()).slice(0, 4));
+}
+function ensureYear(iso){
+  const y = yearOfISO(iso);
+  if (!meta.seqByYear[y]) meta.seqByYear[y] = 1;
+  return y;
+}
+function invoiceNumber(){
+  const y = ensureYear(state.date);
+  const seq = Number(meta.seqByYear[y]) || 1;
+  return y + "-" + String(seq).padStart(4, "0");
+}
+
+/* ============================================================
+   Undo / redo for lines and discount
+   ============================================================ */
+let histPast = [], histFuture = [], histCurrent = null, histKey = null, histTime = 0;
+
+const linesSnapshot = () => JSON.stringify({ lines: state.lines, discount: state.discount });
+
+function histInit(){
+  histPast = []; histFuture = []; histCurrent = linesSnapshot(); histKey = null; histTime = 0;
+  updateHistButtons();
+}
+function commitChange(key){
+  const snap = linesSnapshot();
+  if (snap === histCurrent) { save(); return; }
+  const now = Date.now();
+  /* merging is only for typing in one and the same field; discrete actions
+     (key === null) are always their own undo step */
+  if (key && key === histKey && now - histTime < 900){
+    histCurrent = snap;                       /* typing in one field stays one step */
+  } else {
+    histPast.push(histCurrent);
+    histFuture = [];
+    histCurrent = snap;
+  }
+  histKey = key || null; histTime = now;
+  updateHistButtons();
+  save();
+}
+function applySnapshot(snap){
+  const data = JSON.parse(snap);
+  state.lines = data.lines.map((l) => ({ id: l.id || newId(), text: l.text, qty: l.qty, price: l.price, vat: l.vat }));
+  state.discount = data.discount;
+  const disc = $("#discount");
+  if (disc){ disc.value = state.discount; markNumber(disc, state.discount, {}); }
+}
+function undo(){
+  if (!histPast.length) return;
+  histFuture.push(histCurrent);
+  histCurrent = histPast.pop();
+  applySnapshot(histCurrent);
+  histKey = null; histTime = 0;
+  renderLines(); renderInvoiceMeta(); renderPreview(); updateHistButtons(); save();
+}
+function redo(){
+  if (!histFuture.length) return;
+  histPast.push(histCurrent);
+  histCurrent = histFuture.pop();
+  applySnapshot(histCurrent);
+  histKey = null; histTime = 0;
+  renderLines(); renderInvoiceMeta(); renderPreview(); updateHistButtons(); save();
+}
+function updateHistButtons(){
+  $("#btn-undo").disabled = histPast.length === 0;
+  $("#btn-redo").disabled = histFuture.length === 0;
+}
+
+/* ============================================================
+   Form: lines
+   ============================================================ */
+function fieldCell(cls, label, input, errId){
+  const lbl = el("span", { class: "lbl", text: label });
+  const cell = el("div", { class: "cell " + cls }, lbl, input);
+  if (errId) cell.append(el("span", { class: "err", id: errId }));
+  return cell;
+}
+
+function buildLine(line, index){
+  const row = el("div", { class: "line", "data-testid": "line", "data-id": String(line.id) });
+
+  const handle = el("button", {
+    type: "button", class: "handle", "data-testid": "line-handle",
+    title: "Position mit der Maus verschieben",
+    "aria-label": "Position " + (index + 1) + " verschieben"
+  }, icon("grip"));
+  handle.addEventListener("pointerdown", (e) => startDrag(e, row));
+
+  const text = el("input", {
+    type: "text", class: "line-text", "data-testid": "line-text",
+    placeholder: "Beschreibung der Leistung", "aria-label": "Beschreibung", maxlength: "200"
+  });
+  text.value = line.text;
+  text.addEventListener("input", () => {
+    line.text = text.value;
+    renderPreview(); commitChange("text:" + line.id);
+  });
+
+  const qty = el("input", {
+    type: "text", inputmode: "decimal", "data-testid": "line-qty",
+    placeholder: "0", "aria-label": "Menge", class: "tnum"
+  });
+  qty.value = line.qty;
+
+  const price = el("input", {
+    type: "text", inputmode: "decimal", "data-testid": "line-price",
+    placeholder: "0,00", "aria-label": "Einzelpreis in Euro", class: "tnum"
+  });
+  price.value = line.price;
+
+  const vat = el("select", { "data-testid": "line-vat", "aria-label": "Umsatzsteuer" });
+  for (const r of RATES) vat.append(el("option", { value: r, text: r + " %" }));
+  vat.value = line.vat;
+  vat.addEventListener("change", () => {
+    line.vat = vat.value;
+    renderInvoiceMeta(); renderPreview(); commitChange("vat:" + line.id);
+  });
+
+  const total = el("span", { class: "line-total tnum", "data-testid": "line-total" });
+
+  const copyBtn = el("button", {
+    type: "button", class: "iconbtn", "data-testid": "line-copy",
+    title: "Position duplizieren", "aria-label": "Position " + (index + 1) + " duplizieren"
+  }, icon("copy"));
+  copyBtn.addEventListener("click", () => {
+    const i = state.lines.indexOf(line);
+    state.lines.splice(i + 1, 0, { id: newId(), text: line.text, qty: line.qty, price: line.price, vat: line.vat });
+    renderLines(); renderInvoiceMeta(); renderPreview(); commitChange(null);
+  });
+
+  const rmBtn = el("button", {
+    type: "button", class: "iconbtn", "data-testid": "line-remove",
+    title: "Position löschen", "aria-label": "Position " + (index + 1) + " löschen"
+  }, icon("trash"));
+  rmBtn.addEventListener("click", () => {
+    const i = state.lines.indexOf(line);
+    state.lines.splice(i, 1);
+    if (state.lines.length === 0) state.lines.push(blankLine());
+    renderLines(); renderInvoiceMeta(); renderPreview(); commitChange(null);
+  });
+
+  qty.addEventListener("input", () => {
+    line.qty = qty.value;
+    refreshLine(row, line); renderInvoiceMeta(); renderPreview(); commitChange("qty:" + line.id);
+  });
+  price.addEventListener("input", () => {
+    line.price = price.value;
+    refreshLine(row, line); renderInvoiceMeta(); renderPreview(); commitChange("price:" + line.id);
+  });
+
+  const fields = el("div", { class: "line-fields" },
+    fieldCell("c-qty", "Menge", qty, "err-qty-" + line.id),
+    fieldCell("c-price", "Einzelpreis", price, "err-price-" + line.id),
+    fieldCell("c-vat", "USt", vat, null),
+    fieldCell("c-total", "Gesamt", total, null)
+  );
+
+  row.append(handle, text, el("div", { class: "line-actions" }, copyBtn, rmBtn), fields);
+  return row;
+}
+
+/* updates total and error marks of one line without rebuilding it */
+function refreshLine(row, line){
+  const c = computeLine(line);
+  const totalEl = row.querySelector('[data-testid="line-total"]');
+  totalEl.textContent = money(c.total);
+
+  const qtyInput = row.querySelector('[data-testid="line-qty"]');
+  const priceInput = row.querySelector('[data-testid="line-price"]');
+  markNumber(qtyInput, line.qty, { maxFrac: 3 });
+  markNumber(priceInput, line.price, {});
+}
+
+function computeLine(line){
+  const q = parseNumber(line.qty, { maxFrac: 3 });
+  const p = parseNumber(line.price);
+  let total = 0n;
+  if (q.ok && p.ok && !q.empty && !p.empty) total = roundDiv(q.n * p.n * 100n, q.d * p.d);
+  return { q, p, total };
+}
+
+function markNumber(input, raw, opts){
+  const res = parseNumber(raw, opts);
+  const host = input.closest(".cell") || input.closest(".field");
+  const err = host ? host.querySelector(".err") : null;
+  if (res.ok){
+    input.classList.remove("invalid");
+    input.removeAttribute("aria-invalid");
+    if (err){ err.textContent = ""; err.classList.remove("show"); }
+  } else {
+    input.classList.add("invalid");
+    input.setAttribute("aria-invalid", "true");
+    if (err){
+      err.textContent = res.err;
+      err.classList.add("show");
+    } else {
+      input.title = res.err;
+    }
+  }
+}
+
+function renderLines(){
+  const box = $("#lines");
+  box.textContent = "";
+  state.lines.forEach((line, i) => box.append(buildLine(line, i)));
+}
+
+/* ---------- dragging a line by its handle ---------- */
+function startDrag(event, row){
+  if (event.button !== undefined && event.button !== 0) return;
+  event.preventDefault();
+  const box = $("#lines");
+  row.classList.add("dragging");
+  document.body.classList.add("dragging-line");
+
+  const move = (ev) => {
+    ev.preventDefault();
+    const y = ev.clientY;
+    const others = Array.prototype.filter.call(box.querySelectorAll(".line"), (r) => r !== row);
+    for (const r of others){
+      const rect = r.getBoundingClientRect();
+      if (y < rect.top + rect.height / 2){ box.insertBefore(row, r); return; }
+    }
+    box.append(row);
+  };
+  const up = () => {
+    document.removeEventListener("pointermove", move, true);
+    document.removeEventListener("pointerup", up, true);
+    document.removeEventListener("pointercancel", up, true);
+    row.classList.remove("dragging");
+    document.body.classList.remove("dragging-line");
+    const ids = Array.prototype.map.call(box.querySelectorAll(".line"), (r) => r.getAttribute("data-id"));
+    const byId = new Map(state.lines.map((l) => [String(l.id), l]));
+    const next = ids.map((id) => byId.get(id)).filter(Boolean);
+    if (next.length !== state.lines.length) { renderLines(); return; }
+    const changed = JSON.stringify(next) !== JSON.stringify(state.lines);
+    state.lines = next;
+    if (changed){ renderLines(); renderInvoiceMeta(); renderPreview(); commitChange(null); }
+  };
+  document.addEventListener("pointermove", move, true);
+  document.addEventListener("pointerup", up, true);
+  document.addEventListener("pointercancel", up, true);
+}
+
+/* ============================================================
+   Preview (the printed sheet)
+   ============================================================ */
+function paperEl(tag, cls, text){
+  const n = el(tag, { class: cls });
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+
+function renderPreview(){
+  const c = computeAll();
+  const sheet = $("#sheet");
+  sheet.textContent = "";
+
+  /* header */
+  const senderBits = [state.sender.name, state.sender.street, state.sender.city, state.sender.phone, state.sender.email].filter(Boolean);
+  const top = el("div", { class: "paper-top" },
+    paperEl("div", "paper-sender", senderBits.join(" · ")),
+    el("div", { class: "paper-meta tnum" },
+      el("div", {}, paperEl("span", "grey", "Nummer"), document.createTextNode(" " + invoiceNumber())),
+      el("div", {}, paperEl("span", "grey", "Datum"), document.createTextNode(" " + fmtDate(isoToDate(state.date))))
+    )
+  );
+  sheet.append(top);
+
+  sheet.append(paperEl("div", "paper-title", "Rechnung"));
+  sheet.append(paperEl("div", "paper-subtitle grey small",
+    state.sender.name ? "von " + state.sender.name : ""));
+
+  /* customer */
+  const addr = el("div", { class: "paper-address" },
+    el("div", { class: "k", text: "Rechnungsadresse" })
+  );
+  for (const t of [state.customer.name, state.customer.street, state.customer.city]){
+    if (t) addr.append(paperEl("div", "", t));
+  }
+  sheet.append(addr);
+
+  /* line table */
+  const table = el("table", { class: "paper-table" });
+  const cols = el("colgroup");
+  [["7%"],["39%"],["13%"],["17%"],["10%"],["14%"]].forEach((w) => cols.append(el("col", { style: "width:" + w[0] })));
+  table.append(cols);
+  table.append(el("thead", {}, el("tr", {},
+    paperEl("th", "", "Pos"),
+    paperEl("th", "", "Beschreibung"),
+    paperEl("th", "num", "Menge"),
+    paperEl("th", "num", "Einzelpreis"),
+    paperEl("th", "num", "USt"),
+    paperEl("th", "num", "Betrag")
+  )));
+  const body = el("tbody");
+  c.lines.forEach((ln, i) => {
+    const src = state.lines[i];
+    body.append(el("tr", {},
+      paperEl("td", "tnum", String(i + 1)),
+      paperEl("td", "c-text", src.text ? src.text : "(ohne Bezeichnung)"),
+      paperEl("td", "num", ln.q.ok && !ln.q.empty ? fmtQty(ln.q.n, ln.q.d) : "0"),
+      paperEl("td", "num", ln.p.ok && !ln.p.empty ? money(roundDiv(ln.p.n * 100n, ln.p.d)) : money(0n)),
+      paperEl("td", "num", src.vat + " %"),
+      paperEl("td", "num", money(ln.total))
+    ));
+  });
+  table.append(body);
+  sheet.append(table);
+
+  /* totals */
+  const totals = el("table", { class: "totals" });
+  const addRow = (label, cls, testid, amount) => {
+    const tr = el("tr", { class: cls || "" });
+    tr.append(paperEl("td", "", label));
+    tr.append(elAttr("td", { "data-testid": testid }, document.createTextNode(money(amount))));
+    totals.append(tr);
+    return tr;
+  };
+
+  addRow("Summe Positionen", "", "sum-lines", c.sumLines);
+  const discLabel = (c.disc.ok && !c.disc.empty) ? "Rabatt " + fmtQty(c.disc.n, c.disc.d) + " %" : "Rabatt";
+  addRow(discLabel, "dim", "sum-discount", c.sumLines - c.sumNet);
+  for (const r of RATES){
+    const used = c.parts[r].sum !== 0n;
+    const row = el("tr", {});
+    if (!used) row.setAttribute("hidden", "");
+    row.append(paperEl("td", "dim", "Nettobetrag " + r + " %"));
+    row.append(elAttr("td", { "data-testid": "net-" + r }, document.createTextNode(money(c.parts[r].net))));
+    totals.append(row);
+    const vr = el("tr", {});
+    if (!used) vr.setAttribute("hidden", "");
+    vr.append(paperEl("td", "", "USt " + r + " %"));
+    vr.append(elAttr("td", { "data-testid": "vat-" + r }, document.createTextNode(money(c.parts[r].vat))));
+    totals.append(vr);
+  }
+  totals.append(el("tr", { class: "grand" },
+    paperEl("td", "", "Gesamt"),
+    elAttr("td", { "data-testid": "total" }, document.createTextNode(money(c.total)))
+  ));
+  sheet.append(totals);
+
+  /* terms */
+  const terms = el("div", { class: "terms" });
+  const dueTxt = c.dueDate ? fmtDate(c.dueDate) : "—";
+  const termDaysNum = (c.td.ok && !c.td.empty) ? Number(c.td.n) : 0;
+  terms.append(el("div", {},
+    "Zahlbar bis zum ", elAttr("span", { "data-testid": "due-date", "data-date": c.dueDate ? dateToISO(c.dueDate) : "" }, paperEl("b", "", dueTxt)),
+    " (Rechnungsdatum + " + termDaysNum + " Tage) ohne Abzug."
+  ));
+  const skPct = (c.sp.ok && !c.sp.empty) ? c.sp : null;
+  const skRow = el("div", {});
+  if (!c.skontoActive) skRow.setAttribute("hidden", "");
+  else {
+    skRow.append("Bei Zahlung bis zum ",
+      elAttr("span", { "data-testid": "skonto-date", "data-date": c.skontoDate ? dateToISO(c.skontoDate) : "" }, paperEl("b", "", c.skontoDate ? fmtDate(c.skontoDate) : "—")),
+      " gewähren wir " + fmtQty(skPct.n, skPct.d) + " % Skonto. Dann sind nur ",
+      elAttr("b", { "data-testid": "skonto-amount" }, document.createTextNode(money(c.skontoTotal))),
+      " zu zahlen."
+    );
+  }
+  terms.append(skRow);
+  sheet.append(terms);
+
+  /* footer */
+  const footBits = [];
+  if (state.sender.vatid) footBits.push(state.sender.vatid);
+  if (state.sender.name) footBits.push(state.sender.name);
+  if (state.sender.street) footBits.push(state.sender.street);
+  if (state.sender.city) footBits.push(state.sender.city);
+  sheet.append(paperEl("div", "paper-foot", footBits.join(" · ")));
+}
+
+/* tiny helper: element with attributes */
+function elAttr(tag, attrs, ...children){
+  const n = el(tag, null, ...children);
+  for (const k of Object.keys(attrs)) n.setAttribute(k, attrs[k]);
+  return n;
+}
+
+/* ============================================================
+   Form side: numbers, dates, buttons
+   ============================================================ */
+function bindText(selector, get, set, after){
+  const input = $(selector);
+  input.value = get();
+  input.addEventListener("input", () => { set(input.value); if (after) after(); save(); });
+  return input;
+}
+
+function renderStatic(){
+  $("#btn-new").append(icon("plus"), document.createTextNode("Neue Rechnung"));
+  $("#btn-undo").append(icon("undo"), document.createTextNode("Rückgängig"));
+  $("#btn-redo").append(icon("redo"), document.createTextNode("Wiederholen"));
+  $("#btn-add").append(icon("plus"), document.createTextNode("Position hinzufügen"));
+}
+
+function renderInvoiceMeta(){
+  $("#inv-number").textContent = invoiceNumber();
+  $("#inv-date").value = state.date;
+  const c = computeAll();
+  $("#due-hint").textContent = "Fällig am " + (c.dueDate ? fmtDate(c.dueDate) : "—");
+  const skActive = c.skontoActive;
+  $("#skonto-hint").textContent = skActive
+    ? "Skontosumme " + money(c.skontoTotal) + " bis " + (c.skontoDate ? fmtDate(c.skontoDate) : "—")
+    : "Ohne Skonto sind " + money(c.total) + " zu zahlen.";
+}
+
+function bindFormFields(){
+  bindText('[data-bind="sender.name"]', () => state.sender.name, (v) => state.sender.name = v, renderPreview);
+  bindText('[data-bind="sender.street"]', () => state.sender.street, (v) => state.sender.street = v, renderPreview);
+  bindText('[data-bind="sender.city"]', () => state.sender.city, (v) => state.sender.city = v, renderPreview);
+  bindText('[data-bind="sender.email"]', () => state.sender.email, (v) => state.sender.email = v, renderPreview);
+  bindText('[data-bind="sender.phone"]', () => state.sender.phone, (v) => state.sender.phone = v, renderPreview);
+  bindText('[data-bind="sender.vatid"]', () => state.sender.vatid, (v) => state.sender.vatid = v, renderPreview);
+  bindText('[data-bind="customer.name"]', () => state.customer.name, (v) => state.customer.name = v, renderPreview);
+  bindText('[data-bind="customer.street"]', () => state.customer.street, (v) => state.customer.street = v, renderPreview);
+  bindText('[data-bind="customer.city"]', () => state.customer.city, (v) => state.customer.city = v, renderPreview);
+
+  const date = $("#inv-date");
+  date.addEventListener("change", () => {
+    if (date.value){ state.date = date.value; ensureYear(state.date); }
+    renderInvoiceMeta(); renderPreview(); save();
+  });
+
+  const term = $("#term-days");
+  term.value = state.termDays;
+  term.addEventListener("input", () => {
+    state.termDays = term.value;
+    markNumber(term, term.value, { integer: true });
+    renderInvoiceMeta(); renderPreview(); save();
+  });
+
+  const skP = $("#skonto-percent");
+  skP.value = state.skonto.percent;
+  skP.addEventListener("input", () => {
+    state.skonto.percent = skP.value;
+    markNumber(skP, skP.value, {});
+    renderInvoiceMeta(); renderPreview(); save();
+  });
+
+  const skD = $("#skonto-days");
+  skD.value = state.skonto.days;
+  skD.addEventListener("input", () => {
+    state.skonto.days = skD.value;
+    markNumber(skD, skD.value, { integer: true });
+    renderInvoiceMeta(); renderPreview(); save();
+  });
+
+  const disc = $("#discount");
+  disc.value = state.discount;
+  disc.addEventListener("input", () => {
+    state.discount = disc.value;
+    markNumber(disc, disc.value, {});
+    renderInvoiceMeta(); renderPreview(); commitChange("discount");
+  });
+
+  $("#btn-add").addEventListener("click", () => {
+    state.lines.push(blankLine());
+    renderLines(); renderInvoiceMeta(); renderPreview(); commitChange(null);
+    const rows = document.querySelectorAll('[data-testid="line"]');
+    rows[rows.length - 1].querySelector('[data-testid="line-text"]').focus();
+  });
+  $("#btn-new").addEventListener("click", newInvoice);
+  $("#btn-undo").addEventListener("click", undo);
+  $("#btn-redo").addEventListener("click", redo);
+
+  document.addEventListener("keydown", (e) => {
+    const t = e.target;
+    const inField = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
+    if (inField) return;
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z"){ e.preventDefault(); undo(); }
+    else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === "y" || (e.shiftKey && e.key.toLowerCase() === "z"))){ e.preventDefault(); redo(); }
+  });
+}
+
+function newInvoice(){
+  const today = todayISO();
+  const y = yearOfISO(today);
+  meta.seqByYear[y] = (Number(meta.seqByYear[y]) || 0) + 1;
+  state.date = today;
+  state.customer = { name: "", street: "", city: "" };
+  state.lines = [blankLine()];
+  state.discount = "";
+  /* sender and payment terms are kept */
+  renderLines(); renderInvoiceMeta(); renderPreview(); commitChange(null);
+  const first = document.querySelector('[data-testid="line-text"]');
+  if (first) first.focus();
+}
+
+/* ============================================================
+   Start
+   ============================================================ */
+renderStatic();
+if (!load()){
+  state = exampleState();
+  ensureYear(state.date);
+  save();
+} else {
+  ensureYear(state.date);
+}
+bindFormFields();
+renderLines();
+renderInvoiceMeta();
+renderPreview();
+histInit();
+</script>
+</body>
+</html>

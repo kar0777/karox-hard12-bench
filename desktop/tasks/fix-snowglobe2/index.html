@@ -1,0 +1,1000 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<title>Snow Globe — Winter Chapel</title>
+<style>
+  html,body{margin:0;height:100%;background:#05070c;overflow:hidden}
+  body{font-family:Georgia,'Times New Roman',serif;color:#ece5d7;-webkit-font-smoothing:antialiased}
+  canvas{display:block;touch-action:none}
+  #ui{position:fixed;inset:0;pointer-events:none;z-index:5}
+  #cap{position:absolute;left:24px;bottom:22px;line-height:1.5;text-shadow:0 1px 10px rgba(0,0,0,.85)}
+  #cap h1{font-size:17px;font-weight:normal;letter-spacing:.1em;margin:0 0 4px}
+  #cap p{font-size:11.5px;margin:0;opacity:.6;letter-spacing:.05em}
+  #shake{position:absolute;right:24px;bottom:20px;pointer-events:auto;cursor:pointer;font:inherit;
+    font-size:12.5px;letter-spacing:.16em;text-transform:uppercase;color:#f2e8d2;
+    background:rgba(26,21,14,.55);border:1px solid rgba(198,160,88,.5);border-radius:999px;
+    padding:9px 21px 8px;backdrop-filter:blur(6px);
+    transition:border-color .25s,background .25s,transform .12s}
+  #shake:hover{border-color:rgba(228,194,124,.9);background:rgba(44,35,22,.72)}
+  #shake:active{transform:scale(.96)}
+  #load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#05070c;
+    z-index:9;transition:opacity 1s;font-size:11px;letter-spacing:.34em;text-transform:uppercase;opacity:.55}
+  #err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:10;
+    color:#d8b090;font-size:13px;text-align:center;padding:0 30px}
+  @media (max-width:600px){
+    #cap{left:14px;bottom:74px}#cap h1{font-size:15px}#cap p{font-size:10.5px}
+    #shake{right:14px;bottom:14px;padding:8px 17px}
+  }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="ui">
+  <div id="cap">
+    <h1>Winter Chapel</h1>
+    <p>drag to look around &nbsp;&middot;&nbsp; shake to stir the snow</p>
+  </div>
+  <button id="shake" data-testid="shake" aria-label="Shake the snow globe">Shake</button>
+</div>
+<div id="load">loading</div>
+<div id="err"></div>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* ================================================================ helpers */
+const clamp = (v,a,b)=>v<a?a:(v>b?b:v);
+const lerp  = (a,b,t)=>a+(b-a)*t;
+const sstep = (e0,e1,x)=>{ const t=clamp((x-e0)/(e1-e0),0,1); return t*t*(3-2*t); };
+let _s = 20261224;
+const rnd = ()=>{ _s = (_s*1664525+1013904223)>>>0; return _s/4294967296; };
+const rr  = (a,b)=>a+(b-a)*rnd();
+const TAU = Math.PI*2;
+
+try{ init(); }catch(e){
+  const el=document.getElementById('err');
+  el.style.display='flex'; el.textContent='This page needs WebGL 2 — '+e.message;
+  document.getElementById('load').style.display='none';
+  throw e;
+}
+
+function init(){
+
+/* ================================================================ constants
+   World axes: +y up. Table top surface is y = 0.
+   Globe: glass sphere, centre C, outer radius GR, inner radius GIR.
+   Wooden base from y=0 to y=BT. Interior snow floor plate at y=FL.     */
+const GR   = 0.700;                 // glass outer radius
+const GIR  = 0.676;                 // glass inner radius
+const C    = new THREE.Vector3(0, 0.920, 0);   // glass centre
+const BT   = 0.435;                 // base top (wood) height
+const FL   = 0.420;                 // interior floor level
+const FLR  = Math.sqrt(GIR*GIR - (C.y-FL)*(C.y-FL));   // 0.4545 — floor meets glass here
+const TARGET = new THREE.Vector3(0, 0.955, 0);         // camera target
+
+/* ================================================================ renderer */
+const renderer = new THREE.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 1.75));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.02;
+renderer.setClearColor(0x04060b, 1);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x0e1420, 7.5, 22.0);
+
+const camera = new THREE.PerspectiveCamera(40, window.innerWidth/window.innerHeight, 0.05, 40);
+
+/* ================================================================ environment (reflections + IBL)
+   A tiny hand-built room rendered through PMREM: cool window on the left,
+   warm lamp on the right, dark walls. */
+(function buildEnvironment(){
+  const env = new THREE.Scene();
+  env.add(new THREE.Mesh(new THREE.BoxGeometry(12,12,12),
+            new THREE.MeshBasicMaterial({color:0x0a0c11, side:THREE.BackSide})));
+  const panel=(w,h,color,gain,pos,lookAt)=>{
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),
+      new THREE.MeshBasicMaterial({color:new THREE.Color(color).multiplyScalar(gain), side:THREE.DoubleSide}));
+    m.position.copy(pos); m.lookAt(lookAt); env.add(m); return m;
+  };
+  panel(3.4, 2.4, 0x9dc0f2, 4.5, new THREE.Vector3(-5.5, 2.2, 0.0), new THREE.Vector3(0,1,0));  // cool window
+  panel(2.2, 2.2, 0xffa463, 2.6, new THREE.Vector3( 5.5,-1.2, 1.6), new THREE.Vector3(0,0.6,0));// warm lamp
+  panel(6.0, 6.0, 0xffffff, 0.5, new THREE.Vector3(0, 5.8, 0), new THREE.Vector3(0,0,0));       // ceiling sheen
+  panel(3.0, 3.0, 0xffd9a8, 1.1, new THREE.Vector3(1.8,-5.0,-2.0), new THREE.Vector3(0,0,0));   // faint bounce
+  panel(5.0, 3.2, 0xffd2ac, 0.5, new THREE.Vector3(0, 0.8, 5.6), new THREE.Vector3(0,0.5,0));   // soft sheen behind the viewer
+  panel(2.4, 2.4, 0xbcd2f2, 0.7, new THREE.Vector3(-2.5, 3.6, 3.2), new THREE.Vector3(0,0.5,0));// secondary window bounce
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(env, 0.035).texture;
+  pmrem.dispose();
+})();
+
+/* ================================================================ lights */
+const hemi = new THREE.HemisphereLight(0x3d5070, 0x14100c, 0.55);
+scene.add(hemi);
+
+// cool key light through the window (soft shadows) — backlit dusk
+const key = new THREE.SpotLight(0xbcd4ff, 34, 0, 0.72, 0.9, 2);
+key.position.set(-1.4, 2.55, -5.6);
+key.target.position.set(0.15, 0.72, 0.35);
+key.castShadow = true;
+key.shadow.mapSize.set(1024,1024);
+key.shadow.camera.near = 1.5;
+key.shadow.camera.far  = 13;
+key.shadow.bias = -0.0004;
+key.shadow.normalBias = 0.02;
+scene.add(key, key.target);
+
+// warm lamp out of frame right — the "inside" warmth answering the cold window
+const lamp = new THREE.PointLight(0xffb27a, 10, 0, 2);
+lamp.position.set(1.02, 0.42, 0.45);
+scene.add(lamp);
+
+// broad fills so the room itself reads instead of falling into black
+const windowFill = new THREE.PointLight(0x9dc0f2, 30, 0, 2);
+windowFill.position.set(-1.3, 2.1, -5.0);
+scene.add(windowFill);
+const roomFill = new THREE.PointLight(0xd8cdbd, 9, 0, 2);
+roomFill.position.set(0.4, 3.6, -1.2);
+scene.add(roomFill);
+
+// gentle cool wash on the wall behind the globe so the glass rim reads
+const wallWash = new THREE.SpotLight(0x8fa8d0, 300, 0, 1.3, 0.9, 2);
+wallWash.position.set(0.8, 2.9, 2.4);
+wallWash.target.position.set(-0.6, 1.5, -6.5);
+scene.add(wallWash, wallWash.target);
+
+/* ================================================================ generated textures */
+function shadowTexture(){
+  const s=64, d=new Uint8Array(s*s*4);
+  for(let y=0;y<s;y++)for(let x=0;x<s;x++){
+    const dx=(x+.5)/s*2-1, dy=(y+.5)/s*2-1, r=Math.min(1,Math.hypot(dx,dy));
+    const a=Math.pow(Math.max(0,1-r),1.7);
+    const i=(y*s+x)*4; d[i]=8; d[i+1]=11; d[i+2]=17; d[i+3]=Math.round(a*240);
+  }
+  const t=new THREE.DataTexture(d,s,s); t.needsUpdate=true; return t;
+}
+function skyTexture(){
+  const c=document.createElement('canvas'); c.width=64; c.height=128;
+  const g=c.getContext('2d');
+  const gr=g.createLinearGradient(0,0,0,128);          // drawn to taste; checked against render
+  gr.addColorStop(0.00,'#1b2a42');
+  gr.addColorStop(0.55,'#3a4c6e');
+  gr.addColorStop(0.66,'#6a6a78');
+  gr.addColorStop(0.74,'#e8ab60');
+  gr.addColorStop(0.80,'#a8683e');
+  gr.addColorStop(0.88,'#2a2226');
+  gr.addColorStop(1.00,'#101216');
+  g.fillStyle=gr; g.fillRect(0,0,64,128);
+  // low winter sun, just above the horizon
+  const sun=g.createRadialGradient(40,99,2,40,99,20);
+  sun.addColorStop(0,'rgba(255,220,158,0.95)');
+  sun.addColorStop(0.35,'rgba(255,170,96,0.45)');
+  sun.addColorStop(1,'rgba(255,150,80,0)');
+  g.fillStyle=sun; g.fillRect(0,0,64,128);
+  // a few distant fir silhouettes on the horizon
+  g.fillStyle='rgba(10,14,18,0.85)';
+  for(let i=0;i<9;i++){
+    const x=4+i*7+((i*37)%5), y=103+((i*13)%4), h=6+((i*29)%7);
+    g.beginPath(); g.moveTo(x,y-h); g.lineTo(x-3.4,y); g.lineTo(x+3.4,y); g.closePath(); g.fill();
+  }
+  const t=new THREE.CanvasTexture(c);
+  t.colorSpace=THREE.SRGBColorSpace; t.magFilter=THREE.LinearFilter; t.minFilter=THREE.LinearFilter;
+  return t;
+}
+const SHADOW_TEX = shadowTexture();
+const SKY_TEX    = skyTexture();
+
+/* ================================================================ materials */
+const M = {
+  woodDark : new THREE.MeshStandardMaterial({color:0x462c1a, roughness:0.44, metalness:0.0, envMapIntensity:0.6}),
+  woodTurn : new THREE.MeshStandardMaterial({color:0x4a2c18, roughness:0.5, metalness:0.0, envMapIntensity:0.32}),
+  woodTable: new THREE.MeshPhysicalMaterial({color:0x3d2817, roughness:0.5, metalness:0.0,
+                clearcoat:0.3, clearcoatRoughness:0.4, envMapIntensity:0.35}),
+  brass    : new THREE.MeshStandardMaterial({color:0xc59a4a, roughness:0.26, metalness:1.0, envMapIntensity:1.25}),
+  brassDark: new THREE.MeshStandardMaterial({color:0x6d5527, roughness:0.42, metalness:1.0, envMapIntensity:0.9}),
+  plaster  : new THREE.MeshStandardMaterial({color:0xd9cfba, roughness:0.85, envMapIntensity:0.35}),
+  slate    : new THREE.MeshStandardMaterial({color:0x39404a, roughness:0.62, envMapIntensity:0.4}),
+  fir      : new THREE.MeshStandardMaterial({color:0x1d3a2b, roughness:0.8, envMapIntensity:0.3}),
+  trunk    : new THREE.MeshStandardMaterial({color:0x362418, roughness:0.85, envMapIntensity:0.25}),
+  fence    : new THREE.MeshStandardMaterial({color:0x4d3623, roughness:0.82, envMapIntensity:0.3}),
+  stone    : new THREE.MeshStandardMaterial({color:0x6d6a63, roughness:0.9, envMapIntensity:0.25}),
+  glassPane: new THREE.MeshStandardMaterial({color:0x11151c, roughness:0.15, metalness:0.2,
+                transparent:true, opacity:0.55, envMapIntensity:1.0}),
+  windowLit: new THREE.MeshStandardMaterial({color:0x160e05, emissive:0xffb45c, emissiveIntensity:2.8, roughness:0.4}),
+  snow     : new THREE.MeshStandardMaterial({color:0xf3f6fb, roughness:0.6, metalness:0.0,
+                vertexColors:true, envMapIntensity:0.2}),
+  snowPure : new THREE.MeshStandardMaterial({color:0xf5f8fc, roughness:0.62, envMapIntensity:0.18}),
+  floorDisc: new THREE.MeshStandardMaterial({color:0x2a1c11, roughness:0.9, envMapIntensity:0.15})
+};
+
+/* ================================================================ the room (all far away, seen blurred) */
+const room = new THREE.Group(); scene.add(room);
+{
+  const floorMat = new THREE.MeshStandardMaterial({color:0x2a1e14, roughness:0.75, envMapIntensity:0.25});
+  const floorGeo = new THREE.PlaneGeometry(26,26,24,24);
+  { // darken with distance so the focus "ring" of the backdrop vanishes in the dark
+    const p=floorGeo.attributes.position, col=[];
+    for(let i=0;i<p.count;i++){
+      const d=Math.hypot(p.getX(i),p.getY(i));
+      const k=clamp(1-d/12,0.06,1); const s=k*k*0.95+0.2;
+      col.push(0.42*s,0.32*s,0.22*s);
+    }
+    floorGeo.setAttribute('color', new THREE.Float32BufferAttribute(col,3));
+  }
+  const floor = new THREE.Mesh(floorGeo, new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.78, envMapIntensity:0.2}));
+  floor.rotation.x=-Math.PI/2; floor.position.y=-0.86; floor.receiveShadow=true;
+  room.add(floor);
+
+  const wallMat = new THREE.MeshStandardMaterial({color:0x455064, roughness:0.95, envMapIntensity:0.4});
+  const mkWall=(w,h,px,py,pz,ry)=>{ const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),wallMat);
+    m.position.set(px,py,pz); m.rotation.y=ry; m.receiveShadow=true; room.add(m); return m; };
+  mkWall(20, 6.0, 0, 2.1, -6.6, 0);           // back
+  mkWall(20, 6.0, -6.6, 2.1, 0, Math.PI/2);   // left (window wall)
+  mkWall(20, 6.0,  6.6, 2.1, 0, -Math.PI/2);  // right
+  mkWall(20, 6.0, 0, 2.1,  6.6, Math.PI);     // behind camera
+
+  // ---- window: frame + dusk sky (on the wall behind the globe)
+  const win=new THREE.Group();
+  const frameMat=new THREE.MeshStandardMaterial({color:0x8f97a3, roughness:0.5, metalness:0.2, envMapIntensity:0.6});
+  const W=2.0, H=2.6, cx=-0.55, cy=1.62;
+  const bar=(bw,bh,bd,x,y)=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(bw,bh,bd),frameMat);
+    m.position.set(x,y,0); win.add(m); };
+  bar(W+0.16, 0.10, 0.10, 0, cy+H/2);
+  bar(W+0.16, 0.10, 0.10, 0, cy-H/2);
+  bar(0.10, H+0.16, 0.10, -W/2, cy);
+  bar(0.10, H+0.16, 0.10,  W/2, cy);
+  bar(0.05, H, 0.06, 0, cy);           // mullions
+  bar(W, 0.05, 0.06, 0, cy);
+  const sill=new THREE.Mesh(new THREE.BoxGeometry(W+0.34,0.05,0.16),frameMat);
+  sill.position.set(0,cy-H/2-0.02,0.10); win.add(sill);
+  const sky=new THREE.Mesh(new THREE.PlaneGeometry(W-0.02,H-0.02),
+    new THREE.MeshBasicMaterial({map:SKY_TEX}));
+  sky.position.set(0,cy,-0.05); win.add(sky);
+  const glass=new THREE.Mesh(new THREE.PlaneGeometry(W-0.02,H-0.02),M.glassPane);
+  glass.material=M.glassPane.clone(); glass.material.opacity=0.07;
+  glass.position.set(0,cy,0.02); win.add(glass);
+  win.position.set(cx,0,-6.53);
+  room.add(win);
+
+  // distant lights outside, seen as soft glows through the window
+  const glow=new THREE.Mesh(new THREE.SphereGeometry(0.11,12,8),
+    new THREE.MeshBasicMaterial({color:0xffd9a0}));
+  glow.position.set(cx-0.6,1.05,-6.75); room.add(glow);
+  const glow2=glow.clone(); glow2.material=new THREE.MeshBasicMaterial({color:0xbfd6ff});
+  glow2.position.set(cx+0.55,2.35,-6.75); glow2.scale.setScalar(0.75); room.add(glow2);
+  const glow3=new THREE.Mesh(new THREE.SphereGeometry(0.16,12,8),
+    new THREE.MeshBasicMaterial({color:0xffc98e}));
+  glow3.position.set(cx+0.1,1.35,-6.8); room.add(glow3);
+}
+
+/* ================================================================ the table */
+{
+  const top=new THREE.Mesh(new THREE.BoxGeometry(2.6,0.07,1.30),M.woodTable);
+  top.position.set(0,-0.035,0); top.castShadow=true; top.receiveShadow=true; scene.add(top);
+  const apron=new THREE.Mesh(new THREE.BoxGeometry(2.44,0.09,1.14),M.woodDark);
+  apron.position.set(0,-0.115,0); apron.castShadow=true; scene.add(apron);
+  const legGeo=new THREE.CylinderGeometry(0.036,0.052,0.70,14);
+  for(const sx of [-1,1]) for(const sz of [-1,1]){
+    const leg=new THREE.Mesh(legGeo,M.woodDark);
+    leg.position.set(sx*1.14,-0.51,sz*0.50); leg.castShadow=true; scene.add(leg);
+    const foot=new THREE.Mesh(new THREE.CylinderGeometry(0.056,0.062,0.03,14),M.woodDark);
+    foot.position.set(sx*1.14,-0.845,sz*0.50); scene.add(foot);
+  }
+}
+
+/* ================================================================ globe group */
+const globe = new THREE.Group(); scene.add(globe);
+
+/* ---- turned wooden base (lathe profile: [radius, height]) ---- */
+const PROFILE=[
+  [0.000,0.000],[0.300,0.000],[0.470,0.000],[0.510,0.008],[0.530,0.030],[0.536,0.058],
+  [0.520,0.078],[0.478,0.092],[0.436,0.108],[0.412,0.140],[0.410,0.172],[0.432,0.200],
+  [0.428,0.226],[0.390,0.248],[0.352,0.262],[0.340,0.286],[0.356,0.312],[0.402,0.340],
+  [0.452,0.370],[0.492,0.400],[0.512,0.420],[0.522,0.432],[0.520,0.435],[0.506,0.435],
+  [0.504,0.420]
+];
+{
+  const pts=PROFILE.map(p=>new THREE.Vector2(p[0],p[1]));
+  const geo=new THREE.LatheGeometry(pts,128);
+  const base=new THREE.Mesh(geo,M.woodTurn);
+  base.castShadow=true; base.receiveShadow=true; globe.add(base);
+
+  // brass collar where glass meets wood
+  const collar=new THREE.Mesh(new THREE.TorusGeometry(0.529,0.021,14,96),M.brass);
+  collar.rotation.x=Math.PI/2; collar.position.set(0,0.437,0); collar.castShadow=true; globe.add(collar);
+  const collar2=new THREE.Mesh(new THREE.TorusGeometry(0.545,0.007,10,96),M.brassDark);
+  collar2.rotation.x=Math.PI/2; collar2.position.set(0,0.415,0); globe.add(collar2);
+
+  // small brass plate on the front of the base (conforms to the turned surface)
+  const plate=new THREE.Mesh(new THREE.CylinderGeometry(0.445,0.445,0.062,48,1,true,-0.30,0.60),
+    new THREE.MeshStandardMaterial({color:0xd0a852, roughness:0.28, metalness:1.0, envMapIntensity:2.0, side:THREE.DoubleSide}));
+  plate.position.set(0,0.165,0); globe.add(plate);
+  // engraved lines on the plate (read as lettering from close up)
+  for(const [h,r0,r1] of [[0.181,-0.20,0.28],[0.168,-0.22,0.10],[0.156,-0.20,0.24]]){
+    const ln=new THREE.Mesh(new THREE.CylinderGeometry(0.4498,0.4498,0.0055,48,1,true,r0,r1-r0),
+      new THREE.MeshStandardMaterial({color:0x241804, roughness:0.8, metalness:0.4, side:THREE.DoubleSide}));
+    ln.position.set(0,h,0); globe.add(ln);
+  }
+}
+
+/* ================================================================ interior terrain
+   heightAt(x,z) is the single source of truth: it builds the mesh and it
+   is what the snowflakes collide with.                                  */
+const CH = { x:-0.105, z:0.030 };                 // chapel position
+function baseH(x,z){
+  const r=Math.hypot(x,z);
+  const t=Math.max(0,1-r/FLR);
+  let h=FL + 0.185*Math.pow(t,0.62);
+  const a=Math.atan2(z,x);
+  h += 0.020*Math.sin(a*2.0+1.0)*t + 0.013*Math.sin(a*3.0+4.2)*t*t;
+  return h;
+}
+const CH_Y = baseH(CH.x,CH.z);
+function heightAt(x,z){
+  const d=Math.hypot(x-CH.x,z-CH.z);
+  if(d>0.24) return baseH(x,z);
+  const k=sstep(0.24,0.07,d);
+  return baseH(x,z)*(1-k)+CH_Y*k;
+}
+
+const interior = new THREE.Group(); globe.add(interior);
+
+{ // snow hill — its outer ring sits exactly on the inner glass wall
+  const SEG=120, RINGS=34;
+  const pos=[],col=[],idx=[];
+  for(let i=0;i<=RINGS;i++){
+    const t=i/RINGS;
+    const r=Math.max(0.0008, FLR*(1-t));
+    for(let j=0;j<=SEG;j++){
+      const a=j/SEG*TAU;
+      const x=Math.cos(a)*r, z=Math.sin(a)*r;
+      const y=heightAt(x,z);
+      pos.push(x,y,z);
+      const slope=clamp((heightAt(x*1.03,z*1.03)-y)*9,0,1);       // crevices a little cooler & darker
+      const sh=1-0.30*slope-0.06*Math.sin(a*3.7+1.3)*Math.sin(r*24.0)*0.5;
+      col.push(0.90*sh, 0.93*sh, 1.0*sh);
+    }
+  }
+  for(let i=0;i<RINGS;i++)for(let j=0;j<SEG;j++){
+    const a=i*(SEG+1)+j, b=a+SEG+1;
+    idx.push(a,b,a+1, b,b+1,a+1);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  g.setIndex(idx); g.computeVertexNormals();
+  const hill=new THREE.Mesh(g,M.snow);
+  hill.receiveShadow=true; hill.castShadow=true;
+  interior.add(hill);
+
+  // safety floor plate just under the hill (hidden, seals the globe)
+  const disc=new THREE.Mesh(new THREE.CircleGeometry(FLR*0.999,64),M.floorDisc);
+  disc.rotation.x=-Math.PI/2; disc.position.y=FL-0.004; interior.add(disc);
+}
+
+/* ---- soft contact shadows (baked, cheap) ---- */
+function contact(x,z,r,op){
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(r*2,r*2),
+    new THREE.MeshBasicMaterial({map:SHADOW_TEX,transparent:true,depthWrite:false,opacity:op}));
+  m.rotation.x=-Math.PI/2; m.position.set(x,heightAt(x,z)+0.0022,z);
+  m.renderOrder=1; interior.add(m); return m;
+}
+
+/* ================================================================ little chapel */
+const colliders=[];              // snowflake collision primitives
+const boxTmp=new THREE.Matrix4(), boxTmpInv=new THREE.Matrix4();
+function addBoxCollider(center,size,rotY,rotZ){
+  const m=new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rotZ||0,rotY||0,0));
+  m.setPosition(center.x,center.y,center.z);
+  const inv=m.clone().invert();
+  colliders.push({type:'box',m,inv,h:new THREE.Vector3(size.x/2,size.y/2,size.z/2),
+                  bot:center.y-size.y/2});
+}
+function addSphereCollider(c,r){ colliders.push({type:'sphere',c:c.clone(),r,bot:c.y-r}); }
+
+const chapel=new THREE.Group();
+chapel.position.set(CH.x,CH_Y,CH.z); chapel.rotation.y=-0.26;
+interior.add(chapel);
+{
+  const add=(mesh,shadow=true)=>{mesh.castShadow=shadow;mesh.receiveShadow=true;chapel.add(mesh);return mesh;};
+
+  add(new THREE.Mesh(new THREE.BoxGeometry(0.170,0.012,0.145),M.stone)).position.set(0,0.006,0);
+
+  const body=add(new THREE.Mesh(new THREE.BoxGeometry(0.150,0.110,0.125),M.plaster));
+  body.position.set(0,0.065,0);
+  addBoxCollider(new THREE.Vector3(CH.x,CH_Y+0.065,CH.z),new THREE.Vector3(0.150,0.110,0.125),-0.26,0);
+
+  // gable roof, ridge along local x
+  const roofGeo=(w,d,h)=>{
+    const g=new THREE.BufferGeometry();
+    const v=[[-w/2,0,-d/2],[w/2,0,-d/2],[w/2,0,d/2],[-w/2,0,d/2],[-w/2,h,0],[w/2,h,0]];
+    const f=[[0,1,5],[0,5,4],[2,3,4],[2,4,5],[0,3,4],[1,2,5]];
+    const p=[]; for(const t of f) for(const i of t) p.push(...v[i]);
+    g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+    g.computeVertexNormals(); return g;
+  };
+  const roof=add(new THREE.Mesh(roofGeo(0.166,0.145,0.062),M.slate)); roof.position.y=0.118;
+  addBoxCollider(new THREE.Vector3(CH.x,CH_Y+0.149,CH.z),new THREE.Vector3(0.160,0.062,0.140),-0.26,0);
+  const snowRoof=add(new THREE.Mesh(roofGeo(0.174,0.152,0.070),M.snowPure),false); snowRoof.position.y=0.115;
+
+  // tower + spire
+  const tower=add(new THREE.Mesh(new THREE.BoxGeometry(0.062,0.205,0.062),M.plaster));
+  tower.position.set(-0.068,0.1125,0.040);
+  addBoxCollider(new THREE.Vector3(CH.x-0.068*Math.cos(-0.26)-0.040*Math.sin(-0.26),
+                                   CH_Y+0.1125,
+                                   CH.z+0.068*Math.sin(-0.26)-0.040*Math.cos(-0.26)),
+                 new THREE.Vector3(0.062,0.205,0.062),-0.26,0);
+  const spire=add(new THREE.Mesh(new THREE.ConeGeometry(0.050,0.088,4),M.slate));
+  spire.position.set(-0.068,0.255,0.040); spire.rotation.y=Math.PI/4;
+  addSphereCollider(new THREE.Vector3(CH.x-0.068*Math.cos(-0.26)-0.040*Math.sin(-0.26),CH_Y+0.27,CH.z),0.045);
+  const spireSnow=add(new THREE.Mesh(new THREE.ConeGeometry(0.052,0.030,4),M.snowPure),false);
+  spireSnow.position.set(-0.068,0.219,0.040); spireSnow.rotation.y=Math.PI/4;
+
+  // cross on the spire
+  const cv=add(new THREE.Mesh(new THREE.BoxGeometry(0.0035,0.028,0.0035),M.brassDark),false);
+  cv.position.set(-0.068,0.308,0.040);
+  const chh=add(new THREE.Mesh(new THREE.BoxGeometry(0.017,0.0035,0.0035),M.brassDark),false);
+  chh.position.set(-0.068,0.312,0.040);
+
+  // door in the tower front
+  const dfr=add(new THREE.Mesh(new THREE.BoxGeometry(0.035,0.055,0.004),M.plaster),false);
+  dfr.position.set(-0.068,0.0375,0.0725);
+  const door=add(new THREE.Mesh(new THREE.BoxGeometry(0.027,0.047,0.005),
+    new THREE.MeshStandardMaterial({color:0x40291a,roughness:0.7,envMapIntensity:0.3})),false);
+  door.position.set(-0.068,0.0335,0.0745);
+  const knob=add(new THREE.Mesh(new THREE.SphereGeometry(0.0026,8,6),M.brass),false);
+  knob.position.set(-0.0575,0.032,0.0775);
+
+  // lit windows: front pair, side, round tower window
+  const win=(x,y,z,ry,w=0.030,h=0.036)=>{
+    const g=new THREE.Group(); g.position.set(x,y,z); g.rotation.y=ry;
+    const fr=new THREE.Mesh(new THREE.BoxGeometry(w+0.010,h+0.010,0.004),M.plaster); fr.position.z=0.001; g.add(fr);
+    const gl=new THREE.Mesh(new THREE.PlaneGeometry(w,h),M.windowLit); gl.position.z=0.0035; g.add(gl);
+    const mv=new THREE.Mesh(new THREE.BoxGeometry(0.0022,h,0.001),M.stone); mv.position.z=0.0042; g.add(mv);
+    const mh=new THREE.Mesh(new THREE.BoxGeometry(w,0.0022,0.001),M.stone); mh.position.z=0.0042; g.add(mh);
+    chapel.add(g); return g;
+  };
+  win(-0.032,0.070,0.0635,0);
+  win( 0.042,0.070,0.0635,0);
+  win( 0.0755,0.070,0.010,Math.PI/2);
+  const rose=new THREE.Mesh(new THREE.CylinderGeometry(0.011,0.011,0.004,16),M.windowLit);
+  rose.rotation.x=Math.PI/2; rose.position.set(-0.068,0.170,0.0725); chapel.add(rose);
+  const roseRing=new THREE.Mesh(new THREE.TorusGeometry(0.0125,0.0018,8,20),M.plaster);
+  roseRing.position.set(-0.068,0.170,0.0735); chapel.add(roseRing);
+
+  // snow drifts against the walls
+  for(const [dx,dz,r,sy] of [[0.085,0.045,0.030,0.55],[-0.05,0.075,0.026,0.6],[0.02,-0.07,0.030,0.5]]){
+    const s=new THREE.Mesh(new THREE.SphereGeometry(r,12,8),M.snowPure);
+    s.scale.set(1.5,sy,1.0); s.position.set(dx,0.004,dz); chapel.add(s);
+  }
+}
+// warm glow spilling from the doorway
+const doorLight=new THREE.PointLight(0xffab58,0.020,0.30,2);
+doorLight.position.set(CH.x-0.055,CH_Y+0.05,CH.z+0.085);
+interior.add(doorLight);
+
+/* ================================================================ fir trees */
+function fir(x,z,h,lean){
+  const g=new THREE.Group(); const y=heightAt(x,z);
+  g.position.set(x,y-0.004,z); g.rotation.set(lean*rr(-1,1),rr(0,TAU),lean*rr(-1,1));
+  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(h*0.035,h*0.055,h*0.16,8),M.trunk);
+  trunk.position.y=h*0.07; trunk.castShadow=true; g.add(trunk);
+  const layers=Math.max(3,Math.round(h*22));
+  for(let i=0;i<layers;i++){
+    const f=i/(layers-1);
+    const rad=h*(0.30-0.20*f)*rr(0.96,1.04);
+    const lh=h*(0.42-0.16*f);
+    const cy=h*(0.20+0.72*f);
+    const cone=new THREE.Mesh(new THREE.ConeGeometry(rad,lh,10),M.fir);
+    cone.position.y=cy; cone.rotation.y=rr(0,TAU); cone.castShadow=true; g.add(cone);
+    if(i<layers-1){
+      const snow=new THREE.Mesh(new THREE.ConeGeometry(rad*0.82,lh*0.62,10),M.snowPure);
+      snow.position.y=cy+lh*0.17; snow.rotation.y=rr(0,TAU); g.add(snow);
+    }
+    addSphereCollider(new THREE.Vector3(x,y+cy,z),rad*0.86);
+  }
+  interior.add(g); return g;
+}
+fir( 0.065,-0.205, 0.175, 0.05);
+fir(-0.280,-0.115, 0.130, 0.08);
+fir( 0.225, 0.075, 0.150, 0.06);
+fir(-0.315, 0.190, 0.100, 0.10);
+fir( 0.030, 0.245, 0.115, 0.07);
+
+/* ================================================================ crooked fence */
+{
+  const pts=[];
+  for(let i=0;i<=5;i++){
+    const t=i/5;
+    const x=lerp(-0.330,-0.020,t)+Math.sin(t*3.0)*0.020;
+    const z=lerp( 0.130, 0.300,t*t*0.6+t*0.4);
+    pts.push(new THREE.Vector3(x,heightAt(x,z),z));
+  }
+  const postGeo=new THREE.BoxGeometry(0.0095,0.055,0.0095);
+  const railGeo=new THREE.BoxGeometry(1,0.0065,0.0085);
+  for(let i=0;i<pts.length;i++){
+    const p=pts[i];
+    const post=new THREE.Mesh(postGeo,M.fence);
+    post.position.copy(p); post.position.y+=0.020;
+    post.rotation.set(rr(-0.09,0.09),rr(-0.3,0.3),rr(-0.11,0.09));
+    post.castShadow=true; interior.add(post);
+    addBoxCollider(post.position.clone(),new THREE.Vector3(0.014,0.062,0.014),post.rotation.y,0);
+    contact(p.x,p.z,0.024,0.30);
+    if(i<pts.length-1){
+      const q=pts[i+1], mid=p.clone().add(q).multiplyScalar(0.5);
+      const len=p.distanceTo(q)*1.04, ang=Math.atan2(q.z-p.z,q.x-p.x);
+      for(const hy of [0.030,0.015]){
+        const rail=new THREE.Mesh(railGeo,M.fence);
+        rail.scale.x=len; rail.position.copy(mid); rail.position.y+=hy+0.006;
+        rail.rotation.y=-ang; rail.rotation.z=rr(-0.05,0.05);
+        rail.castShadow=true; interior.add(rail);
+        const snowRail=new THREE.Mesh(railGeo,M.snowPure);
+        snowRail.scale.set(len*0.99,0.6,0.7); snowRail.position.copy(rail.position);
+        snowRail.position.y+=0.0045; snowRail.rotation.copy(rail.rotation); interior.add(snowRail);
+      }
+    }
+  }
+}
+
+/* ================================================================ lantern */
+const LANT={x:0.245,z:0.155};
+let lanternLight, lanternSpot;
+{
+  const y=heightAt(LANT.x,LANT.z);
+  const g=new THREE.Group(); g.position.set(LANT.x,y,LANT.z);
+  g.rotation.y=0.5;
+  const post=new THREE.Mesh(new THREE.CylinderGeometry(0.0045,0.006,0.062,10),M.brassDark);
+  post.position.y=0.031; post.castShadow=true; g.add(post);
+  const foot=new THREE.Mesh(new THREE.CylinderGeometry(0.013,0.016,0.006,12),M.brassDark);
+  foot.position.y=0.003; g.add(foot);
+  const cageY=0.078;
+  const basePlate=new THREE.Mesh(new THREE.CylinderGeometry(0.019,0.021,0.004,6),M.brassDark);
+  basePlate.position.y=cageY-0.019; g.add(basePlate);
+  const cap=new THREE.Mesh(new THREE.ConeGeometry(0.021,0.012,6),M.brassDark);
+  cap.position.y=cageY+0.022; cap.castShadow=true; g.add(cap);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(0.006,0.0012,6,14),M.brassDark);
+  ring.position.y=cageY+0.031; g.add(ring);
+  // corner posts
+  for(let i=0;i<6;i++){
+    const a=i/6*TAU;
+    const p=new THREE.Mesh(new THREE.BoxGeometry(0.0022,0.036,0.0022),M.brassDark);
+    p.position.set(Math.cos(a)*0.0175,cageY,Math.sin(a)*0.0175); p.rotation.y=-a; g.add(p);
+  }
+  const panes=new THREE.Mesh(new THREE.CylinderGeometry(0.0165,0.0165,0.034,6,1,true),
+    new THREE.MeshPhysicalMaterial({color:0xfff0d8,roughness:0.1,metalness:0,transparent:true,
+      opacity:0.22,envMapIntensity:0.8,side:THREE.DoubleSide,depthWrite:false}));
+  panes.position.y=cageY; g.add(panes);
+  const flame=new THREE.Mesh(new THREE.SphereGeometry(0.0062,10,8),
+    new THREE.MeshStandardMaterial({color:0x2a1400,emissive:0xffb050,emissiveIntensity:5.0}));
+  flame.position.y=cageY-0.004; g.add(flame);
+  interior.add(g);
+
+  addSphereCollider(new THREE.Vector3(LANT.x,y+cageY,LANT.z),0.024);
+  addSphereCollider(new THREE.Vector3(LANT.x,y+0.03,LANT.z),0.012);
+
+  lanternLight=new THREE.PointLight(0xffb46a,0.075,0.95,2);
+  lanternLight.position.set(LANT.x,y+cageY,LANT.z);
+  interior.add(lanternLight);
+
+  // shadow-casting warm pool of light on the snow
+  lanternSpot=new THREE.SpotLight(0xffb062,0.10,0.9,1.15,1.0,2);
+  lanternSpot.position.copy(lanternLight.position);
+  lanternSpot.target.position.set(LANT.x*0.4,y-0.4,LANT.z*0.4);
+  lanternSpot.castShadow=true;
+  lanternSpot.shadow.mapSize.set(512,512);
+  lanternSpot.shadow.camera.near=0.03; lanternSpot.shadow.camera.far=1.2;
+  lanternSpot.shadow.bias=-0.0015; lanternSpot.shadow.normalBias=0.008;
+  interior.add(lanternSpot,lanternSpot.target);
+
+  contact(LANT.x,LANT.z,0.055,0.5);
+  contact(CH.x,CH.z,0.085,0.42);
+}
+
+/* ================================================================ glass globe
+   Two shells: a tinted body and an additive reflection layer. The additive
+   layer is dark apart from its environment specular, so the fresnel effect
+   gives a bright rim at grazing angles without fogging the view inside.
+   All shells are clipped just below the brass collar (thetaLength) so the
+   glass can never be drawn on top of the wooden base.                   */
+const GLASS_THETA = Math.acos((0.430 - C.y) / GR);   // polar angle where the base top cuts the sphere
+{
+  const shell=new THREE.Group();
+  shell.position.set(0,C.y,0);          // glass spheres are centred on the globe centre
+  globe.add(shell);
+
+  const body=new THREE.Mesh(new THREE.SphereGeometry(GR*0.996,96,64,0,TAU,0,GLASS_THETA),
+    new THREE.MeshPhysicalMaterial({color:0xdceaf8,roughness:0.02,metalness:0,ior:1.5,
+      clearcoat:1.0,clearcoatRoughness:0.02,transparent:true,opacity:0.10,
+      envMapIntensity:1.1,depthWrite:false,side:THREE.FrontSide}));
+  body.renderOrder=41; shell.add(body);
+
+  const reflex=new THREE.Mesh(new THREE.SphereGeometry(GR,96,64,0,TAU,0,GLASS_THETA),
+    new THREE.MeshPhysicalMaterial({color:0x05070c,roughness:0.07,metalness:0,ior:1.5,
+      clearcoat:1.0,clearcoatRoughness:0.06,transparent:true,opacity:1.0,
+      envMapIntensity:1.15,specularIntensity:1.0,depthWrite:false,
+      blending:THREE.AdditiveBlending,side:THREE.FrontSide}));
+  reflex.renderOrder=42; shell.add(reflex);
+
+  // guaranteed bright rim: crisp fresnel edge + a broader haze just inside it,
+  // independent of what the environment happens to hold
+  const rim=new THREE.Mesh(new THREE.SphereGeometry(GR*1.001,96,64,0,TAU,0,GLASS_THETA+0.012),
+    new THREE.ShaderMaterial({
+      transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+      uniforms:{ uGain:{value:1.7} },
+      vertexShader:`varying vec3 vN; varying vec3 vV;
+        void main(){ vec4 wp=modelMatrix*vec4(position,1.0);
+          vN=normalize(mat3(modelMatrix)*normal); vV=normalize(cameraPosition-wp.xyz);
+          gl_Position=projectionMatrix*viewMatrix*wp; }`,
+      fragmentShader:`uniform float uGain;
+        varying vec3 vN; varying vec3 vV;
+        void main(){ float d=1.0-clamp(abs(dot(normalize(vN),normalize(vV))),0.0,1.0);
+          float crisp=pow(d,2.6), haze=pow(d,6.0);
+          vec3 c=(crisp*1.0+haze*0.34)*uGain*mix(vec3(0.55,0.68,0.85),vec3(1.0,0.98,0.92),crisp*0.75);
+          gl_FragColor=vec4(c,1.0); }`
+    }));
+  rim.renderOrder=43; shell.add(rim);
+
+  const inner=new THREE.Mesh(new THREE.SphereGeometry(GR*0.988,80,56,0,TAU,0,GLASS_THETA),
+    new THREE.MeshPhysicalMaterial({color:0x8fa8c8,roughness:0.07,metalness:0,ior:1.5,
+      transparent:true,opacity:0.09,envMapIntensity:0.4,depthWrite:false,side:THREE.BackSide}));
+  inner.renderOrder=20; shell.add(inner);
+}
+
+/* ================================================================ warm props
+   A small desk lamp and books to the right: the warm counterpoint.       */
+{
+  const g=new THREE.Group(); g.position.set(1.02,0,0.42);
+  const stem=new THREE.Mesh(new THREE.CylinderGeometry(0.014,0.02,0.34,12),M.brassDark);
+  stem.position.y=0.17; stem.castShadow=true; g.add(stem);
+  const foot=new THREE.Mesh(new THREE.CylinderGeometry(0.075,0.09,0.022,20),M.brassDark);
+  foot.position.y=0.011; g.add(foot);
+  const shade=new THREE.Mesh(new THREE.CylinderGeometry(0.075,0.11,0.13,20,1,true),
+    new THREE.MeshStandardMaterial({color:0xe8d3ae,roughness:0.9,side:THREE.DoubleSide,emissive:0xffa85e,emissiveIntensity:0.5}));
+  shade.position.y=0.36; g.add(shade);
+  const bulb=new THREE.Mesh(new THREE.SphereGeometry(0.028,10,8),
+    new THREE.MeshStandardMaterial({color:0x140800,emissive:0xffc37a,emissiveIntensity:4.0}));
+  bulb.position.y=0.34; g.add(bulb);
+  const shadeLight=new THREE.SpotLight(0xffc084,6,0,1.25,0.85,2);
+  shadeLight.position.set(0,0.33,0);
+  shadeLight.target.position.set(0,-1.2,0.25);
+  g.add(shadeLight,shadeLight.target);
+  scene.add(g);
+
+  const bookMat=new THREE.MeshStandardMaterial({color:0x4a2320,roughness:0.85,envMapIntensity:0.3});
+  const bookMat2=new THREE.MeshStandardMaterial({color:0x22333f,roughness:0.85,envMapIntensity:0.3});
+  const b1=new THREE.Mesh(new THREE.BoxGeometry(0.17,0.032,0.12),bookMat);
+  b1.position.set(0.62,0.016,0.40); b1.rotation.y=0.16; b1.castShadow=true; b1.receiveShadow=true; scene.add(b1);
+  const b2=new THREE.Mesh(new THREE.BoxGeometry(0.15,0.028,0.11),bookMat2);
+  b2.position.set(0.63,0.046,0.41); b2.rotation.y=-0.10; b2.castShadow=true; b2.receiveShadow=true; scene.add(b2);
+  const b3=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.030,0.115),bookMat);
+  b3.position.set(0.60,0.075,0.395); b3.rotation.y=0.28; b3.castShadow=true; b3.receiveShadow=true; scene.add(b3);
+}
+
+/* ================================================================ backdrop: the out-of-focus room
+   A big transmissive sphere. Three.js blurs what is behind a transmissive
+   surface, so everything beyond it (the room) renders out of focus while
+   table and globe stay sharp.                                            */
+{
+  const bd=new THREE.Mesh(new THREE.SphereGeometry(5.0,48,32),
+    new THREE.MeshPhysicalMaterial({color:0xffffff,roughness:0.32,metalness:0,transmission:1.0,
+      ior:1.0,thickness:0,side:THREE.BackSide,envMapIntensity:0.18}));
+  bd.position.copy(C); scene.add(bd);
+}
+
+/* ================================================================ snowflakes */
+const N=900;
+const fl={
+  pos:new Float32Array(N*3), size:new Float32Array(N), seed:new Float32Array(N),
+  fade:new Float32Array(N), fall:new Float32Array(N), driftA:new Float32Array(N),
+  driftW:new Float32Array(N), ph:new Float32Array(N), spin:new Float32Array(N),
+  up:new Float32Array(N), rad:new Float32Array(N), jit:new Float32Array(N),
+  landed:new Uint8Array(N)
+};
+const flakeGeo=new THREE.BufferGeometry();
+flakeGeo.setAttribute('position',new THREE.BufferAttribute(fl.pos,3));
+flakeGeo.setAttribute('aSize',new THREE.BufferAttribute(fl.size,1));
+flakeGeo.setAttribute('aSeed',new THREE.BufferAttribute(fl.seed,1));
+flakeGeo.setAttribute('aFade',new THREE.BufferAttribute(fl.fade,1));
+flakeGeo.setDrawRange(0,N);
+
+const flakeUniforms={ uScale:{value:1}, uBright:{value:1.0} };
+const flakeMat=new THREE.ShaderMaterial({
+  uniforms:flakeUniforms, transparent:true, depthWrite:false, depthTest:true,
+  vertexShader:`
+    attribute float aSize; attribute float aSeed; attribute float aFade;
+    uniform float uScale;
+    varying float vSeed; varying float vFade;
+    void main(){
+      vec4 mv = modelViewMatrix * vec4(position,1.0);
+      gl_Position = projectionMatrix * mv;
+      gl_PointSize = aSize * uScale / max(0.02,-mv.z);
+      vSeed = aSeed; vFade = aFade;
+    }`,
+  fragmentShader:`
+    precision highp float;
+    uniform float uBright;
+    varying float vSeed; varying float vFade;
+    void main(){
+      vec2 c = gl_PointCoord*2.0-1.0;
+      float r = length(c);
+      if(r>1.0) discard;
+      float core = smoothstep(0.62,0.04,r);
+      float a = (1.0-smoothstep(0.62,1.0,r));
+      vec3 col = mix(vec3(0.55,0.62,0.74), vec3(1.05,1.04,1.0), core);
+      col += vec3(0.30)*pow(max(0.0,1.0-r*1.5),3.0);
+      gl_FragColor = vec4(col*uBright, a*vFade*0.94);
+    }`
+});
+const flakePoints=new THREE.Points(flakeGeo,flakeMat);
+flakePoints.renderOrder=30; flakePoints.frustumCulled=false;
+globe.add(flakePoints);
+
+function groundAt(x,z){
+  let g=heightAt(x,z);
+  for(let k=0;k<colliders.length;k++){
+    const c=colliders[k];
+    if(c.type==='sphere'){
+      const dx=x-c.c.x, dz=z-c.c.z, d=Math.hypot(dx,dz);
+      if(d<c.r && c.c.y+c.r>g && c.c.y+c.r < g+0.09){
+        const top=c.c.y+Math.sqrt(Math.max(0,c.r*c.r-d*d));
+        if(top>g) g=top;
+      }
+    }else{
+      const lp=new THREE.Vector3(x,0,z).applyMatrix4(c.inv);
+      if(Math.abs(lp.x)<c.h.x && Math.abs(lp.z)<c.h.z){
+        const top=new THREE.Vector3(lp.x,c.h.y,lp.z).applyMatrix4(c.m).y;
+        if(top>g && top<g+0.09) g=top;
+      }
+    }
+  }
+  return g;
+}
+const _v=new THREE.Vector3();
+function collide(i){
+  const px=fl.pos[i*3], py=fl.pos[i*3+1], pz=fl.pos[i*3+2];
+  for(let k=0;k<colliders.length;k++){
+    const c=colliders[k];
+    if(c.type==='sphere'){
+      const dx=px-c.c.x, dy=py-c.c.y, dz=pz-c.c.z;
+      const d2=dx*dx+dy*dy+dz*dz, rr2=(c.r+0.0016)*(c.r+0.0016);
+      if(d2<rr2*0.9999){
+        const d=Math.sqrt(d2)||1e-5, s=(c.r+0.0016)/d;
+        fl.pos[i*3]  =c.c.x+dx*s;
+        fl.pos[i*3+1]=c.c.y+dy*s;
+        fl.pos[i*3+2]=c.c.z+dz*s;
+      }
+    }else{
+      _v.set(px,py,pz).applyMatrix4(c.inv);
+      const ex=c.h.x+0.0016, ey=c.h.y+0.0016, ez=c.h.z+0.0016;
+      if(Math.abs(_v.x)<ex&&Math.abs(_v.y)<ey&&Math.abs(_v.z)<ez){
+        const ox=ex-Math.abs(_v.x), oy=ey-Math.abs(_v.y), oz=ez-Math.abs(_v.z);
+        if(oy<=ox&&oy<=oz) _v.y+=(_v.y>0?oy:-oy);
+        else if(ox<=oz)    _v.x+=(_v.x>0?ox:-ox);
+        else               _v.z+=(_v.z>0?oz:-oz);
+        _v.applyMatrix4(c.m);
+        fl.pos[i*3]=_v.x; fl.pos[i*3+1]=_v.y; fl.pos[i*3+2]=_v.z;
+      }
+    }
+  }
+}
+function respawn(i,first){
+  let x,y,z,tries=0;
+  do{
+    const a=rr(0,TAU), rad=Math.sqrt(rnd())*0.55;
+    x=Math.cos(a)*rad; z=Math.sin(a)*rad;
+    y=rr(C.y-0.05,C.y+0.62);
+  }while(y<groundAt(x,z)+0.02 && ++tries<12);
+  fl.pos[i*3]=x; fl.pos[i*3+1]=y; fl.pos[i*3+2]=z;
+  fl.landed[i]=0; fl.fade[i]=first?0.9:0.0;
+}
+for(let i=0;i<N;i++){
+  fl.size[i]=rr(0.0026,0.0088)*(rnd()<0.07?1.6:1.0);
+  fl.seed[i]=rnd(); fl.fall[i]=rr(0.075,0.14);
+  fl.driftA[i]=rr(0.004,0.020); fl.driftW[i]=rr(0.25,0.85);
+  fl.ph[i]=rr(0,TAU); fl.spin[i]=rr(0.7,2.6)*(rnd()<0.5?-1:1);
+  fl.up[i]=rr(0.10,0.34); fl.rad[i]=rr(0.10,0.46); fl.jit[i]=rr(0.4,1.2);
+  respawn(i,true);
+}
+
+/* ================================================================ shake / wobble */
+let turb=0;
+let tilt=0,tiltV=0, spin=0,spinV=0, bob=0,bobV=0;
+function shake(strength){
+  turb=Math.min(1.25,turb+strength);
+  window.__shakeSim=time;
+  for(let i=0;i<N;i++){
+    if(fl.landed[i]&&rnd()<0.88){
+      fl.landed[i]=0;
+      fl.pos[i*3+1]+=rr(0.02,0.06);
+      const a=rr(0,TAU), k=rr(0.004,0.02);
+      fl.pos[i*3]+=Math.cos(a)*k; fl.pos[i*3+2]+=Math.sin(a)*k;
+    }
+  }
+  tiltV+=(rnd()-0.5)*3.4*strength;
+  spinV+=(rnd()-0.5)*2.6*strength;
+  bobV +=0.55*strength;
+}
+document.getElementById('shake').addEventListener('click',e=>{ shake(1); e.currentTarget.blur(); });
+window.addEventListener('keydown',e=>{
+  if(e.code==='Space'&&!(e.target instanceof HTMLButtonElement)){ e.preventDefault(); shake(1); }
+});
+
+/* ================================================================ camera controls */
+const cam={ az:0.34, pol:1.10, r:3.9, tAz:0.30, tPol:1.08, tR:2.30 };
+const LIM={ az:1.35, polMin:0.30, polMax:1.42, rMin:1.45, rMax:3.9 };
+const ray=new THREE.Raycaster(), ndc=new THREE.Vector2();
+let drag=null, lastShakeAt=-9;
+
+function pickGlobe(e){
+  ndc.set((e.clientX/innerWidth)*2-1, -(e.clientY/innerHeight)*2+1);
+  ray.setFromCamera(ndc,camera);
+  const sph=new THREE.Sphere(C,GR+0.06);
+  const p=new THREE.Vector3();
+  return ray.ray.intersectSphere(sph,p)!==null;
+}
+const el=renderer.domElement;
+el.addEventListener('pointerdown',e=>{
+  el.setPointerCapture(e.pointerId);
+  const onGlobe=pickGlobe(e);
+  drag={mode:onGlobe?'globe':'orbit',x:e.clientX,y:e.clientY,t:performance.now(),vx:0,vy:0,fast:0,n:0};
+});
+el.addEventListener('pointermove',e=>{
+  if(!drag) return;
+  const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
+  const dt=Math.max(8,performance.now()-drag.t);
+  drag.vx=drag.vx*0.6+(dx/dt*1000)*0.4; drag.vy=drag.vy*0.6+(dy/dt*1000)*0.4;
+  drag.x=e.clientX; drag.y=e.clientY; drag.t=performance.now();
+  if(drag.mode==='orbit'){
+    cam.tAz=clamp(cam.tAz-dx*0.0052,-LIM.az,LIM.az);
+    cam.tPol=clamp(cam.tPol-dy*0.0042,LIM.polMin,LIM.polMax);
+  }else{
+    tilt=clamp(tilt+dy*0.0016,-0.24,0.24);
+    spin+=dx*0.0045;
+    const sp=Math.hypot(drag.vx,drag.vy);
+    drag.fast=Math.max(drag.fast,sp);
+    const now=performance.now()/1000;
+    if(sp>1100&&now-lastShakeAt>1.4){ lastShakeAt=now; shake(0.95); }
+  }
+});
+const endDrag=e=>{
+  if(drag&&drag.mode==='globe'&&drag.fast>750){
+    const now=performance.now()/1000;
+    if(now-lastShakeAt>1.4){ lastShakeAt=now; shake(0.9); }
+  }
+  drag=null;
+};
+el.addEventListener('pointerup',endDrag);
+el.addEventListener('pointercancel',endDrag);
+el.addEventListener('wheel',e=>{
+  e.preventDefault();
+  cam.tR=clamp(cam.tR*Math.exp(e.deltaY*0.0011),LIM.rMin,LIM.rMax);
+},{passive:false});
+
+/* ================================================================ resize */
+function resize(){
+  const w=innerWidth,h=innerHeight;
+  camera.aspect=w/h; camera.updateProjectionMatrix();
+  renderer.setSize(w,h);
+  const db=new THREE.Vector2(); renderer.getDrawingBufferSize(db);
+  flakeUniforms.uScale.value=db.y/(2*Math.tan(camera.fov*Math.PI/360));
+}
+addEventListener('resize',resize); resize();
+
+/* ================================================================ loop */
+const clock=new THREE.Clock();
+let time=0, shown=false;
+const camPos=new THREE.Vector3();
+
+renderer.setAnimationLoop(()=>{
+  const dt=Math.min(0.05,clock.getDelta());
+  time+=dt;
+
+  /* --- globe wobble (spring) --- */
+  tiltV+=(-tilt*95-tiltV*6.2)*dt;  tilt+=tiltV*dt;
+  spinV+=(-spin*42-spinV*4.0)*dt;  spin+=spinV*dt;
+  bobV +=(-bob*260-bobV*9.0)*dt;   bob+=bobV*dt;
+  const az=cam.az, rx=Math.cos(az), rz=-Math.sin(az);
+  globe.quaternion.setFromAxisAngle(new THREE.Vector3(rx,0,rz),tilt)
+        .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),spin));
+  globe.position.y=bob*0.012;
+
+  /* --- snow physics --- */
+  turb*=Math.exp(-dt/2.0);
+  const tTurb=turb, swirlOn=tTurb>0.015;
+  const swirlPhase=time*1.9;
+  for(let i=0;i<N;i++){
+    const i3=i*3;
+    if(!swirlOn&&fl.landed[i]){
+      if(rnd()<0.05*dt) respawn(i,false);
+      else { fl.fade[i]+= (0.88-fl.fade[i])*Math.min(1,dt*6); continue; }
+    }
+    // own drift
+    fl.pos[i3]  +=Math.sin(time*fl.driftW[i]+fl.ph[i])*fl.driftA[i]*dt;
+    fl.pos[i3+2]+=Math.cos(time*fl.driftW[i]*0.83+fl.ph[i]*1.7)*fl.driftA[i]*dt;
+    // fall
+    fl.pos[i3+1]-=fl.fall[i]*dt*(0.72+0.28*Math.sin(time*1.1+fl.ph[i]));
+    if(swirlOn){
+      const s=fl.spin[i]*tTurb*dt*(0.6+0.4*Math.sin(swirlPhase+fl.seed[i]*9.0));
+      const ca=Math.cos(s), sa=Math.sin(s);
+      const nx=fl.pos[i3]*ca-fl.pos[i3+2]*sa, nz=fl.pos[i3]*sa+fl.pos[i3+2]*ca;
+      fl.pos[i3]=nx; fl.pos[i3+2]=nz;
+      const rad=Math.hypot(fl.pos[i3],fl.pos[i3+2])+1e-5;
+      const want=(fl.rad[i]*0.8+0.2*rad-rad)*tTurb*0.9*dt;
+      fl.pos[i3]+=fl.pos[i3]/rad*want; fl.pos[i3+2]+=fl.pos[i3+2]/rad*want;
+      fl.pos[i3+1]+=tTurb*fl.up[i]*dt;
+      const j=tTurb*0.055*fl.jit[i]*dt;
+      fl.pos[i3]+=(rnd()-0.5)*j; fl.pos[i3+1]+=(rnd()-0.5)*j*0.7; fl.pos[i3+2]+=(rnd()-0.5)*j;
+    }
+    // stay inside the glass
+    {
+      const dx=fl.pos[i3], dy=fl.pos[i3+1]-C.y, dz=fl.pos[i3+2];
+      const d2=dx*dx+dy*dy+dz*dz, m=GIR-0.006;
+      if(d2>m*m){ const d=Math.sqrt(d2)||1e-6, s=m/d;
+        fl.pos[i3]=dx*s; fl.pos[i3+1]=C.y+dy*s; fl.pos[i3+2]=dz*s; }
+    }
+    collide(i);
+    // settle
+    const g=groundAt(fl.pos[i3],fl.pos[i3+2]);
+    if(fl.pos[i3+1]<g+0.0018){
+      fl.pos[i3+1]=g+0.0016;
+      if(tTurb<0.42){ fl.landed[i]=1; fl.fade[i]+=(0.9-fl.fade[i])*Math.min(1,dt*8); }
+    }else if(!fl.landed[i]&&fl.fade[i]<0.95){
+      fl.fade[i]=Math.min(0.95,fl.fade[i]+dt*1.4);
+    }
+  }
+  flakeGeo.attributes.position.needsUpdate=true;
+  flakeGeo.attributes.aFade.needsUpdate=true;
+
+  /* temporary debug probe */
+  { let ld=0;
+    for(let i=0;i<N;i++){ if(fl.landed[i])ld++; }
+    window.__landed=ld; window.__turb=turb;
+    if(window.__trace&&(!window.__trace.length||time-window.__trace[window.__trace.length-1].t>0.5)){
+      window.__trace.push({t:+time.toFixed(1),landed:ld,turb:+turb.toFixed(3)});
+    }
+    if(window.__dbgEl){
+      const el2=(window.__shakeSim==null)?0:Math.max(0,time-window.__shakeSim);
+      const st=window.__shakeSim==null?'rest':'T+'+el2.toFixed(1)+'s(sim)';
+      window.__dbgEl.textContent='DEBUG '+st+'  turb='+turb.toFixed(3)+'  landed='+ld+'/900  fps='+(1/Math.max(1e-4,dt)).toFixed(0);
+    }
+  }
+
+  /* --- lantern flicker --- */
+  const fl2=0.9+0.1*Math.sin(time*11.3)+0.05*Math.sin(time*23.7);
+  lanternLight.intensity=0.075*fl2;
+  lanternSpot.intensity=0.10*fl2;
+  flakeUniforms.uBright.value=1.0+0.02*Math.sin(time*3.1);
+
+  /* --- camera: slow drift at rest, damped --- */
+  const drift=drag?0:1;
+  const tAz=cam.tAz+drift*0.055*Math.sin(time*0.075);
+  const tPol=cam.tPol+drift*0.016*Math.sin(time*0.052+1.3);
+  const k=1-Math.exp(-dt*3.2);
+  cam.az+= (tAz -cam.az )*k;
+  cam.pol+=(tPol-cam.pol)*k;
+  cam.r +=(cam.tR-cam.r )*k;
+  const sp=Math.sin(cam.pol), cp=Math.cos(cam.pol);
+  camPos.set(
+    TARGET.x+cam.r*sp*Math.sin(cam.az),
+    TARGET.y+cam.r*cp,
+    TARGET.z+cam.r*sp*Math.cos(cam.az));
+  camera.position.copy(camPos);
+  camera.lookAt(TARGET);
+
+  renderer.render(scene,camera);
+
+  if(!shown){ shown=true; const l=document.getElementById('load');
+    l.style.opacity='0'; setTimeout(()=>l.remove(),1100); }
+});
+
+} /* init */
+</script>
+</body>
+</html>
