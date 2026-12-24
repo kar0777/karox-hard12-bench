@@ -510,13 +510,16 @@ def solitaire(b):
         order = [r + s for s in "SHDC" for r in "A 2 3 4 5 6 7 8 9 10 J Q K".split()]; tab = [None] * 28; q = list(reversed(order))  # the stock gives A..K of S, H (without the last two) in order
         stockc = order[:24]; rest = order[24:]; piles = [[] for _ in range(7)]
         for c in reversed(rest): i = max(range(7), key=lambda i: (i + 1 - len(piles[i]) > 0, -len(piles[i]) if i + 1 - len(piles[i]) > 0 else -99, i)); piles[i].append(c)
-        p.evaluate("c => { window.deal(c) }", [c for x in piles for c in x] + stockc[::-1]); wait(1200); before = p.evaluate("document.body.innerText")
+        p.evaluate("c => { window.deal(c) }", [c for x in piles for c in x] + stockc[::-1]); wait(1200); words = lambda: set(p.evaluate("""() => { const o = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            while (w.nextNode()) { const e = w.currentNode.parentElement; if (!e.closest('script,style,[data-card]') && e.checkVisibility({opacityProperty: true, visibilityProperty: true})) o.push(...w.currentNode.data.match(/\\p{L}{3,}/gu) || []) } return o }"""))
+        before = words()
         for c in stockc: stock(); s = spot(c); p.mouse.dblclick(s["x"] + s["width"] / 2, s["y"] + 12); wait(450)
         for c in rest:
             i = next(i for i in range(1, 8) if any(x == c for x, _ in pile(f"tableau-{i}")))
             if pile(f"tableau-{i}")[-1][0] != c: raise AssertionError(f"{c} is covered")
             s = spot(c); p.mouse.dblclick(s["x"] + s["width"] / 2, s["y"] + 12); wait(450)
-        wait(1500); n = sum(len(pile(f"foundation-{i}")) for i in range(1, 5)); return n == 52 and p.evaluate("document.body.innerText") != before and num("score") >= 520
+        wait(1500); n = sum(len(pile(f"foundation-{i}")) for i in range(1, 5)); said = words() - before; t = p.locator(T("time")).first.inner_text(); wait(2300)
+        return n == 52 and bool(said) and p.locator(T("time")).first.inner_text() == t and num("score") >= 520
 
 
 with sync_playwright() as pw:

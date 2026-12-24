@@ -28,3 +28,6 @@ the tasks were written by the same hand as the checks.
 
 Changed 2026-12-24 after the first run (invoice.karox31-1), before any page of Claude Code was finished: two checks typed "1.005" and "1,125", which the
 German or the English way are also 1005 and 1125, and the task does not say which. Now "0.285" and "0,125", which have one meaning. For both arms alike.
+Changed 2026-12-24 before any solitaire page was made: the check "won game says so" compared the text of the page, which the score alone changes, so a page
+broken on purpose passed it. Now new visible words must appear and the clock must stand still, both named in the task. The line above that every broken page was noticed
+was wrong for this one until now.
