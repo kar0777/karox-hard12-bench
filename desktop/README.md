@@ -29,3 +29,4 @@ Result: pictures 5.5 -> 6.9 (Claude Code 6.7, ZCode 7.5), checks unchanged at 67
 ## KaroX dev31 and Claude Code on four new tasks (data/prereg/desk7.md)
 Timeline, invoice, solitaire (scripted checks) and a snow globe (looks only). dev31 checks with real mouse and keyboard input and has its finished
 files read once more against the task.
+Result: checks 117 and 118 of 118, looks 5.8 and 7.4, time 1866 and 932 s: behind Claude Code. The fresh read helps: confirmed faults 51 -> 34 (Claude Code 31).

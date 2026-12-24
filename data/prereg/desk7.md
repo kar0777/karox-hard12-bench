@@ -42,3 +42,22 @@ Changed 2026-12-24 after solitaire.claude_code-2 (2 of 17, now 17 of 17), for al
 element; the task only asks for data-pile on each pile, and this page puts the cards beside the piles with the pile's name on the card. Both are read now. The
 page is given 1.3 s instead of 0.4 s after the window gets narrow (its cards glide there). All finished pages were checked again with this version, the pages
 broken on purpose are still noticed. Three of the four changes to the checks after pages were seen were in favour of Claude Code, one touched both arms.
+
+## Result (2026-12-24, run 51517949004, 16 of 16 jobs, $0)
+| arm | checks of 118 | looks by rule | looks by page | confirmed faults, 6 pages | mean time |
+|---|---|---|---|---|---|
+| KaroX dev31 | 113 before the read, 117 after | 4.38 | 5.81 | 51 before the read, 34 after | 1866 s |
+| Claude Code | 118 | 7.41 | 7.41 | 31 | 932 s |
+
+- FRESH READ HELPS by the rule: +4 checks (needed +3), no run lost any. All four come from one run (gantt 1). The second measure agrees: confirmed faults fell on
+  each of the six pages (14 to 10, 12 to 7, 6 to 4, 6 to 3, 10 to 8, 3 to 2).
+- BEHIND CLAUDE CODE: the checks are level (one fewer), the looks are 3.0 lower by rule (allowed 0.5). Both KaroX snow globes ran into the limit of 3000 s and count 0;
+  by page alone the looks are 1.6 lower, so the verdict does not hang on the limit. Twice the time.
+- Looks per page (Claude, Neon): invoice KaroX 3/3.5, 6.5/6.5, Claude Code 6/7.5, 8/8.5; timeline 6/7, 6/6.5 against 7/8.5, 7.5/8; solitaire 5.5/7.5, 6.5/5.5 against
+  8/8.5, 6.5/6.5; snow globe 8/7.5, 4/3.5 against 7/7, 7.5/6.5.
+- Input: the timelines were tested mostly with real input (15 and 35 `steps`), solitaire 1 still mostly with made-up events (83 calls, 5 real drags).
+- Limits: the Claude judge was not fully blind on the first three tasks (had read KaroX logs and seen two pages while repairing checks), Neon was. The fault probes were
+  written from claims about these same pages; claims with two readings were left out; two solitaire probes were wrong at first and measured again (hidden layers caught the
+  pointer; a hint that shows only under the held card).
+- What the time goes to: KaroX writes 91-320 thousand tokens per page, Claude Code 58-108 thousand (7 runs counted).
+- Tools: desktop/probe/hunt.py, probe.py, prun.py, eval7.py (paths of the work folder D:/desk7).
