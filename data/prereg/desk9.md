@@ -1,0 +1,29 @@
+# desk9: KaroX that looks at its finished page, next to Claude Code, on new tasks (written 2026-12-24, before the run)
+Why: in desk7 KaroX was level with Claude Code on checks, 1.6 lower on looks by page and took twice the time. look8 (free) said that claims from pictures of the
+finished page make it look better (+0.84), and that a repair can also damage it. dev36 therefore
+1. asks the same model for two things at once before finishing: a read of the new files (as in dev31) and a look at pictures of the page (whole page, dark if the
+   page has a dark theme, 375 px), and gives the claims together with the pictures to the agent, once;
+2. after the repair compares the pictures before and after, once, and reports only what became worse.
+
+Run: karox36 (--final-check --fresh-read --fresh-look) and claude_code 2.1.354, GLM-5.3-Flash on FreeInference, one at a time, $0, 50 minutes at most, as in desk7.
+4 new tasks x 2 attempts x 2 arms = 16 runs, order alternating. No task was used while dev34-dev36 were made.
+Tasks: a week calendar, cinema seats, a drum machine (scripted checks) and a fairground carousel in 3D (looks only).
+Checks: calendar 24, seats 20, sequencer 21. Written from the task text. A page made by another model (Gemini Neon) from the same text passes all of them; of its 35 copies
+broken on purpose (desktop/probe/mut9.py) every one is noticed. At first one was not (a pattern that changes at the next step instead of the next bar), one made the
+calendar checks stop without a result, and one was not really broken; all three were corrected before the run.
+
+Measured
+A. Checks passed, of 130 per arm (a run without a page or at the limit: 0).
+B. Looks 0-10 by page, blind, two judges (Claude, Gemini Neon), as in desk7. The Claude judge opens no log and no page before the scores are written.
+C. Inside each karox36 run: checks and looks (Neon only) on the copy from before the read and look, and on the final page.
+D. Time, and tokens written.
+E. Faults: as in desk7 a hunt by Gemini Neon with every claim tried in a real browser; it is reported and changes no verdict.
+
+Rule
+- LOOK HELPS: over the karox36 runs with a copy, the mean gain in looks (C) is at least +0.5, at most a third of the pages got worse by more than 0.5, and the checks lose
+  at most 1 in sum. HARMS: the mean gain is below 0 or the checks lose 3 or more. Otherwise NOT SHOWN.
+- LEVEL WITH CLAUDE CODE: at most 3 checks fewer (A) and looks at most 0.5 lower (B, a run at the limit counts 0). AHEAD: at least 4 checks more and looks not lower, or
+  looks at least 0.5 higher and checks at most 1 fewer. Otherwise BEHIND.
+- Time decides nothing here but is told next to the verdict; more than 1.5 times Claude Code's time is called a loss in time.
+Limits known before: two pages per cell; the read and the look come together, so C says what both do, not the look alone; the tasks were written by the same hand as the
+checks; the model is one that sees pictures.

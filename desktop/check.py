@@ -1,5 +1,5 @@
 """Scripted checks of the front-end pages, only behaviour stated in the task texts.
-Usage: python desktop/check.py kanban|sales|sheet|golf|bikes|gantt|invoice|solitaire PAGE  -> one JSON line. Written for data/prereg/desk4.md, desk5.md and desk7.md before any page was opened."""
+Usage: python desktop/check.py kanban|sales|sheet|golf|bikes|gantt|invoice|solitaire|calendar|seats|sequencer PAGE  -> one JSON line. Written for data/prereg/desk4.md, desk5.md, desk7.md and desk9.md before any page was opened."""
 import csv, json, re, sys
 from collections import defaultdict
 from datetime import date, timedelta
@@ -528,6 +528,257 @@ def solitaire(b):
             s = spot(c); p.mouse.dblclick(s["x"] + s["width"] / 2, s["y"] + 12); wait(450)
         wait(1500); n = sum(len(pile(f"foundation-{i}")) for i in range(1, 5)); said = words() - before; t = p.locator(T("time")).first.inner_text(); wait(2300)
         return n == 52 and bool(said) and p.locator(T("time")).first.inner_text() == t and num("score") >= 520
+
+def calendar(b):
+    p = b.new_context(viewport={"width": 1280, "height": 1700}).new_page(); p.set_default_timeout(4000); p.on("pageerror", lambda e: errors.append(str(e)[:200])); p.on("dialog", lambda d: d.accept())
+    p.goto(page_file.as_uri()); w = lambda n=350: p.wait_for_timeout(n); w(700)
+    today = date.today(); mon = today - timedelta(days=today.weekday()); D = lambda i: mon + timedelta(days=i); at = lambda i, h: f"{D(i)}T{int(h):02d}:{round(h % 1 * 60):02d}"
+    ev = lambda t=None: p.locator(T("event") + (f'[data-title="{t}"]' if t else "")); times = lambda t: sorted((e[0][:16], e[1][:16]) for e in ev(t).evaluate_all("l => l.map(e => [e.dataset.start, e.dataset.end])"))
+    click = lambda n: (p.locator(T(n)).first.click(), w()); vis = lambda n: p.locator(T(n)).count() and p.locator(T(n)).first.is_visible()
+    col = lambda i: p.locator(f'{T("day")}[data-date="{D(i)}"]').first
+    def close():
+        if vis("panel"): p.keyboard.press("Escape"); w()
+    def fill(title=None, start=None, end=None, repeat=None, until=None, save=True):
+        for k, v in (("title", title), ("start", start), ("end", end)):
+            if v is not None: p.locator(T("field-" + k)).fill(v)
+        if repeat: p.locator(T("field-repeat")).select_option(repeat); w(100)
+        if until: p.locator(T("field-until")).fill(str(until))
+        if save: click("save-event")
+    def add(title, i, a, z, repeat=None, until=None): close(); click("new-event"); fill(title, at(i, a), at(i, z), repeat, until)
+    def grab(loc, edge=False):
+        loc.scroll_into_view_if_needed(); w(100); q = (loc.locator(T("resize-handle")) if edge else loc).bounding_box(); x, y = q["x"] + q["width"] / 2, q["y"] + (q["height"] / 2 if edge else min(q["height"] / 2, 14)); p.mouse.move(x, y); p.mouse.down(); return x, y
+    def drag(loc, days=0, hours=0.0, edge=False):
+        close(); x, y = grab(loc, edge); h = col(0).bounding_box()["height"] / 24; dx = col(1).bounding_box()["x"] - col(0).bounding_box()["x"]
+        p.mouse.move(x + 3, y + 4 * (1 if hours >= 0 else -1), steps=2); p.mouse.move(x + dx * days, y + h * hours, steps=14); w(120); p.mouse.up(); w()
+    def clear():
+        for _ in range(60):
+            if not ev().count(): return
+            close(); ev().first.click(force=True); w(150)
+            if not vis("panel"): ev().first.press("Enter"); w(150)
+            if vis("delete-event"): p.locator(T("delete-event")).first.click(); w(200)
+    box = lambda t, n=0: ev(t).nth(n).bounding_box(); apart = lambda a, z: a["x"] + a["width"] <= z["x"] + 1 or z["x"] + z["width"] <= a["x"] + 1 or a["y"] + a["height"] <= z["y"] + 1 or z["y"] + z["height"] <= a["y"] + 1
+    total = lambda i: float(p.locator(f'{T("day-total")}[data-date="{D(i)}"]').first.inner_text().strip().replace(",", "."))
+    @check("an example week with 8 events, two at the same time")
+    def _():
+        l = ev().evaluate_all("l => l.map(e => [e.dataset.start, e.dataset.end])"); return len(l) >= 8 and any(a[0] < z[1] and z[0] < a[1] for i, a in enumerate(l) for z in l[:i])
+    @check("Monday to Sunday of this week")
+    def _(): return p.locator(T("day")).evaluate_all("l => l.map(e => e.dataset.date)") == [str(D(i)) for i in range(7)]
+    try: clear()
+    except Exception as e: notes["clear"] = str(e).splitlines()[0][:160]
+    @check("add an event with the button")
+    def _(): add("Alpha", 1, 10, 11.5); return times("Alpha") == [(at(1, 10), at(1, 11.5))]
+    @check("it stands at its hours")
+    def _(): e, d = box("Alpha"), col(1).bounding_box(); return abs((e["y"] - d["y"]) / d["height"] - 10 / 24) < .006 and abs(e["height"] / d["height"] - 1.5 / 24) < .006 and e["x"] >= d["x"] - 1
+    @check("drag to another day and hour, the length stays")
+    def _(): drag(ev("Alpha"), 1, 1); return times("Alpha") == [(at(2, 11), at(2, 12.5))]
+    @check("dragging snaps to 15 minutes")
+    def _(): drag(ev("Alpha"), 0, 20 / 60); return times("Alpha") == [(at(2, 11.25), at(2, 12.75))]
+    @check("one drag is one undo step")
+    def _(): click("undo"); a = times("Alpha"); click("undo"); z = times("Alpha"); click("redo"); p.keyboard.press("Control+y"); w(); return a == [(at(2, 11), at(2, 12.5))] and z == [(at(1, 10), at(1, 11.5))] and times("Alpha") == [(at(2, 11.25), at(2, 12.75))]
+    @check("drag the lower edge")
+    def _(): drag(ev("Alpha"), 0, .75, True); return times("Alpha") == [(at(2, 11.25), at(2, 13.5))]
+    @check("at least 15 minutes long")
+    def _(): drag(ev("Alpha"), 0, -5, True); return times("Alpha") == [(at(2, 11.25), at(2, 11.5))]
+    @check("never out of the day")
+    def _():
+        add("Early", 3, 1, 2); drag(ev("Early"), 0, -3); a = times("Early") == [(at(3, 0), at(3, 1))]; add("Late", 3, 21, 22.5); drag(ev("Late"), 0, 1.45 + 1); return a and times("Late") == [(at(3, 22.25), at(3, 23.75))]
+    def sweep(i, a, z):
+        close(); d = col(i).bounding_box(); h = d["height"] / 24; x = d["x"] + d["width"] / 2; p.mouse.move(x, d["y"] + h * a + 2); p.mouse.down(); p.mouse.move(x, d["y"] + h * (a + z) / 2, steps=8); p.mouse.move(x, d["y"] + h * z - 2, steps=8); w(100); p.mouse.up(); w(400)
+    @check("drag over free space opens the panel with the times")
+    def _(): sweep(4, 13, 14.5); return vis("panel") and p.locator(T("field-start")).input_value()[:16] == at(4, 13) and p.locator(T("field-end")).input_value()[:16] == at(4, 14.5)
+    @check("Escape there leaves nothing, Save keeps it")
+    def _():
+        n = 3; close(); a = ev().count(); sweep(4, 13, 14.5); fill("Swept"); return a == n and times("Swept") == [(at(4, 13), at(4, 14.5))]
+    @check("Escape closes the panel without a change")
+    def _(): ev("Swept").first.click(); w(); o = vis("panel"); fill("Other", save=False); p.keyboard.press("Escape"); w(); return o and not vis("panel") and ev("Swept").count() == 1 and not ev("Other").count()
+    @check("an end before the start or on another day is refused")
+    def _():
+        t = times("Swept"); ok = True
+        for end in (at(4, 12), at(4, 13), at(5, 14)):
+            close(); ev("Swept").first.click(); w(); fill(end=end); ok = ok and vis("message") and len(p.locator(T("message")).first.inner_text().strip()) > 8 and times("Swept") == t
+        close(); return ok and times("Swept") == t
+    @check("daily until Friday, the last day included")
+    def _(): add("Daily", 0, 7, 7.5, "daily", D(4)); return times("Daily") == [(at(i, 7), at(i, 7.5)) for i in range(5)]
+    @check("dragging one showing moves all of them")
+    def _(): drag(ev("Daily").nth(2), 0, 2); return times("Daily") == [(at(i, 9), at(i, 9.5)) for i in range(5)]
+    @check("weekly, the last day included")
+    def _():
+        add("Weekly", 1, 16, 17, "weekly", D(15)); a = [times("Weekly")]
+        for _ in range(3): click("next-week"); a.append(times("Weekly"))
+        click("today"); return a == [[(at(i, 16), at(i, 17))] for i in (1, 8, 15)] + [[]]
+    @check("deleting one showing deletes all of them")
+    def _(): click("next-week"); ev("Weekly").first.click(); w(); click("delete-event"); a = ev("Weekly").count(); click("prev-week"); close(); z = ev("Weekly").count(); ev("Daily").nth(1).click(); w(); click("delete-event"); return a == z == 0 and ev("Daily").count() == 0
+    @check("overlapping events stand side by side")
+    def _():
+        clear(); add("O1", 5, 9, 12); add("O2", 5, 9, 10); add("O3", 5, 10, 11); add("O4", 5, 11.5, 13); add("Solo", 6, 9, 10); l = [box(f"O{i}") for i in range(1, 5)]; return all(apart(a, z) for i, a in enumerate(l) for z in l[:i]) and all(q["width"] > 12 for q in l)
+    @check("events that only touch keep the full width")
+    def _(): add("T1", 0, 9, 10); add("T2", 0, 10, 11); s = box("Solo")["width"]; return abs(box("T1")["width"] - s) < 3 and abs(box("T2")["width"] - s) < 3
+    @check("hours of a day, an overlap counts once")
+    def _(): a = total(5), total(0), total(1); add("S1", 1, 14, 14.25); add("S2", 1, 9, 11); add("S3", 1, 10, 12.5); return a == (4, 2, 0) and total(1) == 3.75
+    @check("text is never run as HTML")
+    def _(): t = '<img src=x onerror="window.hit=1">'; close(); click("new-event"); fill(t, at(3, 9), at(3, 10)); w(400); return not p.evaluate("window.hit") and t in p.locator("body").inner_text() + " ".join(ev().evaluate_all("l => l.map(e => e.textContent)"))
+    @check("everything is there after a reload")
+    def _(): f = lambda: sorted(map(tuple, ev().evaluate_all("l => l.map(e => [e.dataset.title, e.dataset.start, e.dataset.end])"))); a = f(); w(600); p.reload(); w(700); return len(a) >= 11 and f() == a
+    @check("no sideways scrolling at 375 px")
+    def _(): return no_sideways(p)
+
+def seats(b):
+    def new(fake=False):
+        p = b.new_context(viewport={"width": 1280, "height": 1000}).new_page(); p.set_default_timeout(4000); p.on("pageerror", lambda e: errors.append(str(e)[:200])); p.on("dialog", lambda d: d.accept())
+        if fake: p.clock.install()
+        p.goto(page_file.as_uri()); p.wait_for_timeout(500); return p
+    p = new(); w = lambda n=250: p.wait_for_timeout(n); S = lambda s: p.locator(f'{T("seat")}[data-seat="{s}"]').first
+    every = lambda st: sorted(p.locator(f'{T("seat")}[data-state="{st}"]').evaluate_all("l => l.map(e => e.dataset.seat)"), key=lambda s: (s[0], int(s[1:]))); num = lambda n: int(re.search(r"\d+", p.locator(T(n)).first.inner_text()).group())
+    def taken(*l): p.evaluate("l => { window.setTaken(l) }", list(l)); w()
+    def pick(*l):
+        for s in l: S(s).click(); w(80)
+    amt = lambda n: abs(money(p.locator(T(n)).first.inner_text())); msg = lambda: p.locator(T("message")).first.inner_text() if p.locator(T("message")).count() and p.locator(T("message")).first.is_visible() else ""
+    def kind(s, k): p.locator(f'{T("ticket")}[data-seat="{s}"]').locator(T("ticket-kind")).select_option(k); w(120)
+    price = lambda s: money(p.locator(f'{T("ticket")}[data-seat="{s}"]').locator(T("ticket-price")).first.inner_text())
+    def book(): p.locator(T("book")).first.click(force=True); w(400)
+    def booked(*l):  # was it accepted? a confirmation dialog is closed again
+        ok = p.locator(T("confirmation")).count() and p.locator(T("confirmation")).first.is_visible(); p.reload(); w(500); return bool(ok) and set(l) <= set(every("taken"))
+    def best(n): p.locator(T("best-count")).fill(str(n)); p.locator(T("best-seats")).click(); w(); return every("chosen")
+    row = lambda r, a, z: [f"{r}{i}" for i in range(a, z + 1)]
+    @check("96 seats, some taken")
+    def _(): n = len(every("taken")); return p.locator(T("seat")).count() == 96 and 0 < n < 80 and n + len(every("free")) == 96
+    @check("choose and let go")
+    def _(): taken(); pick("D4", "D5"); a = every("chosen"), num("count"); pick("D4"); return a == (["D4", "D5"], 2) and every("chosen") == ["D5"] and num("count") == 1
+    @check("the prices of the rows")
+    def _(): taken(); pick("B3", "C3", "F3", "G3", "H3"); return [price(s) for s in ("B3", "C3", "F3", "G3", "H3")] == [9, 11, 11, 14, 14] and amt("total") == 59
+    @check("reduced and child")
+    def _(): kind("B3", "reduced"); kind("G3", "child"); kind("C3", "child"); return (price("B3"), price("G3"), price("C3")) == (6.5, 7, 5.5) and amt("total") == 44
+    @check("10 % off from the sixth ticket on")
+    def _(): a = amt("total"); pick("B4"); return a == 44 and abs(amt("total") - 47.7) < .001 and abs(amt("discount") - 5.3) < .001
+    @check("a ninth seat is refused with a message")
+    def _(): taken(); pick(*row("D", 1, 8)); pick("D9"); return every("chosen") == row("D", 1, 8) and len(msg()) > 8
+    @check("a lonely seat between two is refused and named")
+    def _(): taken("C1"); pick("C3"); book(); m = msg(); c = p.locator(T("confirmation")); return "C2" in m and not (c.count() and c.first.is_visible()) and "C3" not in every("taken")
+    @check("the end of a block counts as missing")
+    def _(): taken(); pick("C5"); book(); a = "C6" in msg(); taken(); pick("C8"); book(); return a and "C7" in msg() and not {"C5", "C8"} & set(every("taken"))
+    @check("booking without a lonely seat works")
+    def _(): taken(); pick("C5", "C6", "C7"); book(); return booked("C5", "C6", "C7")
+    @check("a seat that was lonely before does not hinder")
+    def _(): taken("C1", "C3"); pick("C4"); book(); a = booked("C4"); taken("C1", "C3"); pick("C2"); book(); return a and booked("C2")
+    @check("the confirmation shows seats and total")
+    def _(): taken(); pick("G1", "G2"); book(); t = p.locator(T("confirmation")).first.inner_text(); booked(); return "G1" in t and "G2" in t and bool(re.search(r"28[.,]00", t))
+    @check("best seats in an empty hall")
+    def _():
+        want = {1: row("F", 6, 6), 2: row("F", 5, 6), 3: row("F", 4, 6), 4: row("F", 3, 6), 6: row("F", 1, 6), 7: row("F", 3, 9), 8: row("F", 3, 10)}; got = {}
+        for n in want: taken(); got[n] = best(n)
+        notes["best"] = str({n: got[n] for n in want if got[n] != want[n]}); return got == want
+    @check("best seats: the row order")
+    def _(): taken(*row("F", 1, 12)); a = best(2); taken(*row("F", 1, 12), *row("G", 1, 12)); z = best(2); taken(*row("F", 1, 12), *row("G", 1, 12), *row("E", 1, 12)); return a == row("G", 5, 6) and z == row("E", 5, 6) and best(2) == row("H", 5, 6)
+    @check("best seats leave no lonely seat")
+    def _(): taken("F3"); return best(2) == row("F", 7, 8)
+    @check("no best seats: it says so, the choice stays")
+    def _(): taken(); pick("A3"); a = best(5); return a == ["A3"] and len(msg()) > 8
+    @check("the choice survives a reload")
+    def _(): taken(); pick("D4", "D5"); w(400); p.reload(); w(500); return every("chosen") == ["D4", "D5"]
+    @check("one tab stop, arrows and space")
+    def _():
+        taken(); n = p.locator(T("seat")).evaluate_all("l => l.filter(e => e.tabIndex >= 0).length"); at = lambda: p.evaluate("document.activeElement?.closest('[data-seat]')?.dataset.seat")
+        pick("D4"); S("D4").focus(); p.keyboard.press("ArrowRight"); a = at(); p.keyboard.press("ArrowDown"); z = at(); p.keyboard.press("Space"); w(); return n == 1 and (a, z) == ("D5", "E5") and every("chosen") == ["D4", "E5"]
+    @check("no sideways scrolling at 375 px")
+    def _(): return no_sideways(p)
+    p = new(True); left = lambda: (lambda m: int(m[1]) * 60 + int(m[2]))(re.search(r"(\d+):(\d\d)", p.locator(T("time-left")).first.inner_text()))
+    @check("held for 5 minutes, then dropped with a message")
+    def _(): taken(); pick("D4"); a = left(); p.clock.run_for(120_000); z = left(); p.clock.run_for(185_000); w(); return 295 <= a <= 300 and 174 <= z <= 181 and every("chosen") == [] and len(msg()) > 8
+    @check("letting go stops the clock, a new choice starts at 5:00")
+    def _(): taken(); pick("D4"); p.clock.run_for(200_000); pick("D4"); p.clock.run_for(60_000); pick("D5"); a = left(); p.clock.run_for(150_000); return 294 <= a <= 300 and every("chosen") == ["D5"]
+
+HEAR = """(() => { const hits = window.__hits = []; for (const C of [window.AudioBufferSourceNode, window.OscillatorNode, window.ConstantSourceNode]) { const s = C.prototype.start; C.prototype.start = function (when, ...a) {
+ if (this.context instanceof AudioContext) hits.push([when || this.context.currentTime, this.context.currentTime]); return s.call(this, when, ...a) } }
+ const c = AudioNode.prototype.connect, taps = []; AudioNode.prototype.connect = function (to, ...a) {  // what really comes out: every way to the loudspeaker is tapped
+ if (to instanceof AudioDestinationNode && this.context instanceof AudioContext) { const t = new AnalyserNode(this.context, {fftSize: 8192}); c.call(this, t); taps.push(t) } return c.call(this, to, ...a) }
+ window.__loud = ms => new Promise(r => { let sum = 0, n = 0; const t0 = performance.now(), b = new Float32Array(8192), i = setInterval(() => { for (const t of taps) { t.getFloatTimeDomainData(b); for (const v of b) sum += v * v; n += b.length } if (performance.now() - t0 > ms) { clearInterval(i); r(Math.sqrt(sum / Math.max(n, 1))) } }, 100) }) })()"""
+def sequencer(b):
+    def new(url=None, ctx=None):
+        c = ctx or b.new_context(viewport={"width": 1280, "height": 1000}); p = c.new_page(); p.set_default_timeout(4000); p.on("pageerror", lambda e: errors.append(str(e)[:200])); p.on("dialog", lambda d: d.accept()); p.add_init_script(HEAR)
+        p.goto(url or page_file.as_uri()); p.wait_for_timeout(500); return p
+    p = new(); w = lambda n=150: p.wait_for_timeout(n); R = lambda i: p.locator(T("row")).nth(i); st = lambda i, k: R(i).locator(T("step")).nth(k); click = lambda n: (p.locator(T(n)).first.click(), w())
+    on = lambda i, a="on": "".join("x" if v == "true" else "." for v in R(i).locator(T("step")).evaluate_all(f"l => l.map(e => e.dataset.{a})")); grid = lambda: [on(i) for i in range(8)]; heard = lambda: [R(i).get_attribute("data-audible") for i in range(8)]
+    playing = lambda: p.locator(T("play")).first.get_attribute("data-playing") == "true"; state = lambda: "".join(p.locator(T("pattern-" + c)).first.get_attribute("data-state")[0] for c in "abcd")
+    def setto(n, v, loc=None): (loc or p).locator(T(n)).first.evaluate("(e, v) => { const d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value'); d.set.call(e, v); for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, {bubbles: true})) }", str(v)); w()
+    def paint(i, a, z): q, r = st(i, a).bounding_box(), st(i, z).bounding_box(); p.mouse.move(q["x"] + q["width"] / 2, q["y"] + q["height"] / 2); p.mouse.down(); p.mouse.move(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2, steps=20); p.mouse.up(); w()
+    def times(ms):  # when the sounds of the coming ms begin, one entry per moment
+        p.evaluate("window.__hits.length = 0"); w(ms); t = sorted(x[0] for x in p.evaluate("window.__hits")); return [v for i, v in enumerate(t) if not i or v - t[i - 1] > .004]
+    loud = lambda: p.evaluate("window.__loud(1200)")
+    gaps = lambda t: [z - a for a, z in zip(t, t[1:])]
+    def fresh_row():  # an empty pattern with one full row
+        if playing(): click("play")
+        click("pattern-a"); click("clear"); paint(0, 0, 15); setto("swing", 0); setto("tempo", 120)
+    @check("8 rows of 16, a groove in A, a variation in B, C and D empty")
+    def _():
+        if p.locator(T("row")).count() != 8 or p.locator(T("step")).count() != 128: return False
+        g = []
+        for c in "abcd": click("pattern-" + c); g.append(grid())
+        click("pattern-a"); n = ["".join(x).count("x") for x in g]; return n[0] >= 8 and n[1] >= 8 and g[0] != g[1] and n[2:] == [0, 0]
+    @check("clear, undo, redo")
+    def _(): a = grid(); click("clear"); e = "".join(grid()).count("x"); click("undo"); z = grid(); p.keyboard.press("Control+y"); w(); return e == 0 and z == a and "".join(grid()).count("x") == 0
+    @check("click a step on and off")
+    def _(): st(2, 5).click(); w(); a = on(2); st(2, 5).click(); w(); return a == "." * 5 + "x" + "." * 10 and on(2) == "." * 16
+    @check("paint several steps, one undo step")
+    def _(): paint(3, 2, 7); a = on(3); click("undo"); return a == "..xxxxxx........" and on(3) == "." * 16
+    @check("painting from a set step switches off")
+    def _(): paint(3, 0, 15); paint(3, 4, 9); return on(3) == "xxxx......xxxxxx"
+    @check("shift and click makes an accent and takes it back")
+    def _(): st(3, 0).click(modifiers=["Shift"]); w(); a = on(3, "accent"), on(3)[0]; st(3, 0).click(modifiers=["Shift"]); w(); return a == ("x" + "." * 15, "x") and on(3, "accent") == "." * 16 and on(3)[0] == "x"
+    @check("play and stop with button and space")
+    def _(): click("play"); a = playing(); click("play"); z = playing(); p.evaluate("document.activeElement?.blur()"); p.keyboard.press("Space"); w(); s = playing(); p.keyboard.press("Space"); w(); return a and not z and s and not playing()
+    fresh_row(); click("play")
+    @check("120 beats: a step every 125 ms, steady")
+    def _(): w(400); g = gaps(times(2500)); notes["steady"] = str([round(x, 4) for x in g[:6]]); return len(g) >= 15 and all(abs(x - .125) < .003 for x in g)
+    @check("no stumbling while the page is busy")
+    def _():
+        p.evaluate("window.__busy = setInterval(() => { const t = performance.now(); while (performance.now() - t < 50); }, 180)"); w(300); t = times(2500); late = [round(h[1] - h[0], 3) for h in p.evaluate("window.__hits") if h[1] - h[0] > .005]; p.evaluate("clearInterval(window.__busy)"); return len(t) >= 15 and all(abs(x - .125) < .003 for x in gaps(t)) and not late
+    @check("the heard step is marked and moves")
+    def _():
+        s = p.evaluate("""() => new Promise(r => { const o = [], t = performance.now(); (function f() { const l = [...document.querySelectorAll('[data-testid=row]')][0].querySelectorAll('[data-testid=step]'); const n = [...l].findIndex(e => e.dataset.now === 'true'); if (n >= 0 && n !== o.at(-1)) o.push(n); performance.now() - t > 1500 ? r(o) : requestAnimationFrame(f) })() })""")
+        return 9 <= len(s) <= 14 and all((z - a) % 16 == 1 for a, z in zip(s, s[1:]))
+    @check("the tempo changes while it plays")
+    def _(): setto("tempo", 180); w(500); g = gaps(times(1500)); setto("tempo", 120); w(500); return len(g) >= 12 and all(abs(x - 1 / 12) < .003 for x in g)
+    @check("full swing: every second step a third later")
+    def _(): setto("swing", 100); w(500); g = gaps(times(2500)); setto("swing", 0); w(500); s = sorted(g); n = len(g) // 2; return len(g) >= 14 and all(abs(x - .125 * 2 / 3) < .004 for x in s[:n - 1]) and all(abs(x - .125 * 4 / 3) < .004 for x in s[n + 1:])
+    @check("a muted row is silent")
+    def _(): o = loud(); R(0).locator(T("mute")).click(); w(900); a = loud(); h = heard(); R(0).locator(T("mute")).click(); w(900); z = loud(); notes["loud"] = str([round(x, 5) for x in (o, a, z)]); return min(o, z) > .001 and a < min(o, z) / 50 and h == ["false"] + ["true"] * 7
+    @check("an accent is louder, volume 0 is silent")
+    def _():
+        old = R(0).locator(T("volume")).input_value(); setto("volume", 50, R(0)); w(700); a = loud()
+        for k in range(16): st(0, k).click(modifiers=["Shift"])
+        w(700); z = loud(); setto("volume", 0, R(0)); w(900); q = loud(); setto("volume", old, R(0))
+        for k in range(16): st(0, k).click(modifiers=["Shift"])
+        notes["accent"] = str([round(x, 5) for x in (a, z, q)]); return a > .0005 and z > a * 1.05 and q < a / 50
+    @check("solo, and mute wins over solo")
+    def _():
+        R(1).locator(T("solo")).click(); w(900); a = heard(), loud() < .0005; R(0).locator(T("solo")).click(); w(); z = heard(); R(0).locator(T("mute")).click(); w(); c = heard()
+        for i, n in ((0, "mute"), (0, "solo"), (1, "solo")): R(i).locator(T(n)).click(); w()
+        return a == (["false", "true"] + ["false"] * 6, True) and z == ["true"] * 2 + ["false"] * 6 and c == ["false", "true"] + ["false"] * 6 and heard() == ["true"] * 8
+    @check("a pattern waits for the next bar")
+    def _():
+        p.wait_for_function("document.querySelector('[data-testid=row]').querySelectorAll('[data-testid=step]')[3].dataset.now === 'true'"); p.locator(T("pattern-c")).click(); w(600); a = state(); w(2000); z = state(); return a[0] == "s" and a[2] == "w" and z == "iisi"
+    if playing(): click("play")
+    @check("copy into another pattern, undo")
+    def _(): click("pattern-a"); g = grid(); click("copy-to-d"); click("pattern-d"); a = grid(); click("undo"); click("pattern-d"); return a == g and "".join(g).count("x") == 16 and "".join(grid()).count("x") == 0
+    look = lambda: (grid(), [on(i, "accent") for i in range(8)], heard(), p.locator(T("tempo")).first.input_value(), p.locator(T("swing")).first.input_value(), [R(i).locator(T("volume")).input_value() for i in range(8)])
+    def link():
+        click("pattern-a"); st(4, 3).click(); st(4, 3).click(modifiers=["Shift"]); setto("tempo", 97); setto("swing", 35); setto("volume", 40, R(2)); R(5).locator(T("mute")).click(); w(); click("share"); w(300); return p.locator(T("share-link")).first.input_value()
+    keep = {}
+    @check("a shared link gives exactly the same")
+    def _():
+        nonlocal p
+        old = p; keep["url"] = u = link(); a = look(); p = new(u); z = look(); p.close(); p = old; return "#" in u and a == z and a[3] == "97" and a[0][4][3] == "x" and a[1][4][3] == "x"
+    @check("the last state is there after a reload")
+    def _(): a = look(); w(500); p.goto("about:blank"); p.goto(page_file.as_uri()); w(500); return look() == a
+    @check("a broken link does no harm and is said")
+    def _():
+        nonlocal p
+        old = p; ok = True; h = keep["url"].split("#", 1)[1]
+        for bad in ("%E0%A4%A", h[: len(h) // 2], "x" * 40):
+            p = new(page_file.as_uri() + "#" + bad); m = p.locator(T("message")); ok = ok and p.locator(T("step")).count() == 128 and "".join(grid()).count("x") >= 8 and m.count() and m.first.is_visible() and len(m.first.inner_text().strip()) > 8; p.close()
+        p = old; return ok
+    @check("no sideways scrolling at 375 px")
+    def _(): return no_sideways(p)
 
 
 with sync_playwright() as pw:

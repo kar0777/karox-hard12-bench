@@ -30,3 +30,8 @@ Result: pictures 5.5 -> 6.9 (Claude Code 6.7, ZCode 7.5), checks unchanged at 67
 Timeline, invoice, solitaire (scripted checks) and a snow globe (looks only). dev31 checks with real mouse and keyboard input and has its finished
 files read once more against the task.
 Result: checks 117 and 118 of 118, looks 5.8 and 7.4, time 1866 and 932 s: behind Claude Code. The fresh read helps: confirmed faults 51 -> 34 (Claude Code 31).
+
+## A look at the finished page (data/prereg/look8.md, desk9.md)
+Claims from pictures of the finished page, given to KaroX once, made 8 finished pages look better: +0.84 on average, two timelines worse, checks unchanged.
+dev36 has this built in (`--fresh-look`) and compares the pictures again after the repair. desk9: dev36 and Claude Code on a week calendar, cinema seats,
+a drum machine and a carousel.

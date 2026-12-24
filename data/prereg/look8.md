@@ -17,3 +17,22 @@ Rule
 - Otherwise it is dropped or changed first; no duel.
 Limits known before: the second wording was made after seeing the claims of the first on these pages; no arm "one more pass without claims", so a gain says that the pass
 with claims helps, not how much of it is due to the pictures.
+
+## Result (2026-12-24, run 51613026344, 8 of 8 jobs, $0)
+| page | looks before | looks after | seconds |
+|---|---|---|---|
+| invoice 1 | 4.5 | 8.5 | 235 |
+| invoice 2 | 7.5 | 8.5 | 635 |
+| gantt 1 | 7.75 | 5.5 | 224 |
+| gantt 2 | 7.75 | 7 | 96 |
+| solitaire 1 | 6.75 | 8.25 | 1525 |
+| solitaire 2 | 5.5 | 8 | 527 |
+| snowglobe 1 | 8 | 8.25 | 654 |
+| snowglobe 2 | 3.75 | 4.25 | 2177 |
+
+- HELPS by the rule: mean gain +0.84 (needed +0.7), 6 of 8 pages not worse (needed 5), checks 117 before and after.
+- The gain leans on one page: without invoice 1 it is +0.39.
+- Both timelines came out worse, and the repair did it: link lines left behind, columns without dates.
+- One solitaire page passed 16 of 17 while the PC was loaded, then 17 of 17 three times; counted as 17.
+- Built in after this as `--fresh-look` (dev35). dev36 looks once more after the repair and compares the pictures before and after; on the two damaged timelines
+  this names both real damages. Tried in a new duel: desk9.md.

@@ -1,4 +1,4 @@
-"""Blind picture sheets (data/prereg/desk4.md, desk5.md, desk7.md). Usage: python desktop/blind.py ARTIFACTS OUT TASK
+"""Blind picture sheets (data/prereg/desk4.md, desk5.md, desk7.md, desk9.md). Usage: python desktop/blind.py ARTIFACTS OUT TASK
 ARTIFACTS holds desktop-<task>.<arm>-<n>/result.html. Writes OUT/<task>/<letter>.png (one sheet per page), <letter>.json (errors, fps) and, apart from
 them, OUT/key-<task>.json, which stays closed until every score is written down."""
 import json, random, sys
@@ -10,7 +10,7 @@ pages = sorted(src.glob(f"desktop-{task}.*")); random.SystemRandom().shuffle(pag
 (out / task).mkdir(parents=True, exist_ok=True)
 (out / f"key-{task}.json").write_text(json.dumps({chr(65 + i): p.name for i, p in enumerate(pages)}))
 SCENES = ("lighthouse", "clockwork", "tram")
-MOUSE_SCENES = ("snowglobe",)  # the task text names no window.app: the camera is moved like a visitor does it
+MOUSE_SCENES = ("snowglobe", "carousel")  # the task text names no window.app: the camera is moved like a visitor does it
 CAM = """([k, turn, up]) => { const {camera: c, controls: o} = window.app; const w = window; w.__p ??= c.position.clone(); w.__t ??= o.target.clone();
  const v = w.__p.clone().sub(w.__t), s = Math.sin(turn), q = Math.cos(turn); o.minDistance = 0; const d = v.length() * k;
  const x = v.x * q + v.z * s, z = -v.x * s + v.z * q; v.set(x, v.y * up, z).setLength(d); c.position.copy(w.__t).add(v); o.update() }"""
@@ -38,7 +38,11 @@ def shoot(b, page, letter):
             p.mouse.move(640, 400); [(p.mouse.wheel(0, wheel), p.wait_for_timeout(60)) for _ in range(12) if wheel]; p.wait_for_timeout(1500)
         for name, a in (("close", (0, 0, -240)), ("side", (-420, 0, 0)), ("wide back", (-420, -60, 240))):
             safely(name, lambda: look(*a)); snap(p, name)
-        p = new(); safely("shake", lambda: p.locator('[data-testid="shake"]').first.click()); p.wait_for_timeout(1500); snap(p, "shaken")
+        if task == "snowglobe": p = new(); safely("shake", lambda: p.locator('[data-testid="shake"]').first.click()); p.wait_for_timeout(1500); snap(p, "shaken")
+        else:
+            p = new(); safely("ride", lambda: p.locator('[data-testid="ride"]').first.click()); p.wait_for_timeout(5000); snap(p, "after the button")
+            safely("night", lambda: p.locator('[data-testid="time-of-day"]').first.evaluate("e => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, e.max); for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, {bubbles: true})) }")); p.wait_for_timeout(2500); snap(p, "night")
+            safely("night close", lambda: look(0, 0, -240)); snap(p, "night close")
         p = new(w=375, h=800); snap(p, "phone")
     elif task in SCENES:
         p = new(); snap(p, "start"); fps = p.evaluate(FPS)
@@ -50,7 +54,7 @@ def shoot(b, page, letter):
         p.wait_for_timeout(4000); snap(p, "state2")
     else:
         for name, kw in (("light", dict(color_scheme="light")), ("dark", dict(color_scheme="dark")), ("phone", dict(w=375, h=800, color_scheme="light"))):
-            p = new(**kw); snap(p, name, full=task in ("sales", "bikes") or task == "invoice" and name != "phone")
+            p = new(**kw); snap(p, name, full=task in ("sales", "bikes") or task in ("invoice", "seats", "sequencer") and name != "phone")
         p = new(color_scheme="light")
         if task == "kanban": safely("dialog", lambda: p.locator('[data-testid="card"]').first.click())
         elif task == "sheet": safely("range", lambda: (p.locator('[data-testid="cell-A2"]').click(), [p.keyboard.press(k) for k in ("ArrowRight", *["Shift+ArrowDown"] * 3)]))
@@ -59,6 +63,9 @@ def shoot(b, page, letter):
         elif task == "gantt": safely("panel", lambda: p.locator('[data-testid="task-bar"]').nth(1).click())
         elif task == "invoice": safely("edited", lambda: (p.locator('[data-testid="discount"]').fill("10"), p.locator('[data-testid="line-qty"]').first.fill("abc"), p.keyboard.press("Tab")))
         elif task == "solitaire": safely("play", lambda: (lambda q: [(p.mouse.click(q["x"] + 15, q["y"] + 15), p.wait_for_timeout(450)) for _ in range(3)])(p.locator('[data-pile="stock"]:not([data-card])').first.bounding_box()))
+        elif task == "calendar": safely("panel", lambda: p.locator('[data-testid="event"]').nth(2).click())
+        elif task == "seats": safely("chosen", lambda: (p.locator('[data-testid="best-count"]').fill("6"), p.locator('[data-testid="best-seats"]').click(), p.locator('[data-testid="ticket-kind"]').first.select_option("child")))
+        elif task == "sequencer": safely("playing", lambda: (p.locator('[data-testid="solo"]').nth(1).click(), p.locator('[data-testid="play"]').first.click(), p.wait_for_timeout(700), p.locator('[data-testid="pattern-b"]').first.click()))
         else: safely("filter", lambda: p.locator('[data-testid="filter-category"]').select_option(index=2)); safely("hover", lambda: p.locator('[data-testid="chart-month"]').hover())
         p.wait_for_timeout(600); snap(p, "state2")
     W, H = 900, 563; sheet = Image.new("RGB", (W * 2, H * ((len(shots) + 1) // 2)), "#808080")
