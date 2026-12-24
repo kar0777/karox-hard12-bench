@@ -12,7 +12,7 @@ T = lambda n: f'[data-testid="{n}"]'
 def check(name):
     def deco(f):
         try: res[name] = bool(f())
-        except Exception as e: res[name] = False; notes[name] = str(e).splitlines()[0][:160]
+        except Exception as e: res[name] = False; notes[name] = (str(e) or repr(e)).splitlines()[0][:160]
         return f
     return deco
 
@@ -28,7 +28,7 @@ def fresh(b, **kw):
     p.goto(page_file.as_uri()); p.wait_for_timeout(500); return p
 
 def no_sideways(p):
-    p.set_viewport_size({"width": 375, "height": 800}); p.wait_for_timeout(400)
+    p.set_viewport_size({"width": 375, "height": 800}); p.wait_for_timeout(1300)  # a layout may glide
     ok = p.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"); p.set_viewport_size({"width": 1280, "height": 800}); p.wait_for_timeout(200); return ok
 
 def kanban(b):
@@ -453,7 +453,11 @@ def invoice(b):
 
 def solitaire(b):
     p = fresh(b); wait = lambda n=700: p.wait_for_timeout(n); RED = "HD"
-    def pile(n): return [tuple(x) for x in p.locator(f'[data-pile="{n}"]').first.evaluate("e => [...e.querySelectorAll('[data-card]')].map(c => [c.dataset.card, c.dataset.face])")]
+    PILE = lambda n: f'[data-pile="{n}"]:not([data-card])'
+    def pile(n):  # the cards of a pile from the bottom: inside the pile, or beside it with the pile's name on the card (then the z order counts)
+        return [tuple(x) for x in p.evaluate("""n => { const own = e => e.dataset.pile || e.parentElement?.closest('[data-pile]')?.dataset.pile, z = e => +getComputedStyle(e).zIndex || 0;
+            const c = [...document.querySelectorAll('[data-card]')].filter(e => own(e) === n); if (c.some(e => !e.parentElement.closest('[data-pile]'))) c.sort((a, b) => z(a) - z(b));
+            return c.map(e => [e.dataset.card, e.dataset.face]) }""", n)]
     ups = lambda n: [c for c, s in pile(n) if s == "up"]; num = lambda n: int(re.search(r"\d+", p.locator(T(n)).first.inner_text()).group())
     everything = lambda: {n: pile(n) for n in ["stock", "waste"] + [f"foundation-{i}" for i in range(1, 5)] + [f"tableau-{i}" for i in range(1, 8)]}
     def deal(tops, stock=()):  # tops: pile -> its cards from the bottom; the rest is filled with the cards that are left, high ones first
@@ -462,11 +466,11 @@ def solitaire(b):
         out += left + list(stock); assert len(out) == 52 == len(set(out)); p.evaluate("c => { window.deal(c) }", out); wait(1200); return out
     spot = lambda c: p.locator(f'[data-card="{c}"]').first.bounding_box()
     def drag(c, target):
-        s = spot(c); x, y = s["x"] + s["width"] / 2, s["y"] + min(10, s["height"] / 6); d = spot(target) if re.match(r"\d|[AJQK][SHDC]", target) else p.locator(f'[data-pile="{target}"]').first.bounding_box()
+        s = spot(c); x, y = s["x"] + s["width"] / 2, s["y"] + min(10, s["height"] / 6); d = spot(target) if re.match(r"\d|[AJQK][SHDC]", target) else p.locator(PILE(target)).first.bounding_box()
         tx, ty = d["x"] + d["width"] / 2, d["y"] + min(d["height"] / 2, s["height"] / 2)
         p.mouse.move(x, y); p.mouse.down(); p.mouse.move(x + 6, y + 6, steps=4); p.mouse.move(tx, ty, steps=14); wait(100); p.mouse.up(); wait()
     def click(sel): p.locator(sel).first.click(); wait(500)
-    def stock(): s = p.locator('[data-pile="stock"]').first.bounding_box(); p.mouse.click(s["x"] + s["width"] / 2, s["y"] + s["height"] / 2); wait(500)
+    def stock(): s = p.locator(PILE("stock")).first.bounding_box(); p.mouse.click(s["x"] + s["width"] / 2, s["y"] + s["height"] / 2); wait(500)
     @check("a new game is dealt right")
     def _(): e = everything(); return all(len(e[f"tableau-{i}"]) == i and [s for _, s in e[f"tableau-{i}"]] == ["down"] * (i - 1) + ["up"] for i in range(1, 8)) and len(e["stock"]) == 24 and len({c for v in e.values() for c, _ in v}) == 52
     @check("deal takes the given cards")

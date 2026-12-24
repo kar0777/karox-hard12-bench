@@ -58,7 +58,7 @@ def shoot(b, page, letter):
         elif task == "bikes": safely("empty form", lambda: p.locator("form").last.locator("button[type=submit], button:not([type]), input[type=submit]").last.click())
         elif task == "gantt": safely("panel", lambda: p.locator('[data-testid="task-bar"]').nth(1).click())
         elif task == "invoice": safely("edited", lambda: (p.locator('[data-testid="discount"]').fill("10"), p.locator('[data-testid="line-qty"]').first.fill("abc"), p.keyboard.press("Tab")))
-        elif task == "solitaire": safely("play", lambda: [(p.locator('[data-pile="stock"]').click(position={"x": 15, "y": 15}), p.wait_for_timeout(450)) for _ in range(3)])
+        elif task == "solitaire": safely("play", lambda: (lambda q: [(p.mouse.click(q["x"] + 15, q["y"] + 15), p.wait_for_timeout(450)) for _ in range(3)])(p.locator('[data-pile="stock"]:not([data-card])').first.bounding_box()))
         else: safely("filter", lambda: p.locator('[data-testid="filter-category"]').select_option(index=2)); safely("hover", lambda: p.locator('[data-testid="chart-month"]').hover())
         p.wait_for_timeout(600); snap(p, "state2")
     W, H = 900, 563; sheet = Image.new("RGB", (W * 2, H * ((len(shots) + 1) // 2)), "#808080")

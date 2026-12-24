@@ -38,3 +38,7 @@ Added 2026-12-24 with 3 of 16 pages finished (21 of 21 each), because the checks
 E. Fault hunt, a second measure that does not change the rule above. For every page of the three checked tasks Gemini Neon gets the task and the page under a
    letter, without the maker's name, and lists behaviour that breaks the words of the task. Each claim is tried in a real browser; only confirmed ones count,
    each fault once per page. Reported as confirmed faults per page and arm. KaroX's copies from before the fresh read are hunted in the same way.
+Changed 2026-12-24 after solitaire.claude_code-2 (2 of 17, now 17 of 17), for all pages alike: the solitaire checks looked for the cards inside the pile's
+element; the task only asks for data-pile on each pile, and this page puts the cards beside the piles with the pile's name on the card. Both are read now. The
+page is given 1.3 s instead of 0.4 s after the window gets narrow (its cards glide there). All finished pages were checked again with this version, the pages
+broken on purpose are still noticed. Three of the four changes to the checks after pages were seen were in favour of Claude Code, one touched both arms.
