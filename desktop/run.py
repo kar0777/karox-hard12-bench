@@ -1,5 +1,5 @@
 """One run of a coding CLI as on an ordinary PC. Usage: python desktop/run.py OUT_DIR ARM TASK (key in LANE_KEY).
-ARM: karox | karoxmax (thinking effort max sent) | claude_code | zcode. Every arm gets the same task text, model, endpoint, folder, Chrome and open internet, and its own defaults."""
+ARM: karox | karoxmax (thinking effort max sent) | karoxNN (the devNN wheel) | claude_code | zcode. Every arm gets the same task text, model, endpoint, folder, Chrome and open internet, and its own defaults."""
 import json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 
@@ -17,11 +17,11 @@ if (here / "tasks" / cfg["task"]).is_dir(): shutil.copytree(here / "tasks" / cfg
 env = {k: v for k, v in os.environ.items() if not re.match(r"(?i)(GITHUB_|RUNNER_|ACTIONS_|CI$|LANE_KEY$)", k)}
 task = (here / "tasks" / f"{cfg['task']}.md").read_text(encoding="utf-8")
 site, model, stdin = cfg["site"], cfg["model"], None
-if arm in ("karox", "karoxmax"):
+if arm.startswith("karox"):  # karoxNN: that dev wheel, the karox flags
     env["KAROX_API_KEY"] = key
     stdin = task
     cmd = ["karox", "run", "--json", "--provider", "openai-chat", "--base-url", site + "/v1", "--api-key-env", "KAROX_API_KEY", "--model", model,
-           "--context-window", str(cfg["context_window"]), "--approve-dangerous", "allow", *cfg[arm + "_flags"], "-"]
+           "--context-window", str(cfg["context_window"]), "--approve-dangerous", "allow", *cfg.get(arm + "_flags", cfg["karox_flags"]), "-"]
 elif arm == "claude_code":
     names = ["ANTHROPIC_MODEL", "ANTHROPIC_SMALL_FAST_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
              "ANTHROPIC_DEFAULT_OPUS_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"]

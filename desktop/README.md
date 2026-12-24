@@ -25,3 +25,7 @@ Lighthouse, clock movement, kanban, sales dashboard: KaroX dev27 is behind both 
 ## KaroX dev29 (data/prereg/desk5.md)
 Four new tasks and the four above again, KaroX only, now that it asks for a thinking level itself.
 Result: pictures 5.5 -> 6.9 (Claude Code 6.7, ZCode 7.5), checks unchanged at 67/78 (rivals 78 and 74), 3x the time: not proven by the rule.
+
+## KaroX dev31 and Claude Code on four new tasks (data/prereg/desk7.md)
+Timeline, invoice, solitaire (scripted checks) and a snow globe (looks only). dev31 checks with real mouse and keyboard input and has its finished
+files read once more against the task.

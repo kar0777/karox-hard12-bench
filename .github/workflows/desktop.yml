@@ -42,6 +42,7 @@ jobs:
           t="${RUN%%.*}"; arm="${RUN#*.}"; arm="${arm%-*}"; echo "TASK=$t" >> "$GITHUB_ENV"; echo "ARM=$arm" >> "$GITHUB_ENV"
           case "$arm" in
           karox|karoxmax) python -m pip install -q "wheels/$(get karox_wheel)"; karox --version ;;
+          karox[0-9]*) python -m pip install -q "wheels/karox6-6.0.0b8.dev${arm#karox}-py3-none-any.whl"; karox --version ;;
           claude_code) npm i -g --silent "@anthropic-ai/claude-code@$(get claude_code)"; claude --version ;;
           zcode)
             npm i -g --silent pnpm@10.33.2

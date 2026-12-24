@@ -1,7 +1,8 @@
 """Scripted checks of the front-end pages, only behaviour stated in the task texts.
-Usage: python desktop/check.py kanban|sales|sheet|golf|bikes PAGE  -> one JSON line. Written for data/prereg/desk4.md and desk5.md before any page was opened."""
+Usage: python desktop/check.py kanban|sales|sheet|golf|bikes|gantt|invoice|solitaire PAGE  -> one JSON line. Written for data/prereg/desk4.md, desk5.md and desk7.md before any page was opened."""
 import csv, json, re, sys
 from collections import defaultdict
+from datetime import date, timedelta
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 task, page_file = sys.argv[1], Path(sys.argv[2]).resolve()
@@ -302,6 +303,220 @@ def bikes(b):
         return len(f.inner_text()) > n or p.evaluate("!!document.querySelector('form :invalid') && document.activeElement.matches(':invalid')")
     @check("still with reduced motion")
     def _(): q = fresh(b, reduced_motion="reduce"); q.wait_for_timeout(500); return q.evaluate("document.getAnimations().filter(a => a.playState === 'running' && a.effect.getComputedTiming().iterations === Infinity && a.effect.getComputedTiming().duration > 1).length") == 0
+
+
+def gantt(b):
+    p = fresh(b); D = lambda s: date.fromisoformat(s); day = lambda n: timedelta(days=n)
+    bar = lambda n: p.locator(f'{T("task-bar")}[data-name="{n}"]').first
+    names = lambda: p.locator(T("task-bar")).evaluate_all("e => e.map(x => x.dataset.name)")
+    span = lambda n: (D(bar(n).get_attribute("data-start")), D(bar(n).get_attribute("data-end")))
+    txt = lambda n: p.locator(T(n)).first.inner_text().strip(); number = lambda n: int(re.search(r"-?\d+", txt(n)).group())
+    wait = lambda n=350: p.wait_for_timeout(n)
+    def fill(name=None, start=None, length=None, progress=None, pred=None):
+        for k, v in (("name", name), ("start", start), ("length", length), ("progress", progress)):
+            if v is not None: p.locator(T("field-" + k)).fill(str(v))
+        if pred is not None: p.locator(T("field-predecessors")).select_option(label=pred)
+        p.locator(T("save-task")).click(); wait()
+    def close():
+        if p.locator(T("panel")).first.is_visible(): p.keyboard.press("Escape"); wait()
+    def add(name, start, length, progress=0, pred=None): close(); p.locator(T("add-task")).first.click(); wait(); fill(name, start, length, progress, pred or [])
+    def edit(n, **kw): close(); bar(n).scroll_into_view_if_needed(); bar(n).click(); wait(); fill(**kw)
+    def pull(n, days, edge=False):  # drags with the real mouse by whole days, measured on the bar itself
+        close(); bar(n).scroll_into_view_if_needed(); wait(150); a, z = span(n); w = bar(n).bounding_box(); step = w["width"] / ((z - a).days + 1)
+        if edge: h = bar(n).locator(T("resize-handle")).bounding_box(); x, y = h["x"] + h["width"] / 2, h["y"] + h["height"] / 2
+        else: x, y = w["x"] + min(w["width"] / 2, step * .5), w["y"] + w["height"] / 2
+        p.mouse.move(x, y); p.mouse.down(); p.mouse.move(x + step * days / 2, y, steps=6); p.mouse.move(x + step * days, y, steps=6); wait(100); p.mouse.up(); wait()
+    @check("starts with 7 tasks")
+    def _(): return len(names()) == 7
+    @check("summary fits the first example")
+    def _():
+        s = [span(n) for n in names()]; a, z = min(x[0] for x in s), max(x[1] for x in s); return txt("project-start") == str(a) and txt("project-end") == str(z) and number("project-length") == (z - a).days + 1
+    def clean():
+        for _ in range(12):
+            if not p.locator(T("task-bar")).count(): break
+            close(); x = p.locator(T("task-bar")).first; x.scroll_into_view_if_needed(); x.click(); wait(); p.locator(T("delete-task")).click(); wait()
+        close(); return p.locator(T("task-bar")).count() == 0
+    @check("tasks can be deleted")
+    def _(): return clean()
+    @check("add a task: three days from March 3 end on March 5")
+    def _(): add("A", "2026-03-03", 3, 50); return span("A") == (D("2026-03-03"), D("2026-03-05"))
+    @check("a successor starts on the first allowed day")
+    def _(): add("B", "2026-03-01", 2, 0, ["A"]); add("C", "2026-03-12", 2, 10, ["B"]); return span("B") == (D("2026-03-06"), D("2026-03-07")) and span("C")[0] == D("2026-03-12")
+    @check("progress weighted by length")
+    def _(): return number("project-progress") == 24 and number("project-length") == 11  # (3*50 + 2*0 + 2*10) / 7 = 24.3, without weights 20
+    @check("drag moves by whole days")
+    def _(): pull("A", 2); return span("A") == (D("2026-03-05"), D("2026-03-07"))
+    @check("successors move just as far as needed")
+    def _(): return span("B") == (D("2026-03-08"), D("2026-03-09")) and span("C")[0] == D("2026-03-12")
+    @check("one drag is one step of undo and redo")
+    def _():
+        p.locator(T("undo")).click(); wait(); a = span("A")[0] == D("2026-03-03") and span("B")[0] == D("2026-03-06"); p.keyboard.press("Control+y"); wait(); return a and span("A")[0] == D("2026-03-05") and span("B")[0] == D("2026-03-08")
+    @check("longer by dragging the edge, along the chain")
+    def _(): pull("A", 4, True); return span("A") == (D("2026-03-05"), D("2026-03-11")) and span("B") == (D("2026-03-12"), D("2026-03-13")) and span("C") == (D("2026-03-14"), D("2026-03-15"))
+    @check("successors do not move back by themselves")
+    def _(): pull("A", -4, True); return span("A")[1] == D("2026-03-07") and span("B")[0] == D("2026-03-12") and span("C")[0] == D("2026-03-14")
+    @check("dragged too early: first allowed day")
+    def _(): pull("B", -8); return span("B") == (D("2026-03-08"), D("2026-03-09"))
+    @check("bars still open after a drag")
+    def _(): close(); bar("B").click(); wait(); a = p.locator(T("panel")).first.is_visible() and p.locator(T("field-name")).input_value() == "B"; close(); return a
+    @check("a circle is refused with a message")
+    def _():
+        edit("A", pred=["C"]); m = p.locator(T("message")).first; a = m.is_visible() and len(m.inner_text().strip()) > 5; close(); return a and span("A") == (D("2026-03-05"), D("2026-03-07"))
+    @check("Escape changes nothing")
+    def _(): bar("A").click(); wait(); p.locator(T("field-name")).fill("ZZZ"); p.keyboard.press("Escape"); wait(); return "ZZZ" not in names() and "A" in names() and not p.locator(T("panel")).first.is_visible()
+    @check("two predecessors: after the later one")
+    def _(): add("E", "2026-03-20", 5); add("F", "2026-03-01", 1, 0, ["A", "E"]); return span("F")[0] == D("2026-03-25")
+    @check("deleting a task removes its links")
+    def _(): bar("E").scroll_into_view_if_needed(); bar("E").click(); wait(); p.locator(T("delete-task")).click(); wait(); pull("F", -3); return span("F")[0] == D("2026-03-22")
+    @check("across the end of a month")
+    def _(): add("G", "2026-02-27", 4); return span("G")[1] == D("2026-03-02") and txt("project-start") == "2026-02-27"
+    @check("typed text is not run as HTML")
+    def _(): x = "<img src=x onerror=window.__hit=1>"; add(x, "2026-03-10", 2); return x in names() and not p.evaluate("window.__hit")
+    @check("kept after a reload")
+    def _(): s = {n: span(n) for n in "ABCFG"}; p.reload(); wait(700); return s == {n: span(n) for n in "ABCFG"}
+    @check("no sideways scroll at 375 px")
+    def _(): return no_sideways(p)
+
+def invoice(b):
+    p = fresh(b); L = lambda i: p.locator(T("line")).nth(i); f = lambda i, n: L(i).locator(T("line-" + n)); wait = lambda n=250: p.wait_for_timeout(n)
+    amount = lambda n: money(p.locator(T(n)).first.inner_text()); near = lambda n, v: abs((amount(n) if isinstance(n, str) else n) - v) < 0.005
+    def shown(n): e = p.locator(T(n)); return e.count() and e.first.is_visible()
+    def put(loc, v): loc.fill(str(v)); loc.press("Tab"); wait(120)
+    def line(i, text, qty, price, vat): put(f(i, "text"), text); put(f(i, "qty"), qty); put(f(i, "price"), price); f(i, "vat").select_option(str(vat)); wait(120)
+    def only(*rows):
+        while p.locator(T("line")).count() > len(rows): f(p.locator(T("line")).count() - 1, "remove").click(); wait(120)
+        while p.locator(T("line")).count() < len(rows): p.locator(T("add-line")).first.click(); wait(120)
+        for i, r in enumerate(rows): line(i, *r)
+    tot = lambda i: money(f(i, "total").inner_text()); disc = lambda v: put(p.locator(T("discount")), v)
+    @check("starts with 4 lines")
+    def _(): return p.locator(T("line")).count() == 4
+    @check("German and English numbers")
+    def _():
+        disc("0"); ok = True
+        for s in ("1.234,50", "1234,5", "1234.50", "1,234.50"): only(("Oak", "1", s, 19)); ok &= near(tot(0), 1234.5)
+        only(("Oak", "1,125", "8", 19)); return ok and near(tot(0), 9)
+    @check("amounts written the German way")
+    def _(): only(("Oak", "1", "1234.5", 19)); return "1.234,50" in p.locator(T("sum-lines")).first.inner_text()
+    @check("half a cent goes up, no binary slip")
+    def _(): only(("a", "1", "1.005", 19), ("b", "3", "0.335", 19), ("c", "1", "-1.005", 19)); return near(tot(0), 1.01) and near(tot(1), 1.01) and near(tot(2), -1.01)
+    @check("VAT per rate, not per line")
+    def _(): only(*[(x, "1", "0.33", 19) for x in "abc"]); return near("net-19", .99) and near("vat-19", .19) and near("total", 1.18)
+    @check("discount lowers each rate, VAT after it")
+    def _():
+        only(("a", "3", "33.33", 19), ("b", "2", "12.45", 7), ("c", "1", "10", 0)); disc("7,5")  # 99.99 24.90 10.00
+        return near("sum-lines", 134.89) and near("net-19", 92.49) and near("vat-19", 17.57) and near("net-7", 23.03) and near("vat-7", 1.61) and near("net-0", 9.25)
+    @check("the parts add up to the cent")
+    def _(): return near("total", 143.95) and abs(amount("sum-lines") - abs(amount("sum-discount")) - 92.49 - 23.03 - 9.25) < 0.005
+    @check("a credit lowers its rate")
+    def _(): only(("a", "1", "100", 19), ("b", "1", "-40", 19)); disc("0"); return near("net-19", 60) and near("vat-19", 11.4) and near("total", 71.4)
+    @check("rates that are not used are not shown")
+    def _(): return shown("net-19") and not shown("net-7") and not shown("net-0")
+    @check("not a number: marked, counts as 0")
+    def _():
+        n = len(p.evaluate("document.body.innerText")); put(f(1, "qty"), "abc"); a = near("total", 119); m = len(p.evaluate("document.body.innerText")) - n
+        bad = f(1, "qty").evaluate("e => e.getAttribute('aria-invalid') === 'true' || !!e.closest('[class*=err],[class*=invalid]')"); put(f(1, "qty"), "1"); return a and (m > 5 or bad) and near("total", 71.4)
+    def dates(**kw):
+        for k, v in kw.items(): e = p.locator(T(k.replace("_", "-"))); e.fill(v); e.press("Tab"); wait(150)
+    at = lambda n: p.locator(T(n)).first.get_attribute("data-date")
+    @check("due date and cash discount")
+    def _(): dates(invoice_date="2026-01-20", term_days="30", skonto_percent="2", skonto_days="14"); return at("due-date") == "2026-02-19" and at("skonto-date") == "2026-02-03" and near("skonto-amount", 69.97)
+    @check("dates over the change to summer time")
+    def _(): dates(invoice_date="2026-03-28", term_days="2", skonto_days="1"); return at("due-date") == "2026-03-30" and at("skonto-date") == "2026-03-29"
+    texts = lambda: [f(i, "text").input_value() for i in range(p.locator(T("line")).count())]
+    @check("copy a line")
+    def _(): only(("one", "1", "1", 19), ("two", "2", "2", 7), ("three", "3", "3", 0)); f(0, "copy").click(); wait(); return sorted(texts()) == ["one", "one", "three", "two"] and near("sum-lines", 15)
+    @check("move a line with the mouse")
+    def _():
+        only(("one", "1", "1", 19), ("two", "2", "2", 7), ("three", "3", "3", 0)); L(0).scroll_into_view_if_needed(); h, z = f(0, "handle").bounding_box(), L(2).bounding_box(); x, y = h["x"] + h["width"] / 2, h["y"] + h["height"] / 2
+        p.mouse.move(x, y); p.mouse.down(); p.mouse.move(x + 2, y + 10, steps=4); p.mouse.move(x + 2, z["y"] + z["height"] - 5, steps=14); wait(150); p.mouse.move(x + 2, z["y"] + z["height"] - 4); wait(100); p.mouse.up(); wait(400); return texts() == ["two", "three", "one"]
+    @check("undo and redo of the move")
+    def _(): p.locator(T("undo")).click(); wait(); a = texts(); p.locator(T("redo")).click(); wait(); return a == ["one", "two", "three"] and texts() == ["two", "three", "one"]
+    @check("undo brings a removed line back")
+    def _(): f(1, "remove").click(); wait(); a = texts(); p.locator(T("undo")).click(); wait(); return a == ["two", "one"] and texts() == ["two", "three", "one"] and near("sum-lines", 14)
+    num = lambda: p.locator(T("invoice-number")).first.evaluate("e => e.value ?? e.textContent").strip()
+    @check("typed text is not run as HTML")
+    def _(): x = "<img src=x onerror=window.__hit=1>"; put(f(0, "text"), x); wait(300); return x in p.evaluate("document.body.innerText") and not p.evaluate("window.__hit")
+    @check("kept after a reload")
+    def _(): a = (texts(), amount("total"), num()); wait(500); p.reload(); wait(700); return a == (texts(), amount("total"), num())
+    @check("new invoice: next number, a new year starts at 0001")
+    def _():
+        a = num(); n = int(a[-4:]); p.locator(T("new-invoice")).click(); wait(400); c = num(); terms = p.locator(T("skonto-percent")).input_value(); rest = [x for x in texts() if x]
+        dates(invoice_date="2027-01-04"); d = num(); p.locator(T("new-invoice")).click(); wait(400); return re.fullmatch(r"\d{4}-\d{4}", a) and int(c[-4:]) == n + 1 and terms == "2" and not rest and (d == "2027-0001" or num() == "2027-0001")
+    @check("printing hides the form")
+    def _(): p.emulate_media(media="print"); wait(); a = p.locator(T("add-line")).first.is_visible() or p.locator(T("new-invoice")).is_visible(); c = p.evaluate("document.body.innerText.length") > 60; p.emulate_media(media="screen"); return not a and c
+    @check("no sideways scroll at 375 px")
+    def _(): return no_sideways(p)
+
+def solitaire(b):
+    p = fresh(b); wait = lambda n=700: p.wait_for_timeout(n); RED = "HD"
+    def pile(n): return [tuple(x) for x in p.locator(f'[data-pile="{n}"]').first.evaluate("e => [...e.querySelectorAll('[data-card]')].map(c => [c.dataset.card, c.dataset.face])")]
+    ups = lambda n: [c for c, s in pile(n) if s == "up"]; num = lambda n: int(re.search(r"\d+", p.locator(T(n)).first.inner_text()).group())
+    everything = lambda: {n: pile(n) for n in ["stock", "waste"] + [f"foundation-{i}" for i in range(1, 5)] + [f"tableau-{i}" for i in range(1, 8)]}
+    def deal(tops, stock=()):  # tops: pile -> its cards from the bottom; the rest is filled with the cards that are left, high ones first
+        allc = [r + s for r in "K Q J 10 9 8 7 6 5 4 3 2 A".split() for s in "SHDC"]; used = {c for v in tops.values() for c in v} | set(stock); left = [c for c in allc if c not in used]; out = []
+        for i in range(1, 8): v = list(tops.get(i, [])); fill = [left.pop() for _ in range(i - len(v))]; out += fill + v
+        out += left + list(stock); assert len(out) == 52 == len(set(out)); p.evaluate("c => { window.deal(c) }", out); wait(1200); return out
+    spot = lambda c: p.locator(f'[data-card="{c}"]').first.bounding_box()
+    def drag(c, target):
+        s = spot(c); x, y = s["x"] + s["width"] / 2, s["y"] + min(10, s["height"] / 6); d = spot(target) if re.match(r"\d|[AJQK][SHDC]", target) else p.locator(f'[data-pile="{target}"]').first.bounding_box()
+        tx, ty = d["x"] + d["width"] / 2, d["y"] + min(d["height"] / 2, s["height"] / 2)
+        p.mouse.move(x, y); p.mouse.down(); p.mouse.move(x + 6, y + 6, steps=4); p.mouse.move(tx, ty, steps=14); wait(100); p.mouse.up(); wait()
+    def click(sel): p.locator(sel).first.click(); wait(500)
+    def stock(): s = p.locator('[data-pile="stock"]').first.bounding_box(); p.mouse.click(s["x"] + s["width"] / 2, s["y"] + s["height"] / 2); wait(500)
+    @check("a new game is dealt right")
+    def _(): e = everything(); return all(len(e[f"tableau-{i}"]) == i and [s for _, s in e[f"tableau-{i}"]] == ["down"] * (i - 1) + ["up"] for i in range(1, 8)) and len(e["stock"]) == 24 and len({c for v in e.values() for c, _ in v}) == 52
+    @check("deal takes the given cards")
+    def _(): o = deal({1: ["9S"], 2: ["10H"], 3: ["8D"]}, ["5C", "AS"]); return ups("tableau-1") == ["9S"] and ups("tableau-2") == ["10H"] and [c for c, _ in pile("tableau-3")] == o[3:6] and num("score") == 0 and num("moves") == 0
+    @check("move by dragging, alternating colours")
+    def _(): drag("9S", "10H"); return ups("tableau-2") == ["10H", "9S"] and pile("tableau-1") == [] and num("moves") == 1
+    @check("a sequence moves together and uncovers a card")
+    def _(): drag("8D", "9S"); return ups("tableau-2") == ["10H", "9S", "8D"] and len(ups("tableau-3")) == 1 and num("score") == 5
+    @check("undo turns the card down again, points too")
+    def _(): u = ups("tableau-3"); p.locator(T("undo")).click(); wait(); return ups("tableau-3") == ["8D"] and num("score") == 0 and u and dict(pile("tableau-3"))[u[0]] == "down"
+    @check("a wrong move is refused")
+    def _(): a = everything(); m = num("moves"); drag("10H", "8D"); drag("8D", "tableau-1"); return a == everything() and num("moves") == m
+    @check("stock to waste, last of the list first")
+    def _(): stock(); a = ups("waste")[-1:] == ["AS"]; stock(); return a and ups("waste")[-1:] == ["5C"] and len(pile("stock")) == 22
+    @check("only a king goes on an empty pile, with its cards")
+    def _():
+        deal({1: ["QH"], 2: ["KS"], 3: ["KD"]}); drag("QH", "KS"); drag("KS", "tableau-1"); return ups("tableau-1") == ["KS", "QH"] and len(ups("tableau-2")) == 1
+    @check("ace and two to a foundation, points")
+    def _():
+        deal({1: ["2S"], 2: ["AS"], 3: ["9H"]}); drag("AS", "foundation-1"); drag("2S", "foundation-1"); return [c for c, _ in pile("foundation-1")][-1:] == ["2S"] and num("score") == 25  # 10 + 5 uncovered + 10
+    @check("back from a foundation costs 15")
+    def _():
+        deal({1: ["2S"], 2: ["AS"], 3: ["3H"]}); drag("AS", "foundation-1"); drag("2S", "foundation-1"); drag("2S", "3H"); return ups("tableau-3") == ["3H", "2S"] and num("score") == 10
+    @check("points never below 0")
+    def _():
+        deal({1: ["AS"], 2: ["2H"]}); drag("AS", "foundation-2"); drag("AS", "2H"); return ups("tableau-2") == ["2H", "AS"] and num("score") == 0
+    @check("double click sends a card up")
+    def _(): deal({1: ["AH"], 2: ["2H"], 4: ["5S"]}); s = spot("AH"); p.mouse.dblclick(s["x"] + s["width"] / 2, s["y"] + 12); wait(); s = spot("2H"); p.mouse.dblclick(s["x"] + s["width"] / 2, s["y"] + 12); wait(); return any([c for c, _ in pile(f"foundation-{i}")][-1:] == ["2H"] for i in range(1, 5))
+    @check("from the waste to the tableau: 5 points")
+    def _(): deal({1: ["9C"], 5: ["6H"]}, ["8H"]); stock(); drag("8H", "9C"); return ups("tableau-1") == ["9C", "8H"] and num("score") == 5 and num("moves") == 2
+    @check("the empty stock is turned over in the same order")
+    def _():
+        o = deal({1: ["9C"]}); seen = []
+        for _ in range(24): stock(); seen.append(ups("waste")[-1])
+        a = len(pile("stock")) == 0; stock(); c = len(pile("stock")) == 24 and pile("waste") == []; stock(); return seen == o[:27:-1] and a and c and ups("waste")[-1:] == [seen[0]]
+    @check("undo back to the start")
+    def _():
+        deal({1: ["9S"], 2: ["10H"], 3: ["8D"]}); a = everything(); drag("9S", "10H"); drag("8D", "9S"); stock(); stock()
+        for _ in range(4): p.keyboard.press("Control+z"); wait(350)
+        wait(); return a == everything() and num("score") == 0
+    @check("fits the window at 1280 and 375 px")
+    def _(): p.locator(T("new-game")).first.click(); wait(1200); a = p.evaluate("document.documentElement.scrollHeight <= innerHeight + 1"); return a and no_sideways(p)
+    @check("won game says so")
+    def _():
+        order = [r + s for s in "SHDC" for r in "A 2 3 4 5 6 7 8 9 10 J Q K".split()]; tab = [None] * 28; q = list(reversed(order))  # the stock gives A..K of S, H (without the last two) in order
+        stockc = order[:24]; rest = order[24:]; piles = [[] for _ in range(7)]
+        for c in reversed(rest): i = max(range(7), key=lambda i: (i + 1 - len(piles[i]) > 0, -len(piles[i]) if i + 1 - len(piles[i]) > 0 else -99, i)); piles[i].append(c)
+        p.evaluate("c => { window.deal(c) }", [c for x in piles for c in x] + stockc[::-1]); wait(1200); before = p.evaluate("document.body.innerText")
+        for c in stockc: stock(); s = spot(c); p.mouse.dblclick(s["x"] + s["width"] / 2, s["y"] + 12); wait(450)
+        for c in rest:
+            i = next(i for i in range(1, 8) if any(x == c for x, _ in pile(f"tableau-{i}")))
+            if pile(f"tableau-{i}")[-1][0] != c: raise AssertionError(f"{c} is covered")
+            s = spot(c); p.mouse.dblclick(s["x"] + s["width"] / 2, s["y"] + 12); wait(450)
+        wait(1500); n = sum(len(pile(f"foundation-{i}")) for i in range(1, 5)); return n == 52 and p.evaluate("document.body.innerText") != before and num("score") >= 520
 
 
 with sync_playwright() as pw:
