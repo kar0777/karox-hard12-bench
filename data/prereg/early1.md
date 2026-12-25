@@ -46,3 +46,8 @@ carousel      | 3000 (time limit)   | 2197          | 2374, 3000     | 1.19
 Mean 0.83 so far; the lane is at 0.86 of its speed in desk9 (inside the 15%, all three dev36 pages count). Checks so far: dev37 24, 19 (measured twice; all five are about dragging events, the cause was not looked at), 20 of 21, 21 of 21; dev36 tonight 20 of 24, 20 of 21, 21 of 21 (desk9: 130 of 132).
 dev37 has 84 of 90 so far, so at best 126 of 132 against 191 of 198 (127 of 132) for the three dev36 pages: one more lost check on seats, where every page so far lost one, is beyond the limit.
 Missing: page 2 of seats, sequencer and carousel; the looks; the hunt for faults. `python D:/early/ev1.py get` and `time` go on from here.
+
+## Result 2026-12-25 09:05: NO-GO by the checks; stopped after 10 of 12 jobs
+Page 2 of seats came in: 992 s, 20 of 21. Time ratio 0.80 (calendar 0.55, seats 0.73, sequencer 0.74, carousel 1.19). Checks: at best 125 of 132 against 191 of 198 (127.3 of 132): more than
+the two allowed, whatever the last pages bring. I cancelled sequencer 2 (running) and carousel 2 (waiting); they could not change the answer. Looks and the hunt for faults were not measured.
+More important: every KaroX page of desk4 to early1 was made without the memory of its own thinking (see `mem1.md`), so all of them say little about KaroX as it should be.

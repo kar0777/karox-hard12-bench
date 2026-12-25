@@ -42,3 +42,8 @@ Fault hunt on six of these pages: 34 confirmed faults for KaroX, 44 for Claude C
 ## Read and look at the start of testing (data/prereg/early1.md)
 dev37 `--fresh-early`: the same two requests as soon as the page is written and opens without an error, so that one round of testing is enough. `probe/early/` holds the proof
 made without a run: every desk9 page replayed edit by edit, the checks along the way, and the read asked on the first versions.
+Result: NO-GO by the checks, time 0.80; stopped after 10 of 12 jobs.
+
+## KaroX gets its own thinking back (data/prereg/mem1.md)
+Until dev38 KaroX sent the thinking back under a name that the free server ignores, so every page of desk4 to early1 was made by a KaroX that forgot its plan at each step.
+dev39 sends it under both names. `probe/mem/` holds the proof: what the logs show and the direct questions to the server.
