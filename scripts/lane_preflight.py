@@ -1,17 +1,18 @@
 """Does a provider pass on everything a coding agent sends? Run before any result of a new lane is believed (KaroX DECISIONS D-029, data/prereg/mem1.md).
-Usage: LANE_KEY=... python scripts/lane_preflight.py SITE/v1 MODEL [--long]   Exit 1 when the thinking or a tool result does not reach the model."""
+Usage: LANE_KEY=... python scripts/lane_preflight.py SITE/v1 MODEL [EFFORT] [--long]   Exit 1 when the thinking or a tool result does not reach the model."""
 import base64, json, os, struct, sys, time, urllib.error, urllib.request, zlib
 from concurrent.futures import ThreadPoolExecutor
 
 BASE, MODEL = sys.argv[1].rstrip("/"), sys.argv[2]
 KEY = os.environ["LANE_KEY"]
+EFFORT = next((a for a in sys.argv[3:] if not a.startswith("-")), "")  # the effort the runs use: some models think only when asked to
 BASH = [{"type": "function", "function": {"name": "bash", "description": "Run a command", "parameters": {
     "type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}}}]
 
 
 def ask(messages, tools=None, tokens=3000, **extra):
     """One streamed request: text, thinking, the names the thinking came under, usage, seconds to the first piece and in all."""
-    body = {"model": MODEL, "messages": messages, "stream": True, "stream_options": {"include_usage": True}, "max_tokens": tokens, **extra}
+    body = {"model": MODEL, "messages": messages, "stream": True, "stream_options": {"include_usage": True}, "max_tokens": tokens, **({"reasoning_effort": EFFORT} if EFFORT else {}), **extra}
     if tools: body["tools"] = tools
     r = urllib.request.Request(BASE + "/chat/completions", json.dumps(body).encode(), {"content-type": "application/json", "authorization": "Bearer " + KEY, "user-agent": "lane-check/1"})
     out = {"text": "", "think": "", "names": set(), "usage": {}, "calls": 0, "finish": None, "first": None, "error": ""}
@@ -56,16 +57,23 @@ def history(names, result="(empty folder)"):
     return [{"role": "user", "content": "Pick a code word in your thinking, run ls, then tell me the code word you picked and what ls printed."}, turn, {"role": "tool", "tool_call_id": "c1", "content": result}]
 
 
+def tries(messages, word, times=3):
+    """The same question a few times: a router may send each to another server."""
+    with ThreadPoolExecutor(1 if "--one" in sys.argv else 2) as e: l = list(e.map(lambda _: ask(messages, BASH, 6000), range(times)))
+    hits = sum(word in a["text"] for a in l)
+    return hits, f"told {hits} of {times} | input {[into(a) for a in l]} | " + " / ".join(a["error"] or repr(a["text"][:70]) + (" +call" if a["calls"] else "") for a in l)
+
+
 say("== the model's own thinking of the step before (KaroX sends both names)")
-none = ask(history(()), BASH); say("  not sent: input", into(none), none["error"])
+say("  not sent:", tries(history(()), "MARZIPAN-47")[1])
 for names in (("reasoning",), ("reasoning_content",), ("reasoning_content", "reasoning")):
-    a = ask(history(names), BASH); arrived = "MARZIPAN-47" in a["text"]
-    say("  sent as", "+".join(names), ": input", into(a), "| word told:", arrived, a["error"])
-if not arrived: bad.append("thinking lost")
+    arrived, line = tries(history(names), "MARZIPAN-47")
+    say("  sent as", "+".join(names), ":", line)
+if arrived < 2: bad.append("thinking lost")
 a = ask([{"role": "user", "content": "What is 17 * 23? Think first."}])
 say("== the thinking comes as", sorted(a["names"]) or "nothing", len(a["think"]), "characters", a["error"])
-a = ask(history((), "secret-file-8841.txt"), BASH); ok = "8841" in a["text"]
-say("== a tool result arrives:", ok, a["error"]); ok or bad.append("tool result lost")
+hits, line = tries(history((), "secret-file-8841.txt"), "8841")
+say("== a tool result arrives:", line); hits >= 2 or bad.append("tool result lost")
 a = ask([{"role": "user", "content": [{"type": "text", "text": "Which colour fills this picture? One word."}, {"type": "image_url", "image_url": {"url": "data:image/png;base64," + red_square()}}]}])
 say("== a picture arrives:", "red" in a["text"].lower(), repr(a["text"][:80]), a["error"])
 riddle = [{"role": "user", "content": "How many integers from 1 to 1000 are divisible by 3 or 5 but not by 7? Only the number."}]

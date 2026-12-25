@@ -1,1 +1,1 @@
-[{"name": "reformboss", "site": "https://api.reformboss.com/v1", "model": "deepseek-v4.1-flash-1017", "secret": "REFORMBOSS_API_KEY"}]
+[{"name": "reformboss", "site": "https://api.reformboss.com/v1", "model": "deepseek-v4.1-flash-1017", "secret": "REFORMBOSS_API_KEY", "effort": "max"}]

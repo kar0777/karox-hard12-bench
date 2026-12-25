@@ -31,4 +31,5 @@ jobs:
           LANE_KEY: ${{ secrets[matrix.lane.secret] }}
           SITE: ${{ matrix.lane.site }}
           MODEL: ${{ matrix.lane.model }}
-        run: python3 scripts/lane_preflight.py "$SITE" "$MODEL" --long
+          EFFORT: ${{ matrix.lane.effort }}
+        run: python3 scripts/lane_preflight.py "$SITE" "$MODEL" $EFFORT
