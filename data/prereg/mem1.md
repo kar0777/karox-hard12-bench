@@ -51,3 +51,7 @@ F. Second look (after the repair), judged by eye on pictures of 11 runs whose pa
    look, in 3 no edit was needed. It stays.
 G. A read with less effort (`desktop/probe/readeff`): `low` takes 61 s instead of about 200 s on five pages and names 6 of the 12 faults that `high` named, not the worst ones (an event drawn in all seven days,
    prices in the wrong place, contrast). `medium` thinks 30-32k tokens and once gave no answer. NO-GO.
+H. What the end stage (fresh read, look, repair, second look) buys, not in the plan: the page kept when KaroX first said it was done against the final one.
+   Time until then 0.90 of the new Claude Code pages by task (0.69, 0.66, 1.29, 0.97), with the stage 1.68. Checks the same (127 of 132). Failed experiments on five pages 22 before, 18 after.
+   Looks, two blind Gemini Neon, seven pages: **7.2 before, 7.2 after** (calendar 6.0, 7.5 to 6.5, 8.0; seats 8.3, 8.8 to 7.0, 7.8; sequencer 7.5 to 7.5; carousel 7.8, 4.8 to 8.3, 5.5); Claude Code 6.5.
+   The stage was tuned on a KaroX that forgot its thinking. Whether KaroX without it stands level with Claude Code is tested on other tasks: `plain1.md`.

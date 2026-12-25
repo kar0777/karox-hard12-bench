@@ -50,3 +50,5 @@ dev39 sends it under both names. `probe/mem/` holds the proof: what the logs sho
 Rule since then: no result of a new lane counts before `python desktop/lane_check.py SESSIONS` shows a share near 1.0; every KaroX job prints it at its end.
 `scripts/lane_preflight.py` asks a provider directly (thinking, tool results, pictures, effort, two requests at once); start it by changing `config/lane_preflight.json`.
 2026-12-25: ReformBoss fails it (input 98 tokens whatever is sent, the model invents the output of the command): not to be used. OpenRouter passes with both names of the thinking, counted once.
+2026-12-25, mem1 (`data/prereg/mem1.md`): with its thinking back KaroX dev39 needs 0.83 of the time of dev36 (after the lane), passes as many checks and looks 6.8 (dev36 6.4, Claude Code 6.1); it is still 1.68 times
+slower than Claude Code. All of that is the stage after its own work (read, look, repair), which adds nothing to the looks (7.2 before and after). plain1 (`data/prereg/plain1.md`) runs KaroX without it on six other tasks.
