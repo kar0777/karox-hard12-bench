@@ -1,30 +1,26 @@
 {
  "result": "index.html",
  "runs": [
-  "gantt.karox41-1",
-  "gantt.claude_code-5",
-  "invoice.claude_code-5",
-  "invoice.karox41-1",
-  "solitaire.karox41-1",
-  "solitaire.claude_code-5",
-  "golf.claude_code-5",
-  "golf.karox41-1",
-  "sheet.karox41-1",
-  "sheet.claude_code-5",
-  "bikes.claude_code-5",
-  "bikes.karox41-1",
-  "gantt.claude_code-6",
-  "gantt.karox41-2",
-  "invoice.karox41-2",
-  "invoice.claude_code-6",
-  "solitaire.claude_code-6",
-  "solitaire.karox41-2",
-  "golf.karox41-2",
-  "golf.claude_code-6",
-  "sheet.claude_code-6",
-  "sheet.karox41-2",
-  "bikes.karox41-2",
-  "bikes.claude_code-6"
+  "sheet.karox44-1",
+  "sheet.claude_code-7",
+  "kanban.karox44-1",
+  "kanban.claude_code-7",
+  "invoice.karox44-1",
+  "invoice.claude_code-7",
+  "sales.claude_code-7",
+  "sales.karox44-1",
+  "solitaire.karox44-1",
+  "gantt.claude_code-7",
+  "gantt.karox44-1",
+  "kanban.claude_code-8",
+  "kanban.karox44-2",
+  "sheet.karox44-2",
+  "invoice.karox44-2",
+  "solitaire.claude_code-7",
+  "solitaire.karox44-2",
+  "sales.karox44-2",
+  "sales.claude_code-8",
+  "gantt.karox44-2"
  ],
  "site": "https://freeinference.org",
  "model": "glm-5.3-flash",
@@ -68,5 +64,9 @@
  ],
  "karox41_flags": [
   "--final-check"
+ ],
+ "karox44_flags": [
+  "--final-check",
+  "--page-tests"
  ]
 }
