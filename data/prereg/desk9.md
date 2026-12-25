@@ -33,3 +33,22 @@ block cannot be filled seat by seat. The task says that a click chooses and that
 because they happened to click such seats. They now click others and take the message at the click as well; the fault has a check of its own ("a block can be filled
 seat by seat"). seats 21 checks, 132 per arm. For both arms alike, in favour of Claude Code.
 The keyboard check now also knows a plan that keeps the focus itself and names the seat with aria-activedescendant (this page does); before, only a focus on the seat counted.
+
+## Result (2026-12-25, run 51637713129, 16 of 16 jobs, $0)
+| arm | checks of 132 | looks by rule | looks by page | mean time |
+|---|---|---|---|---|
+| KaroX dev36 | 128 before the read and look, 130 after | 6.22 | 6.91 | 1964 s |
+| Claude Code | 130 | 6.62 | 6.62 | 991 s |
+
+- LEVEL WITH CLAUDE CODE by the rule: the same checks, looks 0.4 lower (allowed 0.5; the second KaroX carousel ran into the limit and counts 0, by page alone KaroX is 0.3
+  higher). In desk7 it was BEHIND (3.0 lower by rule, 1.6 by page). Other tasks, two pages per cell: a sign, not a proof of progress.
+- A loss in time: 2.0 times Claude Code.
+- READ AND LOOK: NOT SHOWN by the rule. Mean gain in looks +0.38 (needed +0.5), no page worse by more than 0.5; +2 checks, both repaired faults measured again on the old
+  copy (the check that dragging one showing of a repeated event moves all of them; a seat plan with 96 tab stops). By page: 0 or below on five of eight, +2.5 and +1.0 on the drum machines.
+- Both arms fail the same check on all four seat pages: they refuse a seat at the click, so a block cannot be filled seat by seat. The reading of the model, not of the CLI.
+- Looks per page (Claude, Neon): calendar KaroX 7/8, 7/8.5, Claude Code 5.5/6.5, 8/8; seats 6.5/8.5, 5/4 against 8/8, 6.5/6.5; drum machine 6.5/7.5, 7.5/7.5 against 8/8.5,
+  6.5/6.5; carousel 8/8, 6/5 against 4/3, 6/6.5.
+- Limits: the Claude judge had seen messages and the markup of one seat of two seat pages while repairing the checks; one look (seats 1) got no answer in 420 s, probably because
+  the lane answers one request at a time and the read went first. The fault hunt (E) has not been done.
+- Where KaroX's time goes, mean of 8: 1060 s until the page is ready (Claude Code: 991 s for everything), 292 s for the read and the look, 509 s for the repair, 102 s for
+  the second look and what follows. The page itself takes no longer than in Claude Code; the stage at the end is the loss. Next: data/prereg/ease1.md.

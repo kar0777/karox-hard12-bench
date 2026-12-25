@@ -35,3 +35,5 @@ Result: checks 117 and 118 of 118, looks 5.8 and 7.4, time 1866 and 932 s: behin
 Claims from pictures of the finished page, given to KaroX once, made 8 finished pages look better: +0.84 on average, two timelines worse, checks unchanged.
 dev36 has this built in (`--fresh-look`) and compares the pictures again after the repair. desk9: dev36 and Claude Code on a week calendar, cinema seats,
 a drum machine and a carousel.
+Result: checks 130 and 130 of 132, looks by rule 6.2 and 6.6 (by page 6.9 and 6.6), time 1964 and 991 s: level with Claude Code, at twice the time. The page itself is ready
+after 1060 s; reading, looking and repairing take the rest and gave +2 checks and +0.38 on looks (needed +0.5: not shown).
