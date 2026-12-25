@@ -1,18 +1,30 @@
 {
  "result": "index.html",
  "runs": [
-  "calendar.karox39-1",
-  "calendar.claude_code-3",
-  "seats.karox39-1",
-  "seats.claude_code-3",
-  "sequencer.karox39-1",
-  "sequencer.claude_code-3",
-  "carousel.karox39-1",
-  "carousel.claude_code-3",
-  "calendar.karox39-2",
-  "seats.karox39-2",
-  "sequencer.karox39-2",
-  "carousel.karox39-2"
+  "gantt.karox41-1",
+  "gantt.claude_code-5",
+  "invoice.claude_code-5",
+  "invoice.karox41-1",
+  "solitaire.karox41-1",
+  "solitaire.claude_code-5",
+  "golf.claude_code-5",
+  "golf.karox41-1",
+  "sheet.karox41-1",
+  "sheet.claude_code-5",
+  "bikes.claude_code-5",
+  "bikes.karox41-1",
+  "gantt.claude_code-6",
+  "gantt.karox41-2",
+  "invoice.karox41-2",
+  "invoice.claude_code-6",
+  "solitaire.claude_code-6",
+  "solitaire.karox41-2",
+  "golf.karox41-2",
+  "golf.claude_code-6",
+  "sheet.claude_code-6",
+  "sheet.karox41-2",
+  "bikes.karox41-2",
+  "bikes.claude_code-6"
  ],
  "site": "https://freeinference.org",
  "model": "glm-5.3-flash",
@@ -53,5 +65,8 @@
   "--final-check",
   "--fresh-read",
   "--fresh-look"
+ ],
+ "karox41_flags": [
+  "--final-check"
  ]
 }
