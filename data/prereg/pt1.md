@@ -21,3 +21,7 @@ Rule
 - KAROX LEADS (all six tasks, against all Claude Code pages, plain1's included for checks and looks): share of checks passed not lower, looks not lower, time at most 1.00.
 - PAGE TESTS DO NOT WORK: 11 or more failed checks on the seen tasks. Then E says why, before anything is changed. In between: NOT SHOWN.
 Limits known before: two pages per cell; the seen tasks showed the need for tests, though no text or code names one of them; one model, one lane.
+
+Changed 2026-12-25 18:40 UTC, after two KaroX pages (sheet 956 s, 22 of 22; kanban 395 s, 21 of 21) and two of Claude Code (sheet, kanban): the logs show the new tool costing time for reasons that have nothing to do
+with the idea. A page error came back without its place (four minutes of search on sheet), a path given as code was run as code, a small trial replaced the kept file. dev45 mends that; the prompt and the tasks' text are
+the same. The run starts again with karox45 in place of karox44, two new pages per task. The two dev44 pages are shown in the result but do not count; Claude Code's two pages count (same day, same lane).

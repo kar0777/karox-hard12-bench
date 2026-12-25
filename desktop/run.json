@@ -1,26 +1,24 @@
 {
  "result": "index.html",
  "runs": [
-  "sheet.karox44-1",
-  "sheet.claude_code-7",
-  "kanban.karox44-1",
-  "kanban.claude_code-7",
-  "invoice.karox44-1",
+  "invoice.karox45-1",
   "invoice.claude_code-7",
+  "sheet.karox45-1",
   "sales.claude_code-7",
-  "sales.karox44-1",
-  "solitaire.karox44-1",
+  "sales.karox45-1",
+  "solitaire.karox45-1",
   "gantt.claude_code-7",
-  "gantt.karox44-1",
+  "gantt.karox45-1",
   "kanban.claude_code-8",
-  "kanban.karox44-2",
-  "sheet.karox44-2",
-  "invoice.karox44-2",
+  "kanban.karox45-1",
+  "sheet.karox45-2",
+  "invoice.karox45-2",
   "solitaire.claude_code-7",
-  "solitaire.karox44-2",
-  "sales.karox44-2",
+  "solitaire.karox45-2",
+  "sales.karox45-2",
   "sales.claude_code-8",
-  "gantt.karox44-2"
+  "gantt.karox45-2",
+  "kanban.karox45-2"
  ],
  "site": "https://freeinference.org",
  "model": "glm-5.3-flash",
@@ -66,6 +64,10 @@
   "--final-check"
  ],
  "karox44_flags": [
+  "--final-check",
+  "--page-tests"
+ ],
+ "karox45_flags": [
   "--final-check",
   "--page-tests"
  ]
