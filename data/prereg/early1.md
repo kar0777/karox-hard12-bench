@@ -43,6 +43,6 @@ calendar      | 1213, 717           | 1595          | 2503, 1199     | 0.55
 seats         | 1436                | 1364          | 1664, 1991     | 0.86
 sequencer     | 1107                | 1494          | 1697, 1286     | 0.74
 carousel      | 3000 (time limit)   | 2197          | 2374, 3000     | 1.19
-Mean 0.83 so far; the lane is at 0.86 of its speed in desk9 (inside the 15%, all three dev36 pages count). Checks so far: dev37 24, 19 (measured twice: small moves of an event are lost), 20 of 21, 21 of 21; dev36 tonight 20 of 24, 20 of 21, 21 of 21 (desk9: 130 of 132).
+Mean 0.83 so far; the lane is at 0.86 of its speed in desk9 (inside the 15%, all three dev36 pages count). Checks so far: dev37 24, 19 (measured twice; all five are about dragging events, the cause was not looked at), 20 of 21, 21 of 21; dev36 tonight 20 of 24, 20 of 21, 21 of 21 (desk9: 130 of 132).
 dev37 has 84 of 90 so far, so at best 126 of 132 against 191 of 198 (127 of 132) for the three dev36 pages: one more lost check on seats, where every page so far lost one, is beyond the limit.
 Missing: page 2 of seats, sequencer and carousel; the looks; the hunt for faults. `python D:/early/ev1.py get` and `time` go on from here.
