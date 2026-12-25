@@ -1,14 +1,18 @@
 {
  "result": "index.html",
  "runs": [
-  "fix-invoice1.karox34-1",
-  "fix-invoice2.karox34-1",
-  "fix-gantt1.karox34-1",
-  "fix-gantt2.karox34-1",
-  "fix-solitaire1.karox34-1",
-  "fix-solitaire2.karox34-1",
-  "fix-snowglobe1.karox34-1",
-  "fix-snowglobe2.karox34-1"
+  "calendar.karox37-1",
+  "calendar.karox36-3",
+  "seats.karox37-1",
+  "seats.karox36-3",
+  "sequencer.karox37-1",
+  "sequencer.karox36-3",
+  "carousel.karox37-1",
+  "carousel.karox36-3",
+  "calendar.karox37-2",
+  "seats.karox37-2",
+  "sequencer.karox37-2",
+  "carousel.karox37-2"
  ],
  "site": "https://freeinference.org",
  "model": "glm-5.3-flash",
@@ -38,5 +42,11 @@
   "--final-check",
   "--fresh-read",
   "--fresh-look"
+ ],
+ "karox37_flags": [
+  "--final-check",
+  "--fresh-read",
+  "--fresh-look",
+  "--fresh-early"
  ]
 }

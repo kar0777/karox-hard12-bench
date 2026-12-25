@@ -37,3 +37,8 @@ dev36 has this built in (`--fresh-look`) and compares the pictures again after t
 a drum machine and a carousel.
 Result: checks 130 and 130 of 132, looks by rule 6.2 and 6.6 (by page 6.9 and 6.6), time 1964 and 991 s: level with Claude Code, at twice the time. The page itself is ready
 after 1060 s; reading, looking and repairing take the rest and gave +2 checks and +0.38 on looks (needed +0.5: not shown).
+Fault hunt on six of these pages: 34 confirmed faults for KaroX, 44 for Claude Code (`probe/probe9.py`).
+
+## Read and look at the start of testing (data/prereg/early1.md)
+dev37 `--fresh-early`: the same two requests as soon as the page is written and opens without an error, so that one round of testing is enough. `probe/early/` holds the proof
+made without a run: every desk9 page replayed edit by edit, the checks along the way, and the read asked on the first versions.

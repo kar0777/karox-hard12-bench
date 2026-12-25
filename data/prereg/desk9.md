@@ -49,6 +49,21 @@ The keyboard check now also knows a plan that keeps the focus itself and names t
 - Looks per page (Claude, Neon): calendar KaroX 7/8, 7/8.5, Claude Code 5.5/6.5, 8/8; seats 6.5/8.5, 5/4 against 8/8, 6.5/6.5; drum machine 6.5/7.5, 7.5/7.5 against 8/8.5,
   6.5/6.5; carousel 8/8, 6/5 against 4/3, 6/6.5.
 - Limits: the Claude judge had seen messages and the markup of one seat of two seat pages while repairing the checks; one look (seats 1) got no answer in 420 s, probably because
-  the lane answers one request at a time and the read went first. The fault hunt (E) has not been done.
+  the lane answers one request at a time and the read went first.
 - Where KaroX's time goes, mean of 8: 1060 s until the page is ready (Claude Code: 991 s for everything), 292 s for the read and the look, 509 s for the repair, 102 s for
   the second look and what follows. The page itself takes no longer than in Claude Code; the stage at the end is the loss. Next: data/prereg/ease1.md.
+
+### E. Fault hunt (2026-12-25)
+Gemini Neon hunted on 18 pages under letters (calendar, seats, drum machine: KaroX before the read, KaroX, Claude Code; the carousel was left out). Every claim that can be
+tried became an experiment, the same for all pages (`desktop/probe/probe9.py`, 57 of them); the reference pages pass all. The letters were opened after the experiments ran.
+| faults that are there | KaroX | Claude Code | KaroX before the read and look |
+|---|---|---|---|
+| calendar, 2 pages | 11 | 9 | 12 |
+| seats, 2 pages | 11 | 11 | 16 |
+| drum machine, 2 pages | 12 | 24 | 12 |
+| sum | **34** | **44** | 40 |
+
+- Three of the 57 experiments were added after the letters were open, from the one hunt that had to be repeated (a Claude Code page); all three faults are on that page only.
+  Without them it is 34 to 41.
+- KaroX is ahead by the drum machines alone (tempo change in mid-bar, a pattern shown before its bar). Six pages per arm: a sign, no proof.
+- Not tried, among others: the open hi-hat that is not cut off (claimed on both states of one KaroX page), sounds already queued when stop is pressed (three pages of both arms).

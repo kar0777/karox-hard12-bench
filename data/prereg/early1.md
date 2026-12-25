@@ -1,0 +1,33 @@
+# early1: the read and the look right after the first version (written 2026-12-25, before the run)
+Why: KaroX tests a page twice: by itself (671 s in desk9), then again after the read and the look before the end (292 + 509 + 102 s). Claude Code needs 991 s for everything.
+Idea: ask for both as soon as the page is written and the agent begins to test (`--fresh-early`, dev37). What they name is repaired in the round of testing that comes anyway;
+before the end only the comparison of pictures from before and after remains. Not tried before: the reviewers dropped earlier read changes of existing projects at the end.
+
+## Proof without a run ($0, `desktop/probe/early/`)
+- All eight desk9 runs were replayed edit by edit from their logs (same bytes at the end). In seven of eight the page changes little between the first version and the read
+  (19-95 of 740-1060 lines), so an early reader sees nearly the page the late one saw. In the eighth (carousel 2) two thirds were rewritten in 77 edits over 27 minutes.
+- Checks along the way: the first versions pass 20/24, 1/24, 20/21, 8/21, 3/21 and none (drum machine 2); one crash at the start costs nearly all. The number then hardly
+  grows any more: drum machine 1 is complete at 536 s and was read at 752 s, calendar 2 at its last state from 332 s and read at 452 s.
+- The read of dev36 asked on the eight first versions (74-237 s each): it names what the agent then finds by testing. Calendar 1: the event left behind by Escape (it costs 4 checks). Calendar 2:
+  dragging always ends at 00:00. Seats 2: no seat can be chosen at all, the plan has many tab stops. Carousel 2: the crash, the ride that never stops, poles without size, two
+  horses in one place, poles that end in mid-air, all in 74 s. This says that the claims are true and useful, not yet that time is saved.
+- One thing changed because of it: when a script of the page breaks off, the reader spends its six claims on what follows from that (drum machine 1). So KaroX opens the page
+  first and waits until it opens without an error (three tries, else before the end as so far).
+
+## Run
+Tasks of desk9 (calendar, seats, sequencer, carousel), GLM-5.3-Flash on the free lane, one job at a time, limit 50 min, $0.
+- karox37: dev37 `--final-check --fresh-read --fresh-look --fresh-early`, two pages per task (8 jobs)
+- karox36: dev36 as in desk9, one more page per task (4 jobs, in between), to see whether the lane is as fast as in the night of desk9. The eight desk9 pages are used again.
+
+Measured
+A. Time: per task the mean of karox37 against the mean of the three karox36 pages; the four ratios averaged. If the four new karox36 runs are more than 15% faster or slower
+   than their desk9 twins, only the new ones count as the comparison.
+B. Checks: share passed on calendar, seats and sequencer.
+C. Looks 0-10, blind, one set per task with the karox37 pages, the desk9 pages of karox36 and of Claude Code; Gemini Neon twice and Claude once, as in desk9.
+D. Faults: probe9 on the new pages plus a hunt on them; reported only (the old experiments come from old pages and favour new ones).
+
+Rule
+- GO (a duel with Claude Code on new tasks): time at most 0.80, checks at most 2 of 132 fewer, looks at most 0.3 lower.
+- NO-GO: time above 0.90, or checks or looks beyond those limits. In between: INCONCLUSIVE, no third variant of the same idea without a new proof.
+Limits known before: times of single pages differ by a factor of 2.5 within one task, so 0.80 is only about one and a half standard errors away from no effect. I know the
+faults of these four tasks; the change names none of them. The first version does not become faster by this (388 s against 338 s of Claude Code).
