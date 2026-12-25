@@ -68,6 +68,9 @@ info = dict(task=cfg["task"], arm=arm, exit=code, seconds=seconds, page_from=pag
 print(json.dumps(info, indent=1).replace(key, "***"))
 for src, name in ((home / ".karox6" / "sessions", "sessions"), (home / ".claude" / "projects", "sessions")):
     if src.is_dir(): shutil.copytree(src, out / name, dirs_exist_ok=True)
+if arm.startswith("karox"):  # a lane that drops the thinking makes the run worthless (data/prereg/mem1.md)
+    from lane_check import seen_share
+    print("thinking the model got back (steps, share; about 1.0 is right):", *seen_share(out / "sessions"), flush=True)
 hidden = 0
 for f in out.rglob("*"):
     if f.is_file() and key.encode() in (data := f.read_bytes()):
