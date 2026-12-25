@@ -61,18 +61,20 @@ def tries(messages, word, times=3):
     """The same question a few times: a router may send each to another server."""
     with ThreadPoolExecutor(1 if "--one" in sys.argv else 2) as e: l = list(e.map(lambda _: ask(messages, BASH, 6000), range(times)))
     hits = sum(word in a["text"] for a in l)
-    return hits, f"told {hits} of {times} | input {[into(a) for a in l]} | " + " / ".join(a["error"] or repr(a["text"][:70]) + (" +call" if a["calls"] else "") for a in l)
+    return hits, [into(a) or 0 for a in l], f"told {hits} of {times} | input {[into(a) for a in l]} | " + " / ".join(a["error"] or repr(a["text"][:70]) + (" +call" if a["calls"] else "") for a in l)
 
 
 say("== the model's own thinking of the step before (KaroX sends both names)")
-say("  not sent:", tries(history(()), "MARZIPAN-47")[1])
+_, empty, line = tries(history(()), "MARZIPAN-47"); say("  not sent:", line)
 for names in (("reasoning",), ("reasoning_content",), ("reasoning_content", "reasoning")):
-    arrived, line = tries(history(names), "MARZIPAN-47")
-    say("  sent as", "+".join(names), ":", line)
-if arrived < 2: bad.append("thinking lost")
+    _, size, line = tries(history(names), "MARZIPAN-47")
+    # by the input, not by the answer: a small model sees the word and still names another
+    arrived = sum(n - max(empty) > len(plan) / 8 for n in size)
+    say("  sent as", "+".join(names), f": arrived {arrived} of 3 |", line)
+if arrived < 3: bad.append("thinking lost")
 a = ask([{"role": "user", "content": "What is 17 * 23? Think first."}])
 say("== the thinking comes as", sorted(a["names"]) or "nothing", len(a["think"]), "characters", a["error"])
-hits, line = tries(history((), "secret-file-8841.txt"), "8841")
+hits, _, line = tries(history((), "secret-file-8841.txt"), "8841")
 say("== a tool result arrives:", line); hits >= 2 or bad.append("tool result lost")
 a = ask([{"role": "user", "content": [{"type": "text", "text": "Which colour fills this picture? One word."}, {"type": "image_url", "image_url": {"url": "data:image/png;base64," + red_square()}}]}])
 say("== a picture arrives:", "red" in a["text"].lower(), repr(a["text"][:80]), a["error"])

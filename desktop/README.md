@@ -48,3 +48,5 @@ Result: NO-GO by the checks, time 0.80; stopped after 10 of 12 jobs.
 Until dev38 KaroX sent the thinking back under a name that the free server ignores, so every page of desk4 to early1 was made by a KaroX that forgot its plan at each step.
 dev39 sends it under both names. `probe/mem/` holds the proof: what the logs show and the direct questions to the server.
 Rule since then: no result of a new lane counts before `python desktop/lane_check.py SESSIONS` shows a share near 1.0; every KaroX job prints it at its end.
+`scripts/lane_preflight.py` asks a provider directly (thinking, tool results, pictures, effort, two requests at once); start it by changing `config/lane_preflight.json`.
+2026-12-25: ReformBoss fails it (input 98 tokens whatever is sent, the model invents the output of the command): not to be used. OpenRouter passes with both names of the thinking, counted once.
