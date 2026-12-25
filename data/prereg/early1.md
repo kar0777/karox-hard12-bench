@@ -8,10 +8,10 @@ before the end only the comparison of pictures from before and after remains. No
   (19-95 of 740-1060 lines), so an early reader sees nearly the page the late one saw. In the eighth (carousel 2) two thirds were rewritten in 77 edits over 27 minutes.
 - Checks along the way: the first versions pass 20/24, 1/24, 20/21, 8/21, 3/21 and none (drum machine 2); one crash at the start costs nearly all. The number then hardly
   grows any more: drum machine 1 is complete at 536 s and was read at 752 s, calendar 2 at its last state from 332 s and read at 452 s.
-- The read of dev36 asked on the eight first versions (74-237 s each): it names what the agent then finds by testing. Calendar 1: the event left behind by Escape (it costs 4 checks). Calendar 2:
+- The read of dev36 asked on the eight first versions (74-237 s each): seven answers, none for seats 1 (all 32,000 tokens spent on thinking). It names what the agent then finds by testing. Calendar 1: the event left behind by Escape (it costs 4 checks). Calendar 2:
   dragging always ends at 00:00. Seats 2: no seat can be chosen at all, the plan has many tab stops. Carousel 2: the crash, the ride that never stops, poles without size, two
   horses in one place, poles that end in mid-air, all in 74 s. This says that the claims are true and useful, not yet that time is saved.
-- One thing changed because of it: when a script of the page breaks off, the reader spends its six claims on what follows from that (drum machine 1). So KaroX opens the page
+- One thing changed because of it: when a script of the page breaks off, the reader spends its six claims on what follows from that (drum machines 1 and 2). So KaroX opens the page
   first and waits until it opens without an error (three tries, else before the end as so far).
 
 ## Run
@@ -31,3 +31,5 @@ Rule
 - NO-GO: time above 0.90, or checks or looks beyond those limits. In between: INCONCLUSIVE, no third variant of the same idea without a new proof.
 Limits known before: times of single pages differ by a factor of 2.5 within one task, so 0.80 is only about one and a half standard errors away from no effect. I know the
 faults of these four tasks; the change names none of them. The first version does not become faster by this (388 s against 338 s of Claude Code).
+
+Corrected 2026-12-25, minutes after the start: the text said that all eight probes had an answer; it was seven.
