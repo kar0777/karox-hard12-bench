@@ -33,3 +33,6 @@ Limits known before: times of single pages differ by a factor of 2.5 within one 
 faults of these four tasks; the change names none of them. The first version does not become faster by this (388 s against 338 s of Claude Code).
 
 Corrected 2026-12-25, minutes after the start: the text said that all eight probes had an answer; it was seven.
+Check repaired 2026-12-25 during the run (found on seats.karox37-1): the keyboard check put the focus on a seat button by force, although the click had left it on the plan, which
+marks the seat with `aria-activedescendant`; the page works, the check read the wrong element. Now it sets the focus only when the click did not. All eight seat pages measured
+again: seven unchanged (the one with 96 tab stops still fails), this one 19 -> 20 of 21.

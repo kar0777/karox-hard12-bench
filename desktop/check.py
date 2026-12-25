@@ -680,7 +680,7 @@ def seats(b):
     @check("one tab stop, arrows and space")
     def _():
         taken(); n = p.locator(T("seat")).evaluate_all("l => { const s = new Set(); for (let e of l) for (; e && e !== document.body; e = e.parentElement) if (e.tabIndex >= 0) s.add(e); return s.size }"); at = lambda: p.evaluate("(a => { const e = document.getElementById(a?.getAttribute('aria-activedescendant')) ?? a; return (e?.closest('[data-seat]') ?? e?.querySelector('[data-seat]'))?.dataset.seat })(document.activeElement)")
-        pick("D3"); S("D3").focus(); p.keyboard.press("ArrowRight"); a = at(); p.keyboard.press("ArrowDown"); z = at(); p.keyboard.press("Space"); w(); return n == 1 and (a, z) == ("D4", "E4") and every("chosen") == ["D3", "E4"]
+        pick("D3"); at() == "D3" or S("D3").focus(); p.keyboard.press("ArrowRight"); a = at(); p.keyboard.press("ArrowDown"); z = at(); p.keyboard.press("Space"); w(); return n == 1 and (a, z) == ("D4", "E4") and every("chosen") == ["D3", "E4"]
     @check("no sideways scrolling at 375 px")
     def _(): return no_sideways(p)
     p = new(True); left = lambda: (lambda m: int(m[1]) * 60 + int(m[2]))(re.search(r"(\d+):(\d\d)", p.locator(T("time-left")).first.inner_text()))
