@@ -431,8 +431,8 @@ def invoice(b):
     def _(): only(("one", "1", "1", 19), ("two", "2", "2", 7), ("three", "3", "3", 0)); f(0, "copy").click(); wait(); return sorted(texts()) == ["one", "one", "three", "two"] and near("sum-lines", 15)
     @check("move a line with the mouse")
     def _():
-        only(("one", "1", "1", 19), ("two", "2", "2", 7), ("three", "3", "3", 0)); L(0).scroll_into_view_if_needed(); h, z = f(0, "handle").bounding_box(), L(2).bounding_box(); x, y = h["x"] + h["width"] / 2, h["y"] + h["height"] / 2
-        p.mouse.move(x, y); p.mouse.down(); p.mouse.move(x + 2, y + 10, steps=4); p.mouse.move(x + 2, z["y"] + z["height"] - 5, steps=14); wait(150); p.mouse.move(x + 2, z["y"] + z["height"] - 4); wait(100); p.mouse.up(); wait(400); return texts() == ["two", "three", "one"]
+        only(("one", "1", "1", 19), ("two", "2", "2", 7), ("three", "3", "3", 0)); p.set_viewport_size({"width": 1280, "height": 1500}); wait(300); L(0).scroll_into_view_if_needed(); h, z = f(0, "handle").bounding_box(), L(2).bounding_box(); x, y = h["x"] + h["width"] / 2, h["y"] + h["height"] / 2
+        p.mouse.move(x, y); p.mouse.down(); p.mouse.move(x + 2, y + 10, steps=4); p.mouse.move(x + 2, z["y"] + z["height"] - 5, steps=14); wait(150); p.mouse.move(x + 2, z["y"] + z["height"] - 4); wait(100); p.mouse.up(); wait(400); a = texts(); p.set_viewport_size({"width": 1280, "height": 800}); wait(200); return a == ["two", "three", "one"]
     @check("undo and redo of the move")
     def _(): p.locator(T("undo")).click(); wait(); a = texts(); p.locator(T("redo")).click(); wait(); return a == ["one", "two", "three"] and texts() == ["two", "three", "one"]
     @check("undo brings a removed line back")

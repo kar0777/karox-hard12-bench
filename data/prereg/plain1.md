@@ -26,3 +26,6 @@ Rule
 - BEHIND: time above 1.25, or checks more than 3 fewer, or looks more than 0.5 lower. In between: NOT SHOWN.
 Whatever comes, `--fresh-read` and `--fresh-look` stay options that are off; only LEVEL or better allows the sentence "without them KaroX is as fast as Claude Code on pages".
 Limits known before: two pages per cell, times of one cell differ by up to 2.5; one model, one lane.
+
+Changed 2026-12-25 after the first invoice page (Claude Code 5), before the first one of KaroX: "move a line with the mouse" took the handle at the upper edge of an 800 px window, where that page scrolls by itself
+while something is dragged, so the line landed one place short; two undo checks failed with it. Moved by hand it works. Now the window holds the whole table (1500 px). For both arms alike.
