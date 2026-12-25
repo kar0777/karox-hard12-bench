@@ -28,3 +28,26 @@ Rule. The repair stays in any case, it is a bug. The run decides what may be sai
 - GO (duel with Claude Code on new tasks): time at most 0.80 of dev36, checks at most 2 of 132 fewer, looks at most 0.3 lower.
 - NO-GO as a time lever: time above 0.90. In between: INCONCLUSIVE.
 Limits known before: single pages differ by a factor of 2.5 in time; the input grows by the thinking, which costs a paid lane money (cached input) and is what every other CLI pays too.
+
+## Result 2026-12-25 12:35 UTC (run 51753195202): INCONCLUSIVE as a time lever; the repair stays
+A. The mechanism works. Thinking seen 1.0-1.07 on all eight KaroX pages, one plan per page. Characters of thinking per page 239k (457k on the desk9 pages; Claude Code 177k).
+B. Time, seconds (dev39 | dev36, three pages | Claude Code desk9 | Claude Code now)
+
+| page | dev39 | dev36 | CC desk9 | CC now |
+|---|---|---|---|---|
+| calendar | 870, 1038 | 2503, 1199, 1595 | 704, 822 | 816 |
+| seats | 1488, 837 | 1664, 1991, 1364 | 1061, 676 | 816 |
+| sequencer | 1203, 1175 | 1697, 1286, 1494 | 618, 914 | 575 |
+| carousel | 1763, 1884 | 2374, 3000, 2197 | 1092, 2043 | 883 |
+
+dev39 against dev36 0.69. The new Claude Code pages take 0.83 of their desk9 twins, more than 15% off, so by the rule 0.69 / 0.83 = **0.83**: between 0.80 and 0.90. Against the new Claude Code pages **1.68**.
+C. Checks (all measured again with the same check.py): dev39 127 of 132, dev36 191 of 198 (127.3 of 132), Claude Code 195 of 198 (130 of 132). One of the five misses (keyboard, seats 2) is a page that
+works for the hand but does not tell the browser where the marker stands; it counts as a miss.
+D. Looks, blind, a fresh Claude and twice Gemini Neon (mean of Claude and the Neon mean): dev39 **6.8**, dev36 6.4, Claude Code 6.1 (three pages per task; the new ones alone 6.1).
+   By task dev39 / Claude Code: calendar 6.9 / 7.0, seats 7.4 / 6.5, sequencer 5.9 / 7.1, carousel 6.9 / 3.9.
+E. Not in the plan: the 57 experiments of the desk9 fault hunt (probe9, plus `desktop/dragprobe.py`). Failed per page: dev39 3, 1, 3, 6, 4, 5 (3.7); dev36 5.0; Claude Code 6.7, its new pages alone
+   4, 5, 7 (5.3). The experiments were written from faults of the desk9 pages, so only pages made later are a fair pair: 3.7 against 5.3, six pages against three. A lead, no proof.
+F. Second look (after the repair), judged by eye on pictures of 11 runs whose page at that moment was replayed from the edits: in 8 the repair had broken something visible and it was mended because of the
+   look, in 3 no edit was needed. It stays.
+G. A read with less effort (`desktop/probe/readeff`): `low` takes 61 s instead of about 200 s on five pages and names 6 of the 12 faults that `high` named, not the worst ones (an event drawn in all seven days,
+   prices in the wrong place, contrast). `medium` thinks 30-32k tokens and once gave no answer. NO-GO.
