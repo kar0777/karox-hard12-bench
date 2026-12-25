@@ -25,3 +25,16 @@ Limits known before: two pages per cell; the seen tasks showed the need for test
 Changed 2026-12-25 18:40 UTC, after two KaroX pages (sheet 956 s, 22 of 22; kanban 395 s, 21 of 21) and two of Claude Code (sheet, kanban): the logs show the new tool costing time for reasons that have nothing to do
 with the idea. A page error came back without its place (four minutes of search on sheet), a path given as code was run as code, a small trial replaced the kept file. dev45 mends that; the prompt and the tasks' text are
 the same. The run starts again with karox45 in place of karox44, two new pages per task. The two dev44 pages are shown in the result but do not count; Claude Code's two pages count (same day, same lane).
+
+Stopped by the user after 11 pages (2026-12-25, run 51830722719): NO VERDICT by the rule
+| task | karox45 | Claude Code |
+|---|---|---|
+| gantt | 559 s, 21/21 | 521 s, 15/21 |
+| invoice | 587 s, 17/21 | 543 s, 19/21 |
+| kanban | 334 s, 21/21 | 536 s, 19/21; 253 s, 21/21 |
+| sales | 552 s, 18/18 | 346 s, 18/18 |
+| sheet | 768 s, 22/22 | 517 s, 22/22 |
+| solitaire | 744 s, 17/17 | - |
+Checks 116 of 120 against 114 of 124. Time per page 1.22; with every token at 140 a second, the measured tool seconds and 0.9 s a step: 0.94 (plain1 solitaire included). The lane gives 90-270 tokens a
+second by the minute, so one pair says little about time (+-30 to 40 %). The two dev44 pages: 43 of 43.
+Tool faults seen in the logs and mended in dev46: `goto` ignored its address, `url()` was stale (sales: four mini tests to find that the tool was wrong), checks of a failed test waited 2 s each (sheet: 49 -> 22 s).
