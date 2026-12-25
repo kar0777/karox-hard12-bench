@@ -1,0 +1,6 @@
+12 of 17 page tests passed (12.2 s).
+FAILED "cell references recalculate everything that depends on them": line 63: [data-testid="cell-A2"]: expected text "11", got ""
+FAILED "copy and paste: relative references move, $ parts stay fixed": line 222: [data-testid="cell-B3"]: expected text "40", got "0"
+FAILED "undo and redo with buttons and Ctrl+Z / Ctrl+Y": line 264: [data-testid="cell-A3"]: expected text "", got "9"
+FAILED "everything is kept in localStorage across a reload": line 290: [data-testid="cell-E2"]: expected text "101", got ""
+FAILED "export downloads the shown values as CSV": line 315: expected "\"a,b\",x,,,,,,,,", got "\"a,b\",x,,,,,,,,\n,,,,,,,,,\n,,,,,,,,,\n,,,,,,,,,\n,,,,,,,,,\n,,,,,,,,,\n,,,,,,,,,\n,,,,,,,,,\n,,,,,,,,,\n,,,,,,,,,\n,,,,,,,,,\n,,,,,,,,,\n,,,,,,,,,\n,,,,,,,,…

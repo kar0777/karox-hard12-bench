@@ -1,0 +1,2 @@
+17 of 18 page tests passed (6.3 s).
+FAILED "task names are never run as HTML": line 244: SyntaxError: Failed to execute 'querySelectorAll' on 'Document': '[data-testid="task-bar"][data-name="<img src=x onerror="window.__pwned=1">"]' is not a valid selector.

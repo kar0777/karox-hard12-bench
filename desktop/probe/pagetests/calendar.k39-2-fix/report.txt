@@ -1,0 +1,5 @@
+26 of 30 page tests passed (18.9 s).
+FAILED "day totals: planned hours per day, overlaps counted once": line 85: [data-testid="day-total"][data-date="2026-12-22"]: expected text "1.5", got "1.75"
+FAILED "dragging to another day moves it there at the same time": line 251: [data-title="Team meeting"]: expected attribute "data-start", "2026-12-22T10:00", got "2026-12-22T10:15"
+FAILED "events that only touch keep the full width and count once in the total": line 387: [data-testid="day-total"][data-date="2026-12-26"]: expected text "3.5", got "3.75"
+FAILED "at 375 px it stays usable and does not scroll sideways": line 457: [data-testid="panel"]: expected visible, got "hidden"

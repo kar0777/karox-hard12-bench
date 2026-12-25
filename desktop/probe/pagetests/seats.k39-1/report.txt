@@ -1,0 +1,11 @@
+15 of 25 page tests passed (13.8 s).
+FAILED "hall: 96 seats, rows A–H with 12 each, aisle, screen, prices, film/day/time": line 38: .pricechips: expected contain text ["9.00 €","11.00 €","14.00 €"], got ["\n Rows A–B · 9.00 €\n Rows C–F · 11.00 €\n Rows G–H · 14.00 €\n "]
+FAILED "at most 8 seats; the ninth is refused with a message": line 117: [data-testid="count"]: expected text "8", got "6"
+FAILED "10 % off from 6 tickets; amounts in whole cents": line 166: [data-testid="count"]: expected text "6", got "4"
+FAILED "best seats: nearest row F, middle of row, block for ≤6, across aisle for 7–8": line 21: expected ["F6"], got ["F6",null]
+FAILED "best seats: equal row distance → the row further back": line 21: expected ["G5","G6"], got ["G5","G6",null]
+FAILED "best seats: offers that would leave a lonely seat are skipped": line 21: expected ["F11","F12"], got ["G5","G6",null]
+FAILED "best seats replace the former choice": line 21: expected ["F5","F6"], got ["F5","F6",null]
+FAILED "keyboard: one tab stop, arrows move seat to seat, Space/Enter choose": line 340: expected "chosen", got "free"
+FAILED "light and dark by system setting, both AA-dark enough backgrounds": line 359: expected "rgb(238, 241, 246)", got "rgb(17, 21, 27)"
+FAILED "375 px: everything usable, no sideways scrolling": line 377: expected "chosen", got "free"

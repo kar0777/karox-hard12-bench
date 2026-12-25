@@ -1,0 +1,5 @@
+11 of 15 page tests passed (14.1 s).
+FAILED "non-numbers are marked in plain words at the field and count as 0 until fixed": line 325: expected 0, got 12000
+FAILED "VAT is calculated per rate (not line by line), credits lower their own rate, unused rates are omitted": line 399: [data-testid="net-0"]: expected hidden, got "visible"
+FAILED "undo and redo cover every change of lines and discount including immediate undo after typing": line 565: [data-testid="line"]: expected count 5, got 4
+FAILED "responsive layout: desktop side-by-side, 375px stacked without horizontal scroll, amounts aligned at comma": line 767: expected less than or equal 1.5, got 6.046875

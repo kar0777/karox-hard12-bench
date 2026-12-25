@@ -1,0 +1,11 @@
+15 of 25 page tests passed (16.0 s).
+FAILED "at most 8 seats, the ninth is refused with a message": line 98: [data-testid="count"]: expected text "8", got "6"
+FAILED "ticket lines: row prices and kinds adult / reduced (−2.50) / child (half)": line 132: [data-testid="total"]: expected text "34.00 €", got "26.00 €"
+FAILED "10 % off the sum from 6 tickets (6 × 9.00 = 54.00 → 48.60)": line 138: [data-testid="count"]: expected text "6", got "4"
+FAILED "allowed when the seat was already lonely before (A2, A4 taken → A5 ok)": line 176: [data-testid="seat"][data-seat="A5"]: expected attribute "data-state", "chosen", got "free"
+FAILED "best seats: nearest row F, middle of row, ties to lower numbers": line 185: expected ["F6","F7"], got ["F5","F6"]
+FAILED "best seats replaces the former choice": line 203: expected ["F6","F7"], got ["F5","F6"]
+FAILED "best seats: equal row distance → the row further back (F full → G)": line 212: expected ["G6","G7"], got ["G5","G6"]
+FAILED "best seats does not offer a grouping that leaves a lonely seat": line 219: expected ["F3","F4"], got ["F7","F8"]
+FAILED "keyboard: one tab stop, arrows move, space/enter choose": line 343: [data-testid="seat"][data-seat="H2"]: expected attribute "data-state", "chosen", got "free"
+FAILED "states are distinguishable without colour (✓ / ✕ marks)": line 356: expected contain "✓", got "none"

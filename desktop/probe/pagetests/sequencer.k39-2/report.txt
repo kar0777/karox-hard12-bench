@@ -1,0 +1,4 @@
+11 of 14 page tests passed (10.6 s).
+FAILED "changing the pattern while playing waits for the next bar and is shown as waiting": line 296: [data-testid="pattern-a"]: expected attribute "data-state", "shown", got "idle"
+FAILED "a broken link does no harm: the page starts as usual and says so": line 371: [data-testid="message"]: expected not text "", got ""
+FAILED "controls reached by keyboard show a visible focus state": line 385: expected greater than 0, got NaN

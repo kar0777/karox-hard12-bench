@@ -1,0 +1,2 @@
+19 of 20 page tests passed (22.0 s).
+FAILED "keyboard navigation, editing (type, Enter, F2, Tab, Escape), and Delete": line 408: [data-testid="cell-J30"]: expected text "Corner", got ""

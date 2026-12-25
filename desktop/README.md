@@ -52,3 +52,7 @@ Rule since then: no result of a new lane counts before `python desktop/lane_chec
 2026-12-25: ReformBoss fails it (input 98 tokens whatever is sent, the model invents the output of the command): not to be used. OpenRouter passes with both names of the thinking, counted once.
 2026-12-25, mem1 (`data/prereg/mem1.md`): with its thinking back KaroX dev39 needs 0.83 of the time of dev36 (after the lane), passes as many checks and looks 6.8 (dev36 6.4, Claude Code 6.1); it is still 1.68 times
 slower than Claude Code. All of that is the stage after its own work (read, look, repair), which adds nothing to the looks (7.2 before and after). plain1 (`data/prereg/plain1.md`) runs KaroX without it on six other tasks.
+
+## KaroX without the end stage against Claude Code (data/prereg/plain1.md)
+2026-12-25, plain1, six tasks, 24 pages, $0: time 0.85 of Claude Code, looks 7.3 / 7.0, checks 173 / 179 of 186: BEHIND by the checks. Claude Code writes a test file and reruns it, KaroX did not.
+Answer: dev43 `--page-tests` (`desktop/probe/pagetests`): tests GLM writes in one go catch 8 of 12 known faults.

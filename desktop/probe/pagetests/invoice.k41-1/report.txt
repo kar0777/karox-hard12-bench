@@ -1,0 +1,6 @@
+11 of 16 page tests passed (10.7 s).
+FAILED "discount: each rate's discounted net is rounded to the cent, VAT from that net": line 130: [data-testid="sum-discount"]: expected text "-0,01 €", got "-0,02 €"
+FAILED "VAT is worked out once per rate, not line by line": line 143: [data-testid="line"]: expected count 2, got 3
+FAILED "a 0 % VAT line flows into net-0 without VAT": line 155: [data-testid="net-0"]: expected text "10,00 €", got "9,80 €"
+FAILED "at 375 px the columns stack and the page never scrolls sideways": line 288: expected less than or equal 375, got 488
+FAILED "printing: only the white sheet, no buttons, no inputs": line 305: expected false, got true

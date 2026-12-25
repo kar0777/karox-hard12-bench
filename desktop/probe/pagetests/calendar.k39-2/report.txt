@@ -1,0 +1,9 @@
+22 of 30 page tests passed (12.7 s).
+FAILED "day totals: planned hours per day, overlaps counted once": line 85: [data-testid="day-total"][data-date="2026-12-22"]: expected text "1.5", got "1.75"
+FAILED "drag over free space creates an event with the dragged times; Escape leaves nothing behind": line 9: dayLoc(...).boundingBox is not a function
+FAILED "a new daily event appears on several days, last day included": line 9: dayLoc(...).boundingBox is not a function
+FAILED "dragging to another day moves it there at the same time": line 248: dayLoc(...).boundingBox is not a function
+FAILED "overlapping events stand side by side, none covers another": line 364: dayLoc(...).boundingBox is not a function
+FAILED "events that only touch keep the full width and count once in the total": line 9: dayLoc(...).boundingBox is not a function
+FAILED "everything is kept in localStorage and survives a reload": line 9: dayLoc(...).boundingBox is not a function
+FAILED "at 375 px it stays usable and does not scroll sideways": line 9: dayLoc(...).boundingBox is not a function
