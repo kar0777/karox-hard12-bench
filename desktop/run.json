@@ -1,8 +1,8 @@
 {
  "result": "aquarium-test.html",
  "runs": [
-  "aquarium.karox52-1",
-  "aquarium.karox52-2"
+  "aquarium.claude_code-1",
+  "aquarium.claude_code-2"
  ],
  "site": "https://api.anthropic.com",
  "model": "claude-haiku-5-5",
@@ -11,7 +11,11 @@
  "karox_flags": [
   "--final-check"
  ],
- "claude_code": "2.1.354",
+ "claude_code_flags": [
+  "--max-budget-usd",
+  "2"
+ ],
+ "claude_code": "2.1.358",
  "zcode_commit": "82a618d43999f50b22115cfba5d602ec2c6b9e8b",
  "limit_minutes": 50,
  "karoxmax_flags": [
