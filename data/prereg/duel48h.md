@@ -19,3 +19,14 @@ from A before B; the result is read once, on A + B.
 It is switched off again if solves <= -5 or time > 1.15. Between: look at the trials, no automatic change.
 **Also reported:** cost, calls, CPU, peak memory; total seconds; how often final_check was used and broad runs answered; seconds of calls > 100 s.
 Quality on tasks both solve: blind Gemini Neon review afterwards ($0), descriptive.
+
+## Audit of part A before its result is read (2026-12-26, asked for by the user)
+Checked on all 33 tasks / 66 trials: same model id reported by the API for both arms, same max_tokens, one task checksum per pair, versions as planned
+(dev48; Claude Code 2.1.353), no exceptions, no gateway retries or errors, thinking present in both, effort medium for Claude Code and the model default
+(medium) for KaroX, prompt cache works in both, start-up to first call 3.0 s in both, every grading ended with a pytest summary, no missing test id is
+marked PASSED in its log, no web, gh or git-history access in either arm.
+Seen by the way (not avoidable in such an audit, no totals read): the outcome of one Claude Code trial (task 151), the number of trials with failing
+tests over both arms together (26 of 66), and Claude Code's waits.
+- Claude Code moves commands to the background after 120 s and waits for them in `sleep` calls (about 1,680 s in 8 tasks). This is its own behaviour: it stays in.
+- The agents have no internet by design. On task graphistry-2255 Claude Code waited minutes for a pip download that could not succeed; KaroX gave up in 18 s.
+**Added sensitivity check, fixed now:** the primary time ratio is also reported without graphistry-2255. The primary, its thresholds and the guard do not change.
