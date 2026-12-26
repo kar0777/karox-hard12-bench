@@ -6,17 +6,21 @@ on:
 permissions:
   contents: read
 jobs:
-  probe:
+  probe:  # KaroX's browser tests, again and again: which of them fail now and then on Linux?
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        hands: [1, 4]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    defaults: {run: {shell: bash}}
+        part: [1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
+        with: {repository: kar0777/KaroX, ref: d35219e77a4b1378d691f9a0726131154d615d6a, fetch-depth: 0}
       - uses: astral-sh/setup-uv@v6
         with: {python-version: "3.12"}
-      - run: uv run --no-project --with playwright python desktop/probes/pw_store.py 270 ${{ matrix.hands }}
+      - run: |
+          uv sync --locked -q
+          end=$((SECONDS+540)); n=0
+          while [ $SECONDS -lt $end ]; do
+            n=$((n+1)); timeout 240 uv run pytest -q -p no:cacheprovider tests/test_page_tests.py tests/test_browser.py tests/test_web_browser.py 2>&1 | grep -E "^FAILED|^E  |passed|failed" | cut -c1-300 | sed "s/^/round $n: /"
+          done
