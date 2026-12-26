@@ -60,3 +60,4 @@ Answer: dev43 `--page-tests` (`desktop/probe/pagetests`): tests GLM writes in on
 ## Aquarium on Claude Haiku 5.5 (2026-12-26)
 The owner's aquarium task once more, KaroX 6.0.0b8.dev51 with its defaults, on Anthropic's own API, 2 attempts, at most $2 each. The owner judges the pages by eye; the version they like becomes the next release.
 dev51 (run 51957335466): 332 s and 276 s, $0.05 and $0.04, no page errors. Both runs were cut at KaroX's own limit of 32,000 answer tokens while still planning; dev52 allows 64,000, two more attempts.
+dev52 (run 51959347732): 417 s and 423 s, $0.06 each, no page errors. One plan ended by itself at 61,147 tokens, the other was cut at 64,000. By eye the fish and stones are better than on dev51, at about 1.4 times the time; two pages each prove nothing.
