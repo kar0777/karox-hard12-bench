@@ -53,3 +53,10 @@ In locating them the agent times of the 5 tasks of job c02 were seen (KaroX/Clau
   without the step. Claude Code never went over 90,000 on these tasks. The eval script's own cost ratio (0.70) does not know this step.
 - Spend: $2.35 by the list, $2.41 with the smoke. Claude Code's own cost report for part A equals ours by the list ($0.565).
 - final_check: used in 66 of 66 trials, 85 calls; calls over 100 s: 2,401 s in final_check, 240 s in bash.
+
+## Blind review 2026-12-26 (Gemini Neon, high, $0; 41 pairs both solve; `duel48h_unblind.py`, `duel48h_review/`)
+- KaroX better 24, Claude Code better 14, equal 3. Mean mergeable 8.0 vs 7.4: **+0.61 [+0.05, +1.17]**. X chosen 20 times, Y 18.
+- One pair is a Claude Code trial cut at the time limit with debug code left in: without it +0.50 [-0.07, +1.02].
+- Patches with a test file: KaroX 41 of 41, Claude Code 24 of 41. **On the 24 pairs where both added tests: 0.00 [-0.75, +0.79].** The lead is the tests, the code
+  itself is level. In December's duels (dev6, before the regression-test rule) the same review gave -0.56.
+- One reviewer model; the scores of two reviews are not directly comparable.
