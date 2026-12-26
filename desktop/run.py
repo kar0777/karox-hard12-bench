@@ -25,8 +25,10 @@ if arm.startswith("karox"):  # karoxNN: that dev wheel, the karox flags
 elif arm == "claude_code":
     names = ["ANTHROPIC_MODEL", "ANTHROPIC_SMALL_FAST_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
              "ANTHROPIC_DEFAULT_OPUS_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"]
-    env |= {n: model for n in names} | ({"ANTHROPIC_API_KEY": key} if cfg.get("provider") == "anthropic" else {"ANTHROPIC_BASE_URL": site, "ANTHROPIC_AUTH_TOKEN": key}) | {"DISABLE_AUTOUPDATER": "1",
-                                        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "64000", "API_TIMEOUT_MS": "1800000"}
+    env |= {n: model for n in names} | {"DISABLE_AUTOUPDATER": "1", "API_TIMEOUT_MS": "1800000"}
+    # on the real Claude API the CLI keeps its own answer limit: the 64000 of the free lane cost it a page (run 52001769339)
+    env |= {"ANTHROPIC_API_KEY": key} if cfg.get("provider") == "anthropic" else {
+        "ANTHROPIC_BASE_URL": site, "ANTHROPIC_AUTH_TOKEN": key, "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "64000"}
     cmd = ["claude", "-p", "--dangerously-skip-permissions", "--output-format", "stream-json", "--verbose", *cfg.get("claude_code_flags", [])]
     stdin = task
 else:

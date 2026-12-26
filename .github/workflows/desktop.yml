@@ -13,17 +13,18 @@ jobs:
     outputs:
       n: ${{ steps.p.outputs.n }}
       key: ${{ steps.p.outputs.key }}
+      par: ${{ steps.p.outputs.par }}
     steps:
       - uses: actions/checkout@v4
       - id: p
-        run: python3 -c "import json;print('n='+json.dumps(json.load(open('desktop/run.json'))['runs']));print('key='+json.load(open('desktop/run.json')).get('key','FREEINFERENCE_API_KEY'))" >> "$GITHUB_OUTPUT"
+        run: python3 -c "import json;print('n='+json.dumps(json.load(open('desktop/run.json'))['runs']));print('key='+json.load(open('desktop/run.json')).get('key','FREEINFERENCE_API_KEY'));print('par='+str(json.load(open('desktop/run.json')).get('parallel',1)))" >> "$GITHUB_OUTPUT"
   pc:
     needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: 355
     strategy:
       fail-fast: false
-      max-parallel: 1  # the free lane answers one request at a time
+      max-parallel: ${{ fromJson(needs.plan.outputs.par) }}  # 1 unless run.json says more: the free lane answers one request at a time
       matrix:
         run: ${{ fromJson(needs.plan.outputs.n) }}
     name: ${{ matrix.run }}

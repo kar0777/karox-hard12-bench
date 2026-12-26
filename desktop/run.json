@@ -1,8 +1,9 @@
 {
  "result": "aquarium-test.html",
+ "parallel": 2,
  "runs": [
-  "aquarium.claude_code-1",
-  "aquarium.claude_code-2"
+  "aquarium.claude_code-3",
+  "aquarium.claude_code-4"
  ],
  "site": "https://api.anthropic.com",
  "model": "claude-haiku-5-5",
