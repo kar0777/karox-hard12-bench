@@ -1,0 +1,28 @@
+name: storeprobe
+on:
+  push:
+    branches: ["devin/bench"]
+    paths: ["desktop/probes/**", ".github/workflows/storeprobe.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: bench}
+      - uses: actions/checkout@v4
+        with: {repository: kar0777/KaroX, ref: ff1a94417057ddce0d4d60bc12f9149859d965a9, path: karox, fetch-depth: 0}
+      - uses: astral-sh/setup-uv@v6
+        with: {python-version: "${{ matrix.python }}"}
+      - run: |
+          google-chrome --version
+          cp ../bench/desktop/probes/test_*.py /tmp/ && mkdir -p /tmp/pr && mv /tmp/test_*.py /tmp/pr/
+          uv sync --locked -q
+          PYTHONPATH=tests SECS=300 uv run pytest -q -s -p no:cacheprovider --rootdir=/tmp/pr /tmp/pr/test_store.py::test_store
+        working-directory: karox
