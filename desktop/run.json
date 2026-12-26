@@ -1,29 +1,13 @@
 {
- "result": "index.html",
+ "result": "aquarium-test.html",
  "runs": [
-  "invoice.karox45-1",
-  "invoice.claude_code-7",
-  "sheet.karox45-1",
-  "sales.claude_code-7",
-  "sales.karox45-1",
-  "solitaire.karox45-1",
-  "gantt.claude_code-7",
-  "gantt.karox45-1",
-  "kanban.claude_code-8",
-  "kanban.karox45-1",
-  "sheet.karox45-2",
-  "invoice.karox45-2",
-  "solitaire.claude_code-7",
-  "solitaire.karox45-2",
-  "sales.karox45-2",
-  "sales.claude_code-8",
-  "gantt.karox45-2",
-  "kanban.karox45-2"
+  "aquarium.karox51-1",
+  "aquarium.karox51-2"
  ],
- "site": "https://freeinference.org",
- "model": "glm-5.3-flash",
+ "site": "https://api.anthropic.com",
+ "model": "claude-haiku-5-5",
  "context_window": 1000000,
- "karox_wheel": "karox6-6.0.0b8.dev34-py3-none-any.whl",
+ "karox_wheel": "karox6-6.0.0b8.dev51-py3-none-any.whl",
  "karox_flags": [
   "--final-check"
  ],
@@ -70,5 +54,18 @@
  "karox45_flags": [
   "--final-check",
   "--page-tests"
+ ],
+ "provider": "anthropic",
+ "key": "ANTHROPIC_API_KEY",
+ "karox51_flags": [
+  "--final-check",
+  "--price-input",
+  "0.1",
+  "--price-output",
+  "0.5",
+  "--price-cached",
+  "0.01",
+  "--max-cost",
+  "2"
  ]
 }

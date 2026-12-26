@@ -20,7 +20,7 @@ site, model, stdin = cfg["site"], cfg["model"], None
 if arm.startswith("karox"):  # karoxNN: that dev wheel, the karox flags
     env["KAROX_API_KEY"] = key
     stdin = task
-    cmd = ["karox", "run", "--json", "--provider", "openai-chat", "--base-url", site + "/v1", "--api-key-env", "KAROX_API_KEY", "--model", model,
+    cmd = ["karox", "run", "--json", "--provider", cfg.get("provider", "openai-chat"), "--base-url", site + "/v1" * (cfg.get("provider") != "anthropic"), "--api-key-env", "KAROX_API_KEY", "--model", model,
            "--context-window", str(cfg["context_window"]), "--approve-dangerous", "allow", *cfg.get(arm + "_flags", cfg["karox_flags"]), "-"]
 elif arm == "claude_code":
     names = ["ANTHROPIC_MODEL", "ANTHROPIC_SMALL_FAST_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",

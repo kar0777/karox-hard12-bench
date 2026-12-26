@@ -56,3 +56,6 @@ slower than Claude Code. All of that is the stage after its own work (read, look
 ## KaroX without the end stage against Claude Code (data/prereg/plain1.md)
 2026-12-25, plain1, six tasks, 24 pages, $0: time 0.85 of Claude Code, looks 7.3 / 7.0, checks 173 / 179 of 186: BEHIND by the checks. Claude Code writes a test file and reruns it, KaroX did not.
 Answer: dev43 `--page-tests` (`desktop/probe/pagetests`): tests GLM writes in one go catch 8 of 12 known faults.
+
+## Aquarium on Claude Haiku 5.5 (2026-12-26)
+The owner's aquarium task once more, KaroX 6.0.0b8.dev51 with its defaults, on Anthropic's own API, 2 attempts, at most $2 each. The owner judges the pages by eye; the version they like becomes the next release.

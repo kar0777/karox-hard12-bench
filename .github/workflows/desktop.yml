@@ -12,10 +12,11 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       n: ${{ steps.p.outputs.n }}
+      key: ${{ steps.p.outputs.key }}
     steps:
       - uses: actions/checkout@v4
       - id: p
-        run: python3 -c "import json;print('n='+json.dumps(json.load(open('desktop/run.json'))['runs']))" >> "$GITHUB_OUTPUT"
+        run: python3 -c "import json;print('n='+json.dumps(json.load(open('desktop/run.json'))['runs']));print('key='+json.load(open('desktop/run.json')).get('key','FREEINFERENCE_API_KEY'))" >> "$GITHUB_OUTPUT"
   pc:
     needs: plan
     runs-on: ubuntu-24.04
@@ -54,7 +55,7 @@ jobs:
       - name: Run it
         timeout-minutes: 60
         env:
-          LANE_KEY: ${{ secrets.FREEINFERENCE_API_KEY }}
+          LANE_KEY: ${{ secrets[needs.plan.outputs.key] }}
         run: python -X utf8 desktop/run.py out "$ARM" "$TASK"
       - name: Pictures of the result
         if: always()
