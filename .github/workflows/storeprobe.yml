@@ -10,9 +10,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [test_page_tests, test_browser, test_web_browser]
     runs-on: ubuntu-latest
-    timeout-minutes: 14
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@v4
         with: {repository: kar0777/KaroX, ref: d35219e77a4b1378d691f9a0726131154d615d6a, fetch-depth: 0}
@@ -22,5 +22,5 @@ jobs:
           uv sync --locked -q
           end=$((SECONDS+540)); n=0
           while [ $SECONDS -lt $end ]; do
-            n=$((n+1)); timeout 240 uv run pytest -q -p no:cacheprovider tests/test_page_tests.py tests/test_browser.py tests/test_web_browser.py 2>&1 | grep -E "^FAILED|^E  |passed|failed" | cut -c1-300 | sed "s/^/round $n: /"
+            n=$((n+1)); timeout 500 uv run pytest -q -p no:cacheprovider --durations=6 tests/${{ matrix.part }}.py 2>&1 | grep -E "^FAILED|^E  |passed|failed|s call|s setup" | cut -c1-300 | sed "s/^/round $n: /" || true; echo "round $n over at $SECONDS s"
           done
