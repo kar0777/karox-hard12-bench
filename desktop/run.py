@@ -1,5 +1,5 @@
 """One run of a coding CLI as on an ordinary PC. Usage: python desktop/run.py OUT_DIR ARM TASK (key in LANE_KEY).
-ARM: karox | karoxmax (thinking effort max sent) | karoxNN (the devNN wheel) | claude_code | zcode. Every arm gets the same task text, model, endpoint, folder, Chrome and open internet, and its own defaults."""
+ARM: karox | karoxmax (thinking effort max sent) | karoxlong (longer answers allowed) | karoxNN (the devNN wheel) | claude_code | zcode. Every arm gets the same task text, model, endpoint, folder, Chrome and open internet, and its own defaults."""
 import json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 
@@ -8,6 +8,7 @@ out = Path(sys.argv[1]).resolve(); out.mkdir(parents=True, exist_ok=True)
 arm = sys.argv[2]
 cfg = json.loads((here / "run.json").read_text(encoding="utf-8"))
 cfg["task"] = sys.argv[3]
+cfg["result"] = cfg.get("results", {}).get(cfg["task"], cfg["result"])  # the file name a task asks for
 key = os.environ["LANE_KEY"]
 assert key, "the key secret is empty"
 home = Path.home()
