@@ -1,0 +1,30 @@
+trials 132 tasks 66
+valid tasks 66 of 66
+
+Reasoning gate (mismatch=0, collisions=0, missing<=5% of checked replies)
+  karox6   {'match': 0, 'mismatch': 0, 'missing': 0, 'none': 0, 'unseen': 0} collisions=0 missing=0.00%  PASS
+  claude-code {'match': 0, 'mismatch': 0, 'missing': 0, 'none': 0, 'unseen': 0} collisions=0 missing=0.00%  PASS
+  gate PASS
+
+karox6 vs claude-code (Haiku): valid 66; karox6 46, claude-code 43; diff +3, 95% CI [-2, +8] -> tie
+  only karox6: ['h12-graphistry-pygraphistry-2255', 'h12-nesquena-hermes-webui-9304', 'h12-pycqa-isort-2776', 'h12-tobymao-sqlglot-8538', 'h12-vitalik-django-ninja-1817']
+  only claude-code: ['h12-getmoto-moto-10409', 'h12-pytest-dev-pyfakefs-1350']
+  agent time     karox6/claude-code geo-mean 0.55 [0.41, 0.72]   totals 8315 vs 2.339e+04
+  cost           karox6/claude-code geo-mean 0.70 [0.61, 0.80]   totals 1.582 vs 1.962
+  calls          karox6/claude-code geo-mean 0.95 [0.85, 1.06]   totals 1075 vs 1148
+  output tokens  karox6/claude-code geo-mean 1.01 [0.91, 1.12]   totals 7.157e+05 vs 6.689e+05
+
+CPU / peak memory of the main container (paired on valid tasks with stats)
+  karox6/claude-code CPU-s    n=57 geo-mean 0.42  totals 5311 vs 20815
+  karox6/claude-code peak MiB n=57 geo-mean 0.30  totals 28677 vs 87588
+all                                          n=66 0.55 [0.41, 0.72]  median 0.75  total 8315 vs 23385 s, KaroX faster in 45
+without graphistry-2255                      n=65 0.55 [0.41, 0.71]  median 0.73  total 7584 vs 22505 s, KaroX faster in 44
+without the three longest                    n=63 0.62 [0.48, 0.79]  median 0.78  total 7361 vs 14685 s, KaroX faster in 42
+part A                                       n=33 0.60 [0.44, 0.78]  median 0.67  total 4754 vs 8203 s, KaroX faster in 23
+part B                                       n=33 0.51 [0.32, 0.80]  median 0.82  total 3561 vs 15182 s, KaroX faster in 22
+descriptive: Claude Code at most 300 s       n=48 0.79 [0.65, 0.96]  median 0.87  total 3494 vs 4597 s, KaroX faster in 29
+descriptive: Claude Code at most 120 s       n=36 0.94 [0.78, 1.13]  median 0.96  total 2039 vs 2107 s, KaroX faster in 20
+descriptive: both solve                      n=41 0.54 [0.39, 0.75]  median 0.72  total 4812 vs 11959 s, KaroX faster in 30
+list price $ {'preflight': 0.005, 'K': 1.304, 'C': 1.043} total 2.35
+final_check {'trials': 66, 'used': 66, 'calls': 85} seconds in calls over 100 s {'K bash': 240, 'K final_check': 2401, 'K job_output': 109}
+solves both 41 neither 18

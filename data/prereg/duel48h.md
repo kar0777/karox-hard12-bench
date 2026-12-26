@@ -30,3 +30,26 @@ tests over both arms together (26 of 66), and Claude Code's waits.
 - Claude Code moves commands to the background after 120 s and waits for them in `sleep` calls (about 1,680 s in 8 tasks). This is its own behaviour: it stays in.
 - The agents have no internet by design. On task graphistry-2255 Claude Code waited minutes for a pip download that could not succeed; KaroX gave up in 18 s.
 **Added sensitivity check, fixed now:** the primary time ratio is also reported without graphistry-2255. The primary, its thresholds and the guard do not change.
+
+## Part B before the result is read (2026-12-26; the user agreed to part B at the list-price forecast of about $3.1 for everything)
+Same audit (`data/duel48h_audit.py`): clean. Two Claude Code trials ended on the 1 h limit (graphistry-2386, crosstl-3771) and one took 1,496 s
+(iceberg-4280): whole test suites, stopped by its own background time limit, and `sleep` calls. No fault of the bench, so they stay in (valid by the rule).
+In locating them the agent times of the 5 tasks of job c02 were seen (KaroX/Claude Code s: 46/51, 853/3602, 65/3602, 237/40, 36/1496); no solves.
+**Added sensitivity checks, all against KaroX, fixed before the rest is read:** the time ratio without these three tasks, and the median of the ratios.
+
+## Result (2026-12-26, runs 51913254406 and 51927263656, all 66 pairs valid, read once): FASTER; the guard holds, final_check stays the default
+| KaroX dev48 / Claude Code 2.1.353, Haiku 5.5 | |
+|---|---|
+| **agent time (primary)** | **0.55 [0.41, 0.72]**; total 8,315 s vs 23,385 s; median 0.75; KaroX faster in 45 of 66 |
+| solves | 46 vs 43 (+3, 95 % [-2, +8]): level |
+| CPU, peak memory (57 pairs with stats) | 0.42, 0.30 |
+| model calls, output tokens | 0.95, 1.01 |
+| list price, typical task | 0.83 [0.73, 0.96] |
+| list price, total | **$1.30 vs $1.04: KaroX dearer** |
+- The three sensitivity checks: without graphistry-2255 0.55 [0.41, 0.71]; without the three longest Claude Code trials 0.62 [0.48, 0.79]; median 0.75.
+- Descriptive: the lead comes from tasks with long test suites. Where Claude Code needs at most 120 s (36 tasks) the time is level: 0.94 [0.78, 1.13] (this
+  cut is on the rival's time and so leans against KaroX). Part A 0.60, part B 0.51.
+- The dearer total is one task: graphistry-2255, 42 KaroX calls over 100,000 tokens (up to 184,000), where Haiku 5.5 costs five times as much: $0.51, $0.14
+  without the step. Claude Code never went over 90,000 on these tasks. The eval script's own cost ratio (0.70) does not know this step.
+- Spend: $2.35 by the list, $2.41 with the smoke. Claude Code's own cost report for part A equals ours by the list ($0.565).
+- final_check: used in 66 of 66 trials, 85 calls; calls over 100 s: 2,401 s in final_check, 240 s in bash.
