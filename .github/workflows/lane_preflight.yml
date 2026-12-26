@@ -1,5 +1,5 @@
 name: lane_preflight
-# Does a provider pass on everything KaroX sends? A few small requests per lane, no agent (scripts/lane_preflight.py)
+# Does a provider pass on everything KaroX sends? A few small requests per lane, no agent (scripts/lane_deep.py)
 on:
   push:
     branches: [devin/bench]
@@ -32,4 +32,4 @@ jobs:
           SITE: ${{ matrix.lane.site }}
           MODEL: ${{ matrix.lane.model }}
           EFFORT: ${{ matrix.lane.effort }}
-        run: python3 scripts/lane_preflight.py "$SITE" "$MODEL" $EFFORT
+        run: python3 scripts/lane_deep.py "$SITE" "$MODEL" $EFFORT

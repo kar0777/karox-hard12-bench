@@ -1,93 +1,115 @@
-"""Does a provider pass on everything a coding agent sends? Run before any result of a new lane is believed (KaroX DECISIONS D-029, data/prereg/mem1.md).
-Usage: LANE_KEY=... python scripts/lane_preflight.py SITE/v1 MODEL [EFFORT] [--long]   Exit 1 when the thinking or a tool result does not reach the model."""
-import base64, json, os, struct, sys, time, urllib.error, urllib.request, zlib
-from concurrent.futures import ThreadPoolExecutor
+"""Live preflight: one small tool-call request per arm through the started gateway.
 
-BASE, MODEL = sys.argv[1].rstrip("/"), sys.argv[2]
-KEY = os.environ["LANE_KEY"]
-EFFORT = next((a for a in sys.argv[3:] if not a.startswith("-")), "")  # the effort the runs use: some models think only when asked to
-BASH = [{"type": "function", "function": {"name": "bash", "description": "Run a command", "parameters": {
-    "type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}}}]
+    python3 lane_preflight.py <arms comma list> <gateway key env var>
+
+Run by ci_run.sh after the gateway is healthy and before any Harbor trial, so a lane that
+cannot serve the run (quota exhausted, model name missing, key refused, broken tool-call
+format) fails the job in minutes instead of producing hours of polluted trials.
+
+Per arm: two requests (plain and streamed) to the arm's gateway alias, each asking for one call
+of a tiny tool.
+  FAIL  HTTP error, empty answer, finish_reason tool_calls without a tool call, or a tool
+        call whose arguments are not a JSON object;
+  WARN  a plain text answer (the model chose not to call the tool; the lane works);
+  OK    a well-formed tool call.
+The request is never retried by this script (litellm's own retries still apply), and it
+is attributed to task_id "preflight" in the audit so reports can leave it out.
+"""
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+
+ALIAS = {"claude_code": "claude-haiku-5-5"}
+TOOL = {"type": "function", "function": {
+    "name": "add", "description": "Add two integers.",
+    "parameters": {"type": "object", "properties": {"a": {"type": "integer"}, "b": {"type": "integer"}},
+                   "required": ["a", "b"]}}}
 
 
-def ask(messages, tools=None, tokens=3000, **extra):
-    """One streamed request: text, thinking, the names the thinking came under, usage, seconds to the first piece and in all."""
-    body = {"model": MODEL, "messages": messages, "stream": True, "stream_options": {"include_usage": True}, "max_tokens": tokens, **({"reasoning_effort": EFFORT} if EFFORT else {}), **extra}
-    if tools: body["tools"] = tools
-    r = urllib.request.Request(BASE + "/chat/completions", json.dumps(body).encode(), {"content-type": "application/json", "authorization": "Bearer " + KEY, "user-agent": "lane-check/1"})
-    out = {"text": "", "think": "", "names": set(), "usage": {}, "calls": 0, "finish": None, "first": None, "error": ""}
-    t = time.time()
+def _stream(r) -> dict:
+    """Assemble an SSE chat stream into one {"choices": [{"message", "finish_reason"}]}."""
+    text, calls, fin = "", {}, None
+    for raw in r:
+        line = raw.decode(errors="replace").strip()
+        if not line.startswith("data:") or line[5:].strip() == "[DONE]":
+            continue
+        ch = (json.loads(line[5:]).get("choices") or [{}])[0]
+        fin = ch.get("finish_reason") or fin
+        delta = ch.get("delta") or {}
+        text += delta.get("content") or ""
+        for tc in delta.get("tool_calls") or []:
+            c = calls.setdefault(tc.get("index", 0), {"function": {"name": "", "arguments": ""}})
+            f = tc.get("function") or {}
+            c["function"]["name"] += f.get("name") or ""
+            c["function"]["arguments"] += f.get("arguments") or ""
+    return {"choices": [{"message": {"content": text, "tool_calls": [calls[k] for k in sorted(calls)]},
+                         "finish_reason": fin}]}
+
+
+def probe(alias: str, key: str, stream: bool) -> tuple[str, str]:
+    body = {"model": alias, "max_tokens": 2048, "tools": [TOOL], "stream": stream,
+            "messages": [{"role": "user", "content": "Use the add tool to add 2 and 3. Do not answer in text."}]}
+    req = urllib.request.Request("http://127.0.0.1:4100/v1/chat/completions", data=json.dumps(body).encode(),
+                                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(r, timeout=240) as s:
-            for raw in s:
-                line = raw.decode("utf-8", "replace").strip()
-                if not line.startswith("data:") or line == "data: [DONE]": continue
-                e = json.loads(line[5:])
-                out["usage"] = e.get("usage") or out["usage"]
-                for c in e.get("choices") or []:
-                    d = c.get("delta") or {}
-                    out["first"] = out["first"] or time.time() - t
-                    out["text"] += d.get("content") or ""
-                    out["calls"] += bool(d.get("tool_calls"))
-                    out["finish"] = c.get("finish_reason") or out["finish"]
-                    for n in ("reasoning_content", "reasoning", "reasoning_text"):
-                        if d.get(n): out["names"].add(n)
-                    out["think"] += d.get("reasoning_content") or d.get("reasoning") or d.get("reasoning_text") or ""
-    except urllib.error.HTTPError as e: out["error"] = f"HTTP {e.code} " + e.read().decode("utf-8", "replace")[:250]
-    except Exception as e: out["error"] = repr(e)[:250]
-    out["error"] = out["error"].replace(KEY, "***")
-    out["s"] = round(time.time() - t, 1)
-    return out
+        with urllib.request.urlopen(req, timeout=300) as r:
+            d = _stream(r) if stream else json.load(r)
+    except urllib.error.HTTPError as e:
+        return "FAIL", f"HTTP {e.code}: {e.read()[:300].decode(errors='replace')}"
+    except Exception as e:  # noqa: BLE001 - any transport failure fails the lane
+        return "FAIL", f"{type(e).__name__}: {str(e)[:300]}"
+    ch = (d.get("choices") or [{}])[0]
+    msg, fin = ch.get("message") or {}, ch.get("finish_reason")
+    calls = msg.get("tool_calls") or []
+    if calls:
+        for c in calls:
+            try:
+                args = json.loads((c.get("function") or {}).get("arguments") or "")
+            except ValueError:
+                return "FAIL", f"tool call arguments are not JSON (finish {fin})"
+            if not isinstance(args, dict):
+                return "FAIL", f"tool call arguments are not an object (finish {fin})"
+        return "OK", f"tool call {calls[0]['function'].get('name')} (finish {fin})"
+    if fin == "tool_calls":
+        return "FAIL", "finish_reason tool_calls but no tool call in the message"
+    if (msg.get("content") or "").strip():
+        return "WARN", f"text answer, no tool call (finish {fin})"
+    return "FAIL", f"empty answer (finish {fin})"
 
 
-def red_square():
-    row = b"\0" + b"\xe0\x10\x10" * 64
-    chunk = lambda k, d: struct.pack(">I", len(d)) + k + d + struct.pack(">I", zlib.crc32(k + d))
-    return base64.b64encode(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 64, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(row * 64)) + chunk(b"IEND", b"")).decode()
+def main() -> int:
+    arms = [a for a in sys.argv[1].replace("+", ",").split(",") if a]
+    key = os.environ[sys.argv[2]]
+    audit = os.environ.get("H12_AUDIT_DIR")
+    # A failing probe is retried every 60 s for up to PREFLIGHT_WAIT_S (default 15 min) before the
+    # job fails: provider outages and IP-ban windows are usually minutes long, and a job that
+    # dies at once lets the next matrix job start on a fresh runner IP right away, which on
+    # ReformBoss itself triggers the "6 IPs in 10 minutes" ban (2026-12-04: 20 jobs churned).
+    deadline = time.time() + float(os.environ.get("PREFLIGHT_WAIT_S") or 900)
+    pending = [(arm, stream) for arm in arms for stream in (False, True)]  # every CLI streams
+    while True:
+        failed = []
+        for arm, stream in pending:
+            if audit:  # attribute the probe to a "preflight" task in the gateway audit
+                with open(os.path.join(audit, "context", f"{arm}.json"), "w", encoding="utf-8") as f:
+                    json.dump({"run_id": f"preflight-{arm}", "task_id": "preflight"}, f)
+            t = time.time()
+            verdict, why = probe(ALIAS.get(arm, f"hard12-{arm}"), key, stream)
+            kind = "stream" if stream else "plain"
+            print(f"PREFLIGHT {verdict} {arm} {kind}: {why} ({time.time() - t:.1f}s)", flush=True)
+            if verdict == "FAIL":
+                failed.append((arm, stream))
+        if not failed:
+            return 0
+        if time.time() + 60 > deadline:
+            return 1
+        print(f"PREFLIGHT retry in 60 s ({int(deadline - time.time())} s left)", flush=True)
+        time.sleep(60)
+        pending = failed
 
 
-bad = []
-say = lambda *a: print(*a, flush=True)
-into = lambda a: a["usage"].get("prompt_tokens")
-plan = "I plan the page. The code word I chose for the plan is MARZIPAN-47. " + "The header is blue, the grid has seven columns and the footer stays small. " * 40
-
-
-def history(names, result="(empty folder)"):
-    turn = {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "bash", "arguments": '{"command":"ls"}'}}], **{n: plan for n in names}}
-    return [{"role": "user", "content": "Pick a code word in your thinking, run ls, then tell me the code word you picked and what ls printed."}, turn, {"role": "tool", "tool_call_id": "c1", "content": result}]
-
-
-def tries(messages, word, times=3):
-    """The same question a few times: a router may send each to another server."""
-    with ThreadPoolExecutor(1 if "--one" in sys.argv else 2) as e: l = list(e.map(lambda _: ask(messages, BASH, 6000), range(times)))
-    hits = sum(word in a["text"] for a in l)
-    return hits, [into(a) or 0 for a in l], f"told {hits} of {times} | input {[into(a) for a in l]} | " + " / ".join(a["error"] or repr(a["text"][:70]) + (" +call" if a["calls"] else "") for a in l)
-
-
-say("== the model's own thinking of the step before (KaroX sends both names)")
-_, empty, line = tries(history(()), "MARZIPAN-47"); say("  not sent:", line)
-for names in (("reasoning",), ("reasoning_content",), ("reasoning_content", "reasoning")):
-    _, size, line = tries(history(names), "MARZIPAN-47")
-    # by the input, not by the answer: a small model sees the word and still names another
-    arrived = sum(n - max(empty) > len(plan) / 8 for n in size)
-    say("  sent as", "+".join(names), f": arrived {arrived} of 3 |", line)
-if arrived < 3: bad.append("thinking lost")
-a = ask([{"role": "user", "content": "What is 17 * 23? Think first."}])
-say("== the thinking comes as", sorted(a["names"]) or "nothing", len(a["think"]), "characters", a["error"])
-hits, _, line = tries(history((), "secret-file-8841.txt"), "8841")
-say("== a tool result arrives:", line); hits >= 2 or bad.append("tool result lost")
-a = ask([{"role": "user", "content": [{"type": "text", "text": "Which colour fills this picture? One word."}, {"type": "image_url", "image_url": {"url": "data:image/png;base64," + red_square()}}]}])
-say("== a picture arrives:", "red" in a["text"].lower(), repr(a["text"][:80]), a["error"])
-riddle = [{"role": "user", "content": "How many integers from 1 to 1000 are divisible by 3 or 5 but not by 7? Only the number."}]
-for level in ("low", "high", "max"):
-    a = ask(riddle, tokens=12000, reasoning_effort=level); say(f"== effort {level}: thinking", len(a["think"]), "characters, output", a["usage"].get("completion_tokens"), a["finish"], a["text"][:20], a["error"])
-story = [{"role": "user", "content": "Write the numbers from 1 to 250 in words, one per line. No thinking."}]
-one = ask(story); t = time.time()
-with ThreadPoolExecutor(2) as e: two = list(e.map(lambda _: ask(story), range(2)))
-wall = time.time() - t
-say("== one request", one["s"], "s; two at once", round(wall, 1), "s, first piece after", [x["first"] and round(x["first"], 1) for x in two], [x["error"] for x in two], "->", "side by side" if wall < 1.6 * one["s"] and not any(x["error"] for x in two) else "ONE AFTER ANOTHER OR REFUSED")
-if "--long" in sys.argv:
-    a = ask([{"role": "user", "content": "Write the numbers from 1 to 3000 in words, one per line, all of them, nothing else."}], tokens=32000)
-    say("== long reply: output", a["usage"].get("completion_tokens"), a["finish"], a["s"], "s", a["error"])
-say("RESULT:", "; ".join(bad) or "everything the agent needs reaches the model")
-sys.exit(bool(bad))
+if __name__ == "__main__":
+    sys.exit(main())

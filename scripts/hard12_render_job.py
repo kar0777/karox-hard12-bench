@@ -20,7 +20,8 @@ WHEEL6 = os.environ.get("HARD12_KAROX6_WHEEL") or (str(_K6[-1]) if _K6 else "")
 WRAPUP = 50
 # Anthropic lane: a post-run feedback turn per KaroX trial (karox6_agent.interview_command),
 # with its own time slice taken from both KaroX arms alike.
-INTERVIEW = os.environ.get("UPSTREAM") in ("anthropic", "tokenharbor")
+# Off since 2026-12-26 (duel48h): it added ~5 s and tokens to the KaroX arms only. HARD12_INTERVIEW=1 turns it on.
+INTERVIEW = os.environ.get("HARD12_INTERVIEW") == "1"
 INTERVIEW_S = 120
 
 name, task_path, out = sys.argv[1:4]
