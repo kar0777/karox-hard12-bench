@@ -1,13 +1,13 @@
 {
  "result": "aquarium-test.html",
  "runs": [
-  "aquarium.karox51-1",
-  "aquarium.karox51-2"
+  "aquarium.karox52-1",
+  "aquarium.karox52-2"
  ],
  "site": "https://api.anthropic.com",
  "model": "claude-haiku-5-5",
  "context_window": 1000000,
- "karox_wheel": "karox6-6.0.0b8.dev51-py3-none-any.whl",
+ "karox_wheel": "karox6-6.0.0b8.dev52-py3-none-any.whl",
  "karox_flags": [
   "--final-check"
  ],
@@ -57,7 +57,7 @@
  ],
  "provider": "anthropic",
  "key": "ANTHROPIC_API_KEY",
- "karox51_flags": [
+ "karox52_flags": [
   "--final-check",
   "--price-input",
   "0.1",
