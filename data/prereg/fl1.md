@@ -22,3 +22,8 @@ never mentioned in the model's thinking. The other pages would show the same hin
 the hint in the result of `write` only (as built), also in the system prompt, also in the result of the last edit, all three. GLM session three times each, two Haiku sessions (short, no edits) twice each.
 Rule: the cheapest place that gets the line in at least 4 of 5 tries over all sessions it was tried on goes in; between equal ones the one without a line in the system prompt, which every session would pay for.
 None does: the feature goes out.
+
+**First probe (run 52079679996, 20 requests, 2 min): says nothing.** 16 of 20 replies went on (a screenshot, a script; two of them read the page, one "to deliver it verbatim"), as a model may; of the four answers two used the line (hint with `write` only 1 of 1, also in the system
+prompt 1 of 2, all three 0 of 1).
+**Second probe, written before it ran.** The same last step 8 times per cell, once with no tools on offer (the model has to answer now) and once with them. New cells: the model has just read the whole page to copy it, without and with the hint
+in the result of `read`. Rule as above, on the replies that are answers in the cells without tools; the cells with tools only show that nothing turns round.
