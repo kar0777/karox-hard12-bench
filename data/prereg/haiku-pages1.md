@@ -24,7 +24,7 @@ B. Checks as the script gave them: KaroX 87 of 93, Claude Code 91 of 93. Four fe
    Every failed check was then looked at by hand on both sides (as in plain1):
    - KaroX solitaire, 4 checks: the script counted card elements; the page draws only the top card of the stock and of a foundation and plays right. By what is visible 17 of 17, Claude Code's page 17 of 17 too (check_visible.py).
    - Claude Code golf, 1 check: the script hits again while the next hole opens; with a player that adapts its power the hole ends and the next one comes (golfdbg.py). Page right.
-   - KaroX gantt, 1 check: real fault, after a drag a click on the bar no longer opens its panel. Both invoices, 1 check: real fault, a new year does not start at 0001.
+   - KaroX gantt, 1 check: real fault, but not the one first written here (corrected 2026-12-27): a click opens the panel, before and after a drag; the page lacks the `data-testid="panel"` the task asks for, so the check cannot see it. The score stays. Both invoices, 1 check: real fault, a new year does not start at 0001.
    So by hand KaroX 91, Claude Code 92 of 93: LEVEL. These corrections were made after the results were seen.
 C. Cost at list price: $0.57 against $1.12 for ten pages each. All of it from four pages where Claude Code's prompts passed 100,000 tokens (5x price); on the aquarium KaroX costs more, $0.26 against $0.22.
 D. Pages: 10 of 10 and 10 of 10. E. Looks of the aquariums: for the user to judge.
