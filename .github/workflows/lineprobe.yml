@@ -1,5 +1,5 @@
 name: lineprobe
-# free lane, one request at a time: where must the hint about [[file:PATH]] stand (desktop/lineprobe/probe3.py)
+# free lane, one request at a time: where must the hint about [[file:PATH]] stand (desktop/lineprobe/probe4.py)
 on:
   push:
     branches: [devin/bench]
@@ -19,7 +19,7 @@ jobs:
         with: {python-version: "3.12"}
       - run: python -m pip install -q wheels/karox6-6.0.0b10.dev2-py3-none-any.whl
       - env: {LANE_KEY: "${{ secrets.FREEINFERENCE_API_KEY }}"}
-        run: python -X utf8 desktop/lineprobe/probe3.py out
+        run: python -X utf8 desktop/lineprobe/probe4.py out
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: lineprobe, path: out}
