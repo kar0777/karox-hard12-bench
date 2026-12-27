@@ -32,3 +32,13 @@ in the result of `read`. Rule as above, on the replies that are answers in the c
 Not taken though it scored 8 of 8: the hint in the result of `read`. Without it the model found something to mend in the page it had just read in 5 of 8 tries; with it, in none.
 
 ## Second run (written before it): dev2 with the rule in the system prompt, the same nine pages, the same rule as above. karox-1 of the first run does not count.
+
+**Interim (written before the remaining five pages were in).** Aquarium karox-1 (672 s) and karox-2 (487 s) used the line, the reply was the whole page, no browser error. gantt karox-1 wrote it unasked: "All checks pass. The full file is [[file:index.html]]." - and because the mark stood in a sentence
+the user got it bare. By the rule above the line as it is in dev2 is out until the cause is fixed. Two causes, both fixed in KaroX 96df9ba: a mark among other words now shows as the plain path (code), and the rule in the system prompt now says "when the user asked for the full text" and
+"in every other answer name a file by its path alone" (words).
+**Third probe (written before it ran).** The last step of gantt, sheet and invoice (nobody asked for the file) and of the GLM aquarium session (asked), without tools on offer, 8 times each with the old and with the new words. The new words stay if the mark appears in at most 1 of 24 replies where nobody asked, never on a line of its own there
+(that would put the whole file into the chat), and in at least 7 of 8 aquarium answers. Otherwise: only the code fix stays and the words are looked at again, or the feature goes out of the release.
+
+**All nine pages (run 52082920651, dev2 against dev52, thinking share 1.0 to 1.09 everywhere).** Aquarium, three per arm: the new build used the line 3 of 3 times and the reply was the whole page each time (last step 14 to 44 tokens against 11,338 to 13,328); browser errors 0 against 8. Total time 1741 s against 2359 s (0.74; the pairs
+0.67, 0.66, 0.95: three pages prove nothing about time), output tokens 133K against 205K. gantt 208 s, 21 of 21 checks; sheet 617 s, 21 of 22 (Shift+Down loses the first cell of the selection: a fault of the page; the model saw "Count: 2" where 3 was right); invoice 504 s, 19 of 21. The mark stood unasked in a sentence in gantt and sheet, not in invoice:
+the line of dev2 fails its rule, the third probe decides about the new words. New kinds of browser errors: none (four refusals and corrections in invoice, two in sheet, one in gantt: outdated refs named with the fresh page, one call without `action`).
