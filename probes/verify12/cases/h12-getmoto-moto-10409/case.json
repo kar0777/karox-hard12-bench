@@ -1,0 +1,13 @@
+{
+ "args": {
+  "new_tests": [
+   "tests/test_sqs/test_sqs.py::test_purge_queue_twice_allowed_when_strict_purge_disabled"
+  ],
+  "related_tests": [
+   "tests/test_sqs/test_sqs.py"
+  ],
+  "timeout": 400
+ },
+ "recorded_s": 23.0,
+ "slow": false
+}

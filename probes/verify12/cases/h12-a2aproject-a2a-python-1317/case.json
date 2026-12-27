@@ -1,0 +1,16 @@
+{
+ "args": {
+  "new_tests": [
+   "tests/server/agent_execution/test_active_task.py::test_active_task_execute_runs_in_sender_context"
+  ],
+  "related_tests": [
+   "tests/server/agent_execution/test_active_task.py",
+   "tests/server/request_handlers",
+   "tests/server/agent_execution"
+  ],
+  "python": "python",
+  "timeout": 400
+ },
+ "recorded_s": 5.6,
+ "slow": false
+}

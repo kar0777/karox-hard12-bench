@@ -1,0 +1,13 @@
+{
+ "args": {
+  "new_tests": [
+   "tests/test_datapipeline_references.py"
+  ],
+  "related_tests": [
+   "tests/test_bulk_publish.py",
+   "tests/test_fabric_workspace.py"
+  ]
+ },
+ "recorded_s": 1.5,
+ "slow": false
+}

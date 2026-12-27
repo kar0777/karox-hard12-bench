@@ -1,0 +1,255 @@
+diff --git a/src/fabric_cicd/_items/_datapipeline.py b/src/fabric_cicd/_items/_datapipeline.py
+index eb7b5c6..f65acc1 100644
+--- a/src/fabric_cicd/_items/_datapipeline.py
++++ b/src/fabric_cicd/_items/_datapipeline.py
+@@ -6,8 +6,6 @@
+ import logging
+ import re
+ 
+-import dpath
+-
+ from fabric_cicd import FabricWorkspace, constants
+ from fabric_cicd._common._item import Item
+ from fabric_cicd._items._base_publisher import ItemPublisher, ParallelConfig
+@@ -17,10 +15,42 @@ from fabric_cicd.constants import ItemType
+ logger = logging.getLogger(__name__)
+ 
+ 
++def _find_pipeline_invocation_ids(node: object) -> list[str]:
++    """
++    Recursively collect the pipeline IDs referenced by pipeline invocation activities.
++
++    Only the fields that actually invoke a pipeline are considered:
++    - ExecutePipeline: typeProperties.pipeline.referenceName
++    - InvokePipeline: typeProperties.pipelineId
++
++    Activities are searched at any depth (e.g., nested in ifTrueActivities, activities of loops, etc.).
++    """
++    invoked_ids = []
++    if isinstance(node, dict):
++        activity_type = node.get("type")
++        type_properties = node.get("typeProperties")
++        if isinstance(type_properties, dict):
++            if activity_type == "ExecutePipeline":
++                pipeline_ref = type_properties.get("pipeline")
++                if isinstance(pipeline_ref, dict):
++                    invoked_ids.append(pipeline_ref.get("referenceName"))
++            elif activity_type == "InvokePipeline":
++                invoked_ids.append(type_properties.get("pipelineId"))
++        for value in node.values():
++            invoked_ids.extend(_find_pipeline_invocation_ids(value))
++    elif isinstance(node, list):
++        for value in node:
++            invoked_ids.extend(_find_pipeline_invocation_ids(value))
++    return [invoked_id for invoked_id in invoked_ids if isinstance(invoked_id, str)]
++
++
+ def find_referenced_datapipelines(fabric_workspace_obj: FabricWorkspace, file_content: dict, lookup_type: str) -> list:
+     """
+     Scan through pipeline file json dictionary and find pipeline references (including nested pipelines).
+ 
++    Only pipeline invocation activities (ExecutePipeline and InvokePipeline) create dependencies. Other GUID-valued
++    fields, such as parameter default values, are ignored.
++
+     Args:
+         fabric_workspace_obj: The FabricWorkspace object.
+         file_content: Dict representation of the pipeline-content file.
+@@ -30,19 +60,17 @@ def find_referenced_datapipelines(fabric_workspace_obj: FabricWorkspace, file_co
+     reference_list = []
+     guid_pattern = re.compile(constants.VALID_GUID_REGEX)
+ 
+-    # Use the dpath library to search through the dictionary for all values that match the GUID pattern
+-    for _, value in dpath.search(file_content, "**", yielded=True):
+-        if isinstance(value, str):
+-            match = guid_pattern.search(value)
+-            if match:
+-                # If a valid GUID is found, convert it to name. If name is not None, it's a pipeline and will be added to the reference list
+-                referenced_id = match.group(0)
+-                referenced_name = fabric_workspace_obj._convert_id_to_name(
+-                    item_type=item_type, generic_id=referenced_id, lookup_type=lookup_type
+-                )
+-                # Add pipeline to the reference list if it's not already present
+-                if referenced_name and referenced_name not in reference_list:
+-                    reference_list.append(referenced_name)
++    for invoked_value in _find_pipeline_invocation_ids(file_content):
++        match = guid_pattern.search(invoked_value)
++        if match:
++            # If a valid GUID is found, convert it to name. If name is not None, it's a pipeline and will be added to the reference list
++            referenced_id = match.group(0)
++            referenced_name = fabric_workspace_obj._convert_id_to_name(
++                item_type=item_type, generic_id=referenced_id, lookup_type=lookup_type
++            )
++            # Add pipeline to the reference list if it's not already present
++            if referenced_name and referenced_name not in reference_list:
++                reference_list.append(referenced_name)
+ 
+     return reference_list
+ 
+diff --git a/tests/test_datapipeline_references.py b/tests/test_datapipeline_references.py
+new file mode 100644
+index 0000000..9faef7a
+--- /dev/null
++++ b/tests/test_datapipeline_references.py
+@@ -0,0 +1,162 @@
++# Copyright (c) Microsoft Corporation.
++# Licensed under the MIT License.
++
++"""Regression tests for DataPipeline dependency detection."""
++
++from unittest.mock import MagicMock
++
++import pytest
++
++from fabric_cicd._common._exceptions import ParsingError
++from fabric_cicd._items._datapipeline import find_referenced_datapipelines
++from fabric_cicd._items._manage_dependencies import sort_items
++
++ID_A = "11111111-1111-4111-8111-111111111111"
++ID_B = "22222222-2222-4222-8222-222222222222"
++ID_C = "33333333-3333-4333-8333-333333333333"
++
++
++def _workspace(id_to_name: dict) -> MagicMock:
++    workspace = MagicMock()
++    workspace._convert_id_to_name.side_effect = lambda item_type, generic_id, lookup_type: id_to_name.get(generic_id)
++    return workspace
++
++
++def _execute_pipeline(child_id: str) -> dict:
++    return {
++        "name": "Execute",
++        "type": "ExecutePipeline",
++        "typeProperties": {"pipeline": {"referenceName": child_id, "type": "PipelineReference"}},
++    }
++
++
++def _invoke_pipeline(child_id: str) -> dict:
++    return {"name": "Invoke", "type": "InvokePipeline", "typeProperties": {"pipelineId": child_id}}
++
++
++def test_datapipeline_ignores_guid_in_parameter_default_value():
++    workspace = _workspace({ID_A: "A"})
++    content = {
++        "properties": {
++            "activities": [],
++            "parameters": {"auditPipelineId": {"type": "String", "defaultValue": ID_A}},
++        }
++    }
++
++    assert find_referenced_datapipelines(workspace, content, "Repository") == []
++
++
++def test_datapipeline_ignores_guid_in_unrelated_fields_of_activities():
++    workspace = _workspace({ID_A: "A"})
++    content = {
++        "properties": {
++            "activities": [
++                {
++                    "name": "Copy",
++                    "type": "Copy",
++                    "typeProperties": {"body": {"pipelineId": ID_A, "other": ID_A}},
++                    "policy": {"reference": ID_A},
++                }
++            ]
++        }
++    }
++
++    assert find_referenced_datapipelines(workspace, content, "Repository") == []
++
++
++def test_datapipeline_detects_execute_and_invoke_pipeline_references():
++    workspace = _workspace({ID_A: "A", ID_B: "B"})
++    content = {
++        "properties": {
++            "activities": [_execute_pipeline(ID_A), _invoke_pipeline(ID_B)],
++        }
++    }
++
++    assert find_referenced_datapipelines(workspace, content, "Repository") == ["A", "B"]
++
++
++def test_datapipeline_detects_references_in_nested_activities():
++    workspace = _workspace({ID_A: "A", ID_B: "B"})
++    content = {
++        "properties": {
++            "activities": [
++                {
++                    "name": "If",
++                    "type": "IfCondition",
++                    "typeProperties": {
++                        "ifTrueActivities": [_execute_pipeline(ID_A)],
++                        "ifFalseActivities": [
++                            {
++                                "name": "ForEach",
++                                "type": "ForEach",
++                                "typeProperties": {"activities": [_invoke_pipeline(ID_B)]},
++                            }
++                        ],
++                    },
++                }
++            ]
++        }
++    }
++
++    assert find_referenced_datapipelines(workspace, content, "Repository") == ["A", "B"]
++
++
++def test_datapipeline_self_reference_through_invocation_is_detected():
++    workspace = _workspace({ID_A: "A"})
++    content = {"properties": {"activities": [_execute_pipeline(ID_A)]}}
++
++    assert find_referenced_datapipelines(workspace, content, "Repository") == ["A"]
++
++
++def test_datapipeline_sort_orders_real_parent_child_dependency():
++    workspace = _workspace({ID_A: "A", ID_B: "B"})
++    parent = {"properties": {"activities": [_execute_pipeline(ID_A)]}}
++    child = {"properties": {"activities": []}}
++
++    order = sort_items(workspace, {"Parent": parent, "A": child}, "Repository", find_referenced_datapipelines)
++
++    assert order.index("A") < order.index("Parent")
++
++
++def test_datapipeline_sort_ignores_guid_parameter_self_reference():
++    workspace = _workspace({ID_A: "A", ID_B: "B"})
++    content_a = {
++        "properties": {
++            "activities": [],
++            "parameters": {"auditPipelineId": {"type": "String", "defaultValue": ID_A}},
++        }
++    }
++    content_b = {"properties": {"activities": [_execute_pipeline(ID_A)]}}
++
++    order = sort_items(
++        workspace, {"A": content_a, "B": content_b}, "Repository", find_referenced_datapipelines
++    )
++
++    assert order.index("A") < order.index("B")
++
++
++def test_datapipeline_sort_still_detects_genuine_cycle():
++    workspace = _workspace({ID_A: "A", ID_B: "B"})
++    content_a = {"properties": {"activities": [_execute_pipeline(ID_B)]}}
++    content_b = {"properties": {"activities": [_invoke_pipeline(ID_A)]}}
++
++    with pytest.raises(ParsingError, match="cycle"):
++        sort_items(workspace, {"A": content_a, "B": content_b}, "Repository", find_referenced_datapipelines)
++
++
++def test_datapipeline_unpublish_order_reverses_dependencies():
++    workspace = _workspace({ID_A: "A", ID_B: "B", ID_C: "C"})
++    # Parent invokes child; child is published after parent is removed
++    parent = {"properties": {"activities": [_execute_pipeline(ID_A)]}}
++    child = {"properties": {"activities": [], "parameters": {"x": {"defaultValue": ID_C}}}}
++    other = {"properties": {"activities": []}}
++
++    order = sort_items(
++        workspace,
++        {"Parent": parent, "A": child, "C": other},
++        "Deployed",
++        find_referenced_datapipelines,
++    )
++
++    assert order.index("Parent") < order.index("A")
++    assert "C" in order

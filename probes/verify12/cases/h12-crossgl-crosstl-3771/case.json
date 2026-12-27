@@ -1,0 +1,16 @@
+{
+ "args": {
+  "new_tests": [
+   "tests/test_translator/test_scalar_empty_brace_initializers.py::test_empty_brace_initializer_of_an_enum_is_its_underlying_zero",
+   "tests/test_translator/test_scalar_empty_brace_initializers.py::test_empty_brace_initializer_of_a_cuda_enum_is_its_zero"
+  ],
+  "related_tests": [
+   "tests/test_translator/test_scalar_empty_brace_initializers.py",
+   "tests/test_translator/test_enum_values.py",
+   "tests/test_translator/test_type_aliases.py"
+  ],
+  "workdir": "/testbed"
+ },
+ "recorded_s": 8.7,
+ "slow": false
+}

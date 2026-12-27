@@ -1,0 +1,16 @@
+{
+ "args": {
+  "new_tests": [
+   "tests/test_background_tasks.py::test_await_on_shutdown_keeps_handlers_of_client_context_alive"
+  ],
+  "related_tests": [
+   "tests/test_background_tasks.py",
+   "tests/test_timer.py",
+   "tests/test_storage.py"
+  ],
+  "python": "python",
+  "timeout": 600
+ },
+ "recorded_s": 72.8,
+ "slow": true
+}

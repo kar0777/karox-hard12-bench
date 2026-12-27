@@ -1,0 +1,108 @@
+diff --git a/src/sqlfluff/core/templaters/builtins/dbt.py b/src/sqlfluff/core/templaters/builtins/dbt.py
+index b767806..12c1984 100644
+--- a/src/sqlfluff/core/templaters/builtins/dbt.py
++++ b/src/sqlfluff/core/templaters/builtins/dbt.py
+@@ -1,5 +1,6 @@
+ """Defines the jinja builtins for dbt."""
+ 
++from functools import wraps
+ from typing import Any, Callable, Union
+ 
+ from sqlfluff.core.templaters.builtins.common import FunctionWrapper
+@@ -66,6 +67,24 @@ def _builtin_return(value: Any) -> None:
+     raise MacroReturn(value)
+ 
+ 
++def catch_macro_return(func: Callable[..., Any]) -> Callable[..., Any]:
++    """Wrap a macro body so that a `return` inside it becomes its result.
++
++    This is applied to the underlying function of each macro, so that the
++    `return` is handled at the boundary of the macro containing it, even when
++    that macro is called from another macro in the same file.
++    """
++
++    @wraps(func)
++    def _wrapped(*args: Any, **kwargs: Any) -> Any:
++        try:
++            return func(*args, **kwargs)
++        except MacroReturn as e:
++            return e.value
++
++    return _wrapped
++
++
+ class DbtMacroWrapper:
+     """Class that wraps macros to catch MacroReturn exceptions during execution."""
+ 
+diff --git a/src/sqlfluff/core/templaters/jinja.py b/src/sqlfluff/core/templaters/jinja.py
+index c68ec1d..6ed7f1b 100644
+--- a/src/sqlfluff/core/templaters/jinja.py
++++ b/src/sqlfluff/core/templaters/jinja.py
+@@ -46,7 +46,11 @@ from sqlfluff.core.templaters.base import (
+     TemplatedFileSlice,
+     large_file_check,
+ )
+-from sqlfluff.core.templaters.builtins.dbt import DBT_BUILTINS, DbtMacroWrapper
++from sqlfluff.core.templaters.builtins.dbt import (
++    DBT_BUILTINS,
++    DbtMacroWrapper,
++    catch_macro_return,
++)
+ from sqlfluff.core.templaters.python import PythonTemplater
+ from sqlfluff.core.templaters.slicers.tracer import JinjaAnalyzer, JinjaTrace
+ 
+@@ -245,6 +249,9 @@ class JinjaTemplater(PythonTemplater):
+                 attr = getattr(macro_template.module, k)
+                 # Is it a macro? If so install it at the name of the macro
+                 if isinstance(attr, Macro):
++                    # Macros in this file may call each other directly, bypassing
++                    # the wrapper below, so each macro must handle its own `return`.
++                    attr._func = catch_macro_return(attr._func)
+                     context[k] = DbtMacroWrapper(attr)
+         except UndefinedError:
+             # This occurs if any file in the macro path references an
+diff --git a/test/core/templaters/jinja_test.py b/test/core/templaters/jinja_test.py
+index 03e6ab8..e425435 100644
+--- a/test/core/templaters/jinja_test.py
++++ b/test/core/templaters/jinja_test.py
+@@ -673,6 +673,40 @@ def test__templater_jinja_dbt_builtin_function():
+     assert len(vs) == 0
+ 
+ 
++def test__templater_jinja_dbt_builtin_return_nested_macros_same_file(tmp_path):
++    """Test `return()` in a macro called by another macro in the same file."""
++    macros_dir = tmp_path / "macros"
++    macros_dir.mkdir()
++    (macros_dir / "multi.sql").write_text(
++        "{%- macro nested_return() -%}\n"
++        "  {%- do return({'a': 'x', 'b': 'y'}) -%}\n"
++        "{%- endmacro -%}\n"
++        "\n"
++        "{%- macro outer_return(in_col) %}\n"
++        "  {%- set nested_value = nested_return() %}\n"
++        "  CASE {{ in_col }}\n"
++        "  {%- for when, then in nested_value.items() %}\n"
++        "    WHEN {{ when }} THEN {{ then }}\n"
++        "  {%- endfor %}\n"
++        "  END\n"
++        "{%- endmacro %}\n"
++    )
++    config = FluffConfig.from_string(
++        "[sqlfluff]\n"
++        "dialect = bigquery\n"
++        "templater = jinja\n"
++        "[sqlfluff:templater:jinja]\n"
++        "apply_dbt_builtins = True\n"
++        f"load_macros_from_path = {macros_dir}\n"
++    )
++    instr = "SELECT {{ outer_return('in') }}\n"
++    outstr, vs = JinjaTemplater().process(in_str=instr, fname="test.sql", config=config)
++    assert str(outstr) == (
++        "SELECT \n  CASE in\n    WHEN a THEN x\n    WHEN b THEN y\n  END\n"
++    )
++    assert len(vs) == 0
++
++
+ def test__templater_jinja_error_syntax():
+     """Test syntax problems in the jinja templater."""
+     t = JinjaTemplater()

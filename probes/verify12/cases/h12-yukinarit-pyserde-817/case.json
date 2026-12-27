@@ -1,0 +1,16 @@
+{
+ "args": {
+  "new_tests": [
+   "tests/test_type_alias.py::test_pep695_generic_type_alias_subscripted"
+  ],
+  "related_tests": [
+   "tests/test_type_alias.py",
+   "tests/test_pep649.py",
+   "tests/test_generic.py",
+   "tests/test_compat.py"
+  ],
+  "timeout": 400
+ },
+ "recorded_s": 0.9,
+ "slow": false
+}

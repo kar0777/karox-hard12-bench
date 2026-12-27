@@ -1,0 +1,19 @@
+{
+ "args": {
+  "new_tests": [
+   "tests/test_translator/test_generic_struct_vector_members.py"
+  ],
+  "related_tests": [
+   "tests/test_translator/test_generic_vector_array_parameters.py",
+   "tests/test_translator/test_narrow_generic_calls.py",
+   "tests/test_backend/test_metal/test_struct_constraints.py",
+   "tests/test_backend/test_directx/test_struct_templates.py",
+   "tests/test_backend/test_HIP",
+   "tests/test_backend/test_GLSL",
+   "tests/test_translator/test_undeclared_types.py"
+  ],
+  "timeout": 600
+ },
+ "recorded_s": 46.9,
+ "slow": true
+}

@@ -1,0 +1,117 @@
+diff --git a/mempalace/searcher/sqlite_bm25.py b/mempalace/searcher/sqlite_bm25.py
+index 34f4c5a..fa6f308 100644
+--- a/mempalace/searcher/sqlite_bm25.py
++++ b/mempalace/searcher/sqlite_bm25.py
+@@ -335,11 +335,10 @@ def _merge_bm25_union_candidates(
+     selection skips docs whose embeddings are far from the query even when
+     BM25 signal is strong.
+ 
+-    Dedup is chunk-precise: the key is ``(_source_file_full, _chunk_index)``
+-    so two files sharing a basename in different directories don't collide,
+-    and a vector hit on chunk N of a file doesn't block BM25 from
+-    contributing chunk M of the same file. Falls back to ``source_file``
+-    only when full-path/chunk metadata is absent.
++    Dedup is per drawer: the key is ``drawer_id`` so several drawers sharing
++    one ``source_file`` (live-filed exchanges all write chunk 0) each stay
++    eligible. Falls back to ``(_source_file_full, _chunk_index)`` and then
++    ``source_file`` only when the drawer id is absent.
+ 
+     BM25-only additions carry ``distance=None`` unless a ``max_distance``
+     cutoff is set. Under a cutoff, union mode loads stored embeddings for
+@@ -426,19 +425,27 @@ def _merge_bm25_union_candidates(
+         bm25_extra.append(entry)
+ 
+     def _dedup_key(entry: dict):
++        # Drawer id is the identity of a candidate. Several live-filed drawers
++        # (e.g. file_conversation_exchange) share one source_file and always
++        # carry chunk_index 0, so (source, chunk) alone would collapse them.
++        drawer_id = entry.get("drawer_id")
++        if drawer_id:
++            return ("drawer", drawer_id)
+         full = entry.get("_source_file_full")
+         ci = entry.get("_chunk_index")
+         if full and ci is not None:
+-            return (full, ci)
++            return ("chunk", full, ci)
+         # Fall back to basename only when richer metadata is missing —
+         # avoids silently dropping candidates on legacy data while still
+         # giving chunk-precise dedup whenever the metadata is present.
+-        return entry.get("source_file")
++        return ("source", entry.get("source_file"))
+ 
+     seen = {_dedup_key(h) for h in hits}
+     for bh in bm25_extra:
+         key = _dedup_key(bh)
+-        if not key or key == "?" or key in seen:
++        if key[0] == "source" and key[1] in (None, "", "?"):
++            continue
++        if key in seen:
+             continue
+         bh["closet_boost"] = 0.0
+         hits.append(bh)
+diff --git a/tests/test_union_drawer_dedup.py b/tests/test_union_drawer_dedup.py
+new file mode 100644
+index 0000000..654511c
+--- /dev/null
++++ b/tests/test_union_drawer_dedup.py
+@@ -0,0 +1,60 @@
++"""Union candidate merging dedups per drawer, not per (source_file, chunk_index).
++
++``file_conversation_exchange`` files every exchange under one ``source_file``
++with ``chunk_index`` 0. Those drawers must each stay eligible as lexical
++candidates; collapsing them on the source/chunk pair admits only one.
++"""
++
++from mempalace import searcher
++from mempalace.backends.base import LexicalHit, LexicalResult
++
++_merge_bm25_union_candidates = searcher._merge_bm25_union_candidates
++
++
++class _FakeLexicalCollection:
++    def __init__(self, hits):
++        self._hits = hits
++
++    def lexical_search(self, query, n_results, where=None):
++        return LexicalResult(hits=self._hits[:n_results])
++
++
++def _live_meta(source_file):
++    # Shape written by convo_miner.file_conversation_exchange: shared source, chunk 0.
++    return {
++        "wing": "w",
++        "room": "conversations",
++        "source_file": source_file,
++        "chunk_index": 0,
++        "filed_at": "2026-01-01T00:00:00",
++    }
++
++
++def test_union_merge_keeps_every_drawer_sharing_one_source_file():
++    ids = [f"drawer_{n}" for n in range(5)]
++    lexical = _FakeLexicalCollection(
++        [
++            LexicalHit(id=i, document=f"text {i}", metadata=_live_meta("session:A"), score=1.0)
++            for i in ids
++        ]
++    )
++    # The vector half already admitted one of the drawers sharing that source.
++    hits = [
++        {
++            "drawer_id": ids[0],
++            "_source_file_full": "session:A",
++            "_chunk_index": 0,
++            "source_file": "session:A",
++        }
++    ]
++
++    _merge_bm25_union_candidates(
++        hits,
++        lexical,
++        query="qzx7741",
++        wing="w",
++        room="conversations",
++        n_results=10,
++    )
++
++    assert [h["drawer_id"] for h in hits] == ids

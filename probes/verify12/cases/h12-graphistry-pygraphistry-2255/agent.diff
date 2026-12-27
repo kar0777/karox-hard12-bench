@@ -1,0 +1,700 @@
+diff --git a/graphistry/compute/chain_lean_combine.py b/graphistry/compute/chain_lean_combine.py
+index 58e03b8..f013ba9 100644
+--- a/graphistry/compute/chain_lean_combine.py
++++ b/graphistry/compute/chain_lean_combine.py
+@@ -10,6 +10,7 @@ membership filter instead of the join machinery. pandas-only (see `_lean_engine_
+ import os as _os
+ from typing import Optional
+ from graphistry.Engine import Engine
++from graphistry.compute.dataframe_utils import isin_ids
+ from graphistry.compute.typing import DataFrameT, SeriesT
+ 
+ 
+@@ -123,4 +124,4 @@ def _lean_prefilter_right(left: DataFrameT, right: DataFrameT, key: str, engine:
+         return right.iloc[0:0]
+     if left_len * _LEAN_SHRINK_RATIO > right_len:
+         return right
+-    return right[right[key].isin(left[key])]
++    return right[isin_ids(right[key], left[key])]
+diff --git a/graphistry/compute/dataframe/join.py b/graphistry/compute/dataframe/join.py
+index 833307f..dd203ec 100644
+--- a/graphistry/compute/dataframe/join.py
++++ b/graphistry/compute/dataframe/join.py
+@@ -5,6 +5,7 @@ from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tu
+ 
+ from graphistry.Engine import Engine, POLARS_ENGINES, is_polars_df
+ from graphistry.compute.gfql.cypher.reentry.naming import REENTRY_HIDDEN_COLUMN_PREFIX
++from graphistry.compute.dataframe_utils import isin_ids
+ from graphistry.compute.gfql.identifiers import HIDDEN_ALIAS_COLUMN_PREFIX
+ from graphistry.compute.typing import DataFrameT, DomainT
+ 
+@@ -134,7 +135,7 @@ def project_node_attrs(
+     dedupe: bool = False,
+     drop_nulls: bool = False,
+ ) -> DataFrameT:
+-    df = frame[frame[node_col].isin(node_domain)] if node_domain is not None else frame
++    df = frame[isin_ids(frame[node_col], node_domain)] if node_domain is not None else frame
+     data_cols = [node_col] + [col for col in cols if col != node_col]
+     rename_map = {node_col: id_label}
+     if labels is not None:
+@@ -624,4 +625,4 @@ def semijoin_by_column(
+                 left_on=left_on, right_on=right_on, how="semi",
+             )
+         return cast(DataFrameT, result)
+-    return cast(DataFrameT, frame[frame[left_on].isin(keys[right_on])])
++    return cast(DataFrameT, frame[isin_ids(frame[left_on], keys[right_on])])
+diff --git a/graphistry/compute/dataframe_utils.py b/graphistry/compute/dataframe_utils.py
+index 5d37f51..e22ff1a 100644
+--- a/graphistry/compute/dataframe_utils.py
++++ b/graphistry/compute/dataframe_utils.py
+@@ -134,6 +134,19 @@ def domain_union_all(domains: Sequence[Optional[DomainT]]) -> Optional[DomainT]:
+     return out
+ 
+ 
++def isin_ids(values: SeriesT, domain: Any) -> SeriesT:
++    """``values.isin(domain)`` for id columns, with nulls matched and ids compared exactly.
++
++    pandas compares a nullable integer column through float64 when the value set holds
++    ``<NA>``, so an id past 2**53 that is not float-exact stops matching: ``[2**53 + 1]``
++    isin ``[NA, 2**53 + 1]`` is False. Here nulls are removed from the value set first. A
++    null value still matches when the domain holds a null, which is pandas' own rule.
++    """
++    if not bool(domain.isna().any()):
++        return values.isin(domain)
++    return values.isin(domain.dropna()) | values.isna()
++
++
+ def domain_to_frame(template_df: DataFrameT, domain: Optional[DomainT], col: str) -> DataFrameT:
+     if domain is None:
+         return df_cons(template_df, {col: []})
+diff --git a/graphistry/compute/gfql/index/array_bindings.py b/graphistry/compute/gfql/index/array_bindings.py
+index f2b8244..8647a7c 100644
+--- a/graphistry/compute/gfql/index/array_bindings.py
++++ b/graphistry/compute/gfql/index/array_bindings.py
+@@ -29,7 +29,7 @@ from graphistry.compute.typing import ArrayLike, ArrayNamespace, DataFrameT
+ from . import bindings as frame_bindings
+ from .api import _trace_active, get_index_policy, get_registry
+ from .cost import cost_gate_frac
+-from .engine_arrays import array_namespace, col_to_array, sorted_unique, take_rows
++from .engine_arrays import array_namespace, col_to_array, exact_membership, sorted_unique, take_rows
+ from .lookup import lookup_degree, lookup_edge_rows, lookup_node_rows
+ from .registry import AdjacencyIndex, ColStatsRole, NodeIdIndex, NODE_ID
+ 
+@@ -54,13 +54,8 @@ def _aligned_node_rows(
+     total = int(keys.shape[0])
+     if total == 0:
+         return None
+-    if ids.dtype != keys.dtype:
+-        common = xp.promote_types(ids.dtype, keys.dtype)  # promote, never narrow
+-        ids = ids.astype(common)
+-        keys = keys.astype(common)
+-    position = xp.searchsorted(keys, ids)
+-    clipped = xp.minimum(position, total - 1)
+-    if int(xp.count_nonzero(keys[clipped] == ids)) != int(ids.shape[0]):
++    _, clipped, hit = exact_membership(keys, ids, xp)
++    if int(xp.count_nonzero(hit)) != int(ids.shape[0]):
+         return None
+     return index.row_positions[clipped]
+ 
+diff --git a/graphistry/compute/gfql/index/build.py b/graphistry/compute/gfql/index/build.py
+index cd27c24..f67e306 100644
+--- a/graphistry/compute/gfql/index/build.py
++++ b/graphistry/compute/gfql/index/build.py
+@@ -13,7 +13,7 @@ import numpy as np
+ 
+ from graphistry.Engine import Engine
+ from graphistry.compute.typing import DataFrameT, SeriesT
+-from .engine_arrays import array_namespace, col_to_array
++from .engine_arrays import array_namespace, col_to_array, exact_membership
+ from .registry import (
+     AdjacencyIndex, CategoryIndex, ColStatsFact, ColStatsRole, DegreeFact, EndpointRowsFact,
+     NodeIdIndex, NodePropIndex, PartitionValue, TemporalTextFact, frame_fingerprint,
+@@ -732,15 +732,8 @@ def build_endpoint_rows_fact(
+             return None
+         if str(values.dtype.kind) not in ("i", "u"):  # numpy/cupy arrays always carry dtype.kind
+             return None
+-        probe = values
+-        probe_keys = keys
+-        if probe.dtype != probe_keys.dtype:
+-            common = xp.promote_types(probe.dtype, probe_keys.dtype)  # promote, never narrow
+-            probe = probe.astype(common)
+-            probe_keys = probe_keys.astype(common)
+-        position = xp.searchsorted(probe_keys, probe)
+-        clipped = xp.minimum(position, total_keys - 1)
+-        if int(xp.count_nonzero(probe_keys[clipped] == probe)) != int(probe.shape[0]):
++        probe, clipped, hit = exact_membership(keys, values, xp)
++        if int(xp.count_nonzero(hit)) != int(probe.shape[0]):
+             return None  # an endpoint with no node row: decline rather than point at one
+         resolved.append(node_index.row_positions[clipped])
+     return EndpointRowsFact(
+diff --git a/graphistry/compute/gfql/index/degrees.py b/graphistry/compute/gfql/index/degrees.py
+index 0807ef3..477c137 100644
+--- a/graphistry/compute/gfql/index/degrees.py
++++ b/graphistry/compute/gfql/index/degrees.py
+@@ -13,7 +13,7 @@ from typing import Optional, Tuple
+ 
+ from graphistry.Engine import Engine
+ from graphistry.compute.typing import ArrayLike, ArrayNamespace, DataFrameT
+-from .engine_arrays import array_namespace, col_to_array
++from .engine_arrays import array_namespace, col_to_array, exact_membership
+ from .registry import AdjacencyIndex, EDGE_OUT_ADJ, EDGE_IN_ADJ, GfqlIndexRegistry
+ from .types import AdjacencyIndexKind, HopDirection
+ 
+@@ -39,14 +39,7 @@ def _degree_for_nodes(adj_index: AdjacencyIndex, node_ids: ArrayLike, xp: ArrayN
+         return xp.zeros(n, dtype=xp.int64)
+     key_deg = (offs[1:] - offs[:-1]).astype(xp.int64)         # degree per unique key
+     # dtype-safe searchsorted (promote, never narrow — mirrors lookup.py)
+-    f = node_ids
+-    if f.dtype != keys.dtype:
+-        common = xp.promote_types(f.dtype, keys.dtype)
+-        f = f.astype(common)
+-        keys = keys.astype(common)
+-    pos = xp.searchsorted(keys, f)
+-    pos_c = xp.where(pos < U, pos, U - 1)
+-    hit = keys[pos_c] == f
++    _, pos_c, hit = exact_membership(keys, node_ids, xp)
+     return xp.where(hit, key_deg[pos_c], xp.zeros(n, dtype=xp.int64))
+ 
+ 
+diff --git a/graphistry/compute/gfql/index/engine_arrays.py b/graphistry/compute/gfql/index/engine_arrays.py
+index bcc5512..12490f5 100644
+--- a/graphistry/compute/gfql/index/engine_arrays.py
++++ b/graphistry/compute/gfql/index/engine_arrays.py
+@@ -176,6 +176,45 @@ def _take_index_rows(
+     return take_rows(df, positions, engine)
+ 
+ 
++def mixed_sign_integers(keys: ArrayLike, query: ArrayLike) -> bool:
++    """True when one side is signed and the other unsigned integer (int64 vs uint64)."""
++    return {keys.dtype.kind, query.dtype.kind} == {"i", "u"}
++
++
++def _host_array(values: ArrayLike) -> Any:
++    """NumPy view of a numpy or cupy array (device arrays are copied to the host)."""
++    return values.get() if hasattr(values, "get") else np.asarray(values)
++
++
++def exact_membership(keys: ArrayLike, query: ArrayLike, xp: ArrayNamespace) -> Tuple[ArrayLike, ArrayLike, ArrayLike]:
++    """Membership of ``query`` in the sorted ``keys``: ``(query, pos, hit)``.
++
++    ``pos`` is the clipped searchsorted position of each query value and ``hit`` marks the
++    values equal to ``keys[pos]``. ``query`` is returned in the dtype the comparison used.
++
++    Same-family dtypes are promoted (never narrowed). int64 and uint64 have no common
++    integer dtype, and their promotion is float64, which rounds ids past 2**53 and
++    collapses distinct ids into one. Mixed-sign pairs are therefore compared exactly on
++    the host with Python ints; the query is returned unchanged in that case.
++    """
++    total = int(keys.shape[0])
++    if mixed_sign_integers(keys, query):
++        host_keys = _host_array(keys).astype(object)
++        host_query = _host_array(query)
++        host_pos = np.searchsorted(host_keys, host_query.astype(object))
++        host_clipped = np.where(host_pos < total, host_pos, total - 1).astype(np.int64)
++        host_hit = np.asarray(host_keys[host_clipped] == host_query.astype(object), dtype=bool)
++        return query, xp.asarray(host_clipped), xp.asarray(host_hit)
++    f, k = query, keys
++    if f.dtype != k.dtype:
++        common = xp.promote_types(f.dtype, k.dtype)  # promote, never narrow
++        f = f.astype(common)
++        k = k.astype(common)
++    pos = xp.searchsorted(k, f)
++    clipped = xp.where(pos < total, pos, total - 1)
++    return f, clipped, k[clipped] == f
++
++
+ def select_by_ids(df: DataFrameT, col: str, ids: ArrayLike, engine: Engine) -> DataFrameT:
+     """Return rows of ``df`` whose ``col`` is in the id array ``ids`` (set semantics,
+     preserves df row order). Engine-polymorphic, vectorized."""
+diff --git a/graphistry/compute/gfql/index/lookup.py b/graphistry/compute/gfql/index/lookup.py
+index 4f564a6..3f99f3c 100644
+--- a/graphistry/compute/gfql/index/lookup.py
++++ b/graphistry/compute/gfql/index/lookup.py
+@@ -8,6 +8,7 @@ from __future__ import annotations
+ 
+ from typing import Any, Optional, Tuple
+ 
++from .engine_arrays import exact_membership, mixed_sign_integers
+ from .registry import AdjacencyIndex, NodeIdIndex, NodePropIndex
+ from .types import ArrayLike, ArrayNamespace
+ 
+@@ -32,26 +33,17 @@ def lookup_edge_rows(index: AdjacencyIndex, frontier: ArrayLike, xp: ArrayNamesp
+     if U == 0 or int(frontier.shape[0]) == 0:
+         return empty, frontier[:0]
+ 
+-    f = frontier
+-    if f.dtype != keys.dtype:
+-        # Promote BOTH sides to a common dtype — never narrow the query to the key
+-        # dtype (an int64 id cast to int32 keys wraps and false-matches). Widening a
+-        # sorted int array preserves order, so searchsorted stays valid.
+-        common = xp.promote_types(f.dtype, keys.dtype)
+-        f = f.astype(common)
+-        keys = keys.astype(common)
+-
+     # A singleton frontier expands one CSR bucket; retain independent result buffers.
+-    if index.backend == "cupy" and int(f.shape[0]) == 1:
+-        positions = _csr_hit_positions(keys, f, xp)
++    if index.backend == "cupy" and int(frontier.shape[0]) == 1:
++        positions = _csr_hit_positions(keys, frontier, xp)
+         if int(positions.shape[0]) == 0:
+-            return empty, f[:0]
++            return empty, frontier[:0]
+         bucket_start, bucket_end = _csr_single_group_bounds(index, positions)
+-        return index.row_positions[bucket_start:bucket_end].copy(), f.copy()
++        return index.row_positions[bucket_start:bucket_end].copy(), frontier.copy()
+ 
+-    pos = xp.searchsorted(keys, f)
+-    pos_clipped = xp.where(pos < U, pos, U - 1)
+-    hit = keys[pos_clipped] == f
++    # Promotion is exact: never narrows the query to the key dtype (an int64 id cast to
++    # int32 keys wraps and false-matches), and int64/uint64 pairs never round to float64.
++    f, pos_clipped, hit = exact_membership(keys, frontier, xp)
+     matched_ids = f[hit]
+     pos_hit = pos_clipped[hit]
+     if int(pos_hit.shape[0]) == 0:
+@@ -93,14 +85,7 @@ def lookup_node_rows(index: NodeIdIndex, ids: ArrayLike, xp: ArrayNamespace) ->
+     U = int(keys.shape[0])
+     if U == 0 or int(ids.shape[0]) == 0:
+         return index.row_positions[:0]
+-    f = ids
+-    if f.dtype != keys.dtype:
+-        common = xp.promote_types(f.dtype, keys.dtype)  # promote, never narrow
+-        f = f.astype(common)
+-        keys = keys.astype(common)
+-    pos = xp.searchsorted(keys, f)
+-    pos_clipped = xp.where(pos < U, pos, U - 1)
+-    hit = keys[pos_clipped] == f
++    _, pos_clipped, hit = exact_membership(keys, ids, xp)
+     return index.row_positions[pos_clipped[hit]]
+ 
+ 
+@@ -114,6 +99,9 @@ def _csr_hit_positions(keys: ArrayLike, values: ArrayLike, xp: ArrayNamespace) -
+     U = int(keys.shape[0])
+     if U == 0 or int(values.shape[0]) == 0:
+         return xp.zeros(0, dtype=xp.int64)
++    if mixed_sign_integers(keys, values):
++        _, clipped, hit = exact_membership(keys, values, xp)
++        return clipped[hit]
+     if values.dtype != keys.dtype:
+         common = xp.promote_types(values.dtype, keys.dtype)
+         values = values.astype(common)
+diff --git a/graphistry/compute/gfql/index/traverse.py b/graphistry/compute/gfql/index/traverse.py
+index 3a997d3..4f9e040 100644
+--- a/graphistry/compute/gfql/index/traverse.py
++++ b/graphistry/compute/gfql/index/traverse.py
+@@ -22,7 +22,7 @@ from graphistry.Engine import Engine
+ from graphistry.compute.typing import DataFrameT, SeriesT
+ from graphistry.Plottable import Plottable
+ from .engine_arrays import (
+-    array_namespace, col_to_array, ids_to_array, take_rows, select_by_ids,
++    array_namespace, col_to_array, exact_membership, ids_to_array, take_rows, select_by_ids,
+     set_difference, sorted_unique, union1d,
+ )
+ from .lookup import lookup_edge_rows, lookup_node_rows
+@@ -147,15 +147,8 @@ def _sorted_id_mask(values: ArrayLike, sorted_ids: ArrayLike, xp: ArrayNamespace
+     n = int(values.shape[0])
+     if n == 0 or int(sorted_ids.shape[0]) == 0:
+         return xp.zeros(n, dtype=bool)
+-    v = values
+-    keys = sorted_ids
+-    if v.dtype != keys.dtype:
+-        common = xp.promote_types(v.dtype, keys.dtype)
+-        v = v.astype(common)
+-        keys = keys.astype(common)
+-    pos = xp.searchsorted(keys, v)
+-    pos_clipped = xp.where(pos < int(keys.shape[0]), pos, int(keys.shape[0]) - 1)
+-    return keys[pos_clipped] == v
++    _, _, hit = exact_membership(sorted_ids, values, xp)
++    return hit
+ 
+ 
+ def _sorted_intersection(a: ArrayLike, b: ArrayLike, xp: ArrayNamespace) -> ArrayLike:
+diff --git a/graphistry/compute/hop.py b/graphistry/compute/hop.py
+index c059ea5..e781b2b 100644
+--- a/graphistry/compute/hop.py
++++ b/graphistry/compute/hop.py
+@@ -16,7 +16,7 @@ from .filter_by_dict import filter_by_dict
+ from graphistry.Engine import safe_merge
+ from .typing import DataFrameT, DomainT, SeriesT
+ from .endpoint_utils import drop_null_endpoint_edges
+-from .dataframe_utils import column_frame, column_values
++from .dataframe_utils import column_frame, column_values, isin_ids
+ from .gfql.seed_rediscovery import rediscovered_seed_ids
+ from .util import generate_safe_column_name
+ 
+@@ -148,7 +148,7 @@ def _endpoint_ids_without_node_rows(
+         ignore_index=True,
+         sort=False,
+     ).drop_duplicates(subset=[g._node])
+-    return endpoints[~endpoints[g._node].isin(g._nodes[g._node])]
++    return endpoints[~isin_ids(endpoints[g._node], g._nodes[g._node])]
+ 
+ 
+ @otel_traced("gfql.hop", attrs_fn=_hop_otel_attrs)
+@@ -389,14 +389,14 @@ def hop(self: Plottable,
+         node_table_bound and seeds_provided and not to_fixed_point and resolved_max_hops == 1)
+     if node_table_bound and not closure_rides_traversal:
+         edges_indexed = edges_indexed[
+-            edges_indexed[source_col].isin(ids_an_endpoint_may_resolve_to)
+-            & edges_indexed[destination_col].isin(ids_an_endpoint_may_resolve_to)
++            isin_ids(edges_indexed[source_col], ids_an_endpoint_may_resolve_to)
++            & isin_ids(edges_indexed[destination_col], ids_an_endpoint_may_resolve_to)
+         ]
+ 
+     def _drop_unresolvable_endpoints(frame: DataFrameT, endpoint_col: str) -> DataFrameT:
+         if not closure_rides_traversal:
+             return frame
+-        return frame[frame[endpoint_col].isin(ids_an_endpoint_may_resolve_to)]
++        return frame[isin_ids(frame[endpoint_col], ids_an_endpoint_may_resolve_to)]
+ 
+     # Only caller seeds can name an id the node table lacks.
+     traversal_seeds = (
+@@ -418,7 +418,7 @@ def hop(self: Plottable,
+         only_seeds_can_be_sources = (
+             seeds_provided and not to_fixed_point and resolved_max_hops == 1)
+         if only_seeds_can_be_sources:
+-            source_base_nodes = g2._nodes[g2._nodes[node_col].isin(starting_nodes[node_col])]
++            source_base_nodes = g2._nodes[isin_ids(g2._nodes[node_col], starting_nodes[node_col])]
+         allowed_source_ids = _build_allowed_ids(source_base_nodes, source_node_match, source_node_query)
+ 
+     allowed_dest_ids = _build_allowed_ids(base_target_nodes, destination_node_match, destination_node_query)
+@@ -483,11 +483,11 @@ def hop(self: Plottable,
+     if include_zero_hop_seed and not to_fixed_point and resolved_min_hops == 0 and resolved_max_hops == 0:
+         zero_hop_nodes = starting_nodes[[node_col]].drop_duplicates()
+         if allowed_source_series is not None:
+-            zero_hop_nodes = zero_hop_nodes[zero_hop_nodes[node_col].isin(allowed_source_series)]
++            zero_hop_nodes = zero_hop_nodes[isin_ids(zero_hop_nodes[node_col], allowed_source_series)]
+         if allowed_dest_series is not None:
+-            zero_hop_nodes = zero_hop_nodes[zero_hop_nodes[node_col].isin(allowed_dest_series)]
++            zero_hop_nodes = zero_hop_nodes[isin_ids(zero_hop_nodes[node_col], allowed_dest_series)]
+         if allowed_target_final is not None:
+-            zero_hop_nodes = zero_hop_nodes[zero_hop_nodes[node_col].isin(allowed_target_final)]
++            zero_hop_nodes = zero_hop_nodes[isin_ids(zero_hop_nodes[node_col], allowed_target_final)]
+         matches_nodes = zero_hop_nodes
+         matches_edges = edges_indexed[[EDGE_ID]][:0]
+         if track_node_hops and node_hop_col is not None:
+@@ -501,12 +501,12 @@ def hop(self: Plottable,
+             matches_nodes = starting_nodes[[node_col]][:0]
+             matches_edges = edges_indexed[[EDGE_ID]][:0]
+         else:
+-            incident_mask = edges_indexed[source_col].isin(seed_ids) | edges_indexed[destination_col].isin(seed_ids)
++            incident_mask = isin_ids(edges_indexed[source_col], seed_ids) | isin_ids(edges_indexed[destination_col], seed_ids)
+             incident_edges = _drop_unresolvable_endpoints(
+                 _drop_unresolvable_endpoints(edges_indexed[incident_mask], source_col),
+                 destination_col)
+-            src_hits = incident_edges[incident_edges[source_col].isin(seed_ids)]
+-            dst_hits = incident_edges[incident_edges[destination_col].isin(seed_ids)]
++            src_hits = incident_edges[isin_ids(incident_edges[source_col], seed_ids)]
++            dst_hits = incident_edges[isin_ids(incident_edges[destination_col], seed_ids)]
+ 
+             node_frames: List[DataFrameT] = [
+                 src_hits[[destination_col]].rename(columns={destination_col: node_col}),
+@@ -604,7 +604,7 @@ def hop(self: Plottable,
+         if allowed_source_series is None:
+             wave_front_iter = wave_front_base
+         else:
+-            wave_front_iter = wave_front_base[wave_front_base[node_col].isin(allowed_source_series)]
++            wave_front_iter = wave_front_base[isin_ids(wave_front_base[node_col], allowed_source_series)]
+         first_iter = False
+ 
+         # isin() dedups internally; wavefront_ids feeds only isin -> skip the
+@@ -622,8 +622,8 @@ def hop(self: Plottable,
+         new_node_ids = hop_edges[[TO_COL]].rename(columns={TO_COL: node_col}).drop_duplicates()
+ 
+         if allowed_dest_series is not None:
+-            new_node_ids = new_node_ids[new_node_ids[node_col].isin(allowed_dest_series)]
+-            hop_edges = hop_edges[hop_edges[TO_COL].isin(allowed_dest_series)]
++            new_node_ids = new_node_ids[isin_ids(new_node_ids[node_col], allowed_dest_series)]
++            hop_edges = hop_edges[isin_ids(hop_edges[TO_COL], allowed_dest_series)]
+ 
+         matches_edges = concat(
+             [matches_edges, hop_edges[[EDGE_ID]]],
+@@ -836,7 +836,7 @@ def hop(self: Plottable,
+                     .min()
+                 )
+             else:
+-                node_hop_records = node_hop_records[node_hop_records[node_col].isin(valid_node_series)]
++                node_hop_records = node_hop_records[isin_ids(node_hop_records[node_col], valid_node_series)]
+             min_hop_prune_applied = True
+             if (
+                 not label_seeds
+@@ -852,20 +852,20 @@ def hop(self: Plottable,
+                 if direction == 'forward':
+                     retained_seed_hops = (
+                         retained_edges_with_endpoints[
+-                            retained_edges_with_endpoints[g2._destination].isin(seed_ids_for_labels)
++                            isin_ids(retained_edges_with_endpoints[g2._destination], seed_ids_for_labels)
+                         ][[g2._destination, edge_hop_col]]
+                         .rename(columns={g2._destination: node_col, edge_hop_col: node_hop_col})
+                     )
+                 else:
+                     retained_seed_hops = (
+                         retained_edges_with_endpoints[
+-                            retained_edges_with_endpoints[g2._source].isin(seed_ids_for_labels)
++                            isin_ids(retained_edges_with_endpoints[g2._source], seed_ids_for_labels)
+                         ][[g2._source, edge_hop_col]]
+                         .rename(columns={g2._source: node_col, edge_hop_col: node_hop_col})
+                     )
+                 if len(retained_seed_hops) > 0:
+                     nonzero_seed_mask = (
+-                        node_hop_records[node_col].isin(seed_ids_for_labels)
++                        isin_ids(node_hop_records[node_col], seed_ids_for_labels)
+                         & (node_hop_records[node_hop_col] == 0)
+                     )
+                     node_hop_records = concat(
+@@ -875,7 +875,7 @@ def hop(self: Plottable,
+                     ).groupby(node_col, as_index=False)[node_hop_col].min()
+             matches_edges = matches_edges[matches_edges[EDGE_ID].isin(valid_edge_series)]
+             if matches_nodes is not None:
+-                matches_nodes = matches_nodes[matches_nodes[node_col].isin(valid_node_series)]
++                matches_nodes = matches_nodes[isin_ids(matches_nodes[node_col], valid_node_series)]
+ 
+     if track_edge_hops and edge_hop_col is not None:
+         edge_labels_source = edge_hop_records
+@@ -1018,7 +1018,7 @@ def hop(self: Plottable,
+         if min_hop_prune_applied and label_node_hops is None and not label_seeds \
+                 and seeds_provided and node_col in starting_nodes.columns:  # 1918 F2 seed residue
+             unbacked_endpoints = unbacked_endpoints[
+-                ~unbacked_endpoints[g_out._node].isin(starting_nodes[node_col])]
++                ~isin_ids(unbacked_endpoints[g_out._node], starting_nodes[node_col])]
+         nodes_out = g_out._nodes
+         if track_node_hops and node_hop_records is not None and node_hop_col is not None:
+             nodes_out = _nodes_with_hop_label_column(nodes_out, node_hop_col)
+@@ -1053,7 +1053,7 @@ def hop(self: Plottable,
+             seeds_mask = None
+             if seeds_provided and not label_seeds and starting_nodes is not None and node_col in starting_nodes.columns:
+                 seed_ids_df = cast(DataFrameT, column_frame(starting_nodes, node_col).drop_duplicates())
+-                seeds_mask = g_out._nodes[node_col].isin(column_values(seed_ids_df, node_col))
++                seeds_mask = isin_ids(g_out._nodes[node_col], column_values(seed_ids_df, node_col))
+             missing_mask = g_out._nodes[node_hop_col].isna()
+             if seeds_mask is not None:
+                 missing_mask = missing_mask & ~seeds_mask
+@@ -1108,7 +1108,7 @@ def hop(self: Plottable,
+             assert node_hop_col is not None and g_out._nodes is not None
+             g_out._nodes = _nodes_with_hop_label_column(g_out._nodes, node_hop_col)
+ 
+-        seed_mask_all = g_out._nodes[node_col].isin(starting_nodes[node_col])
++        seed_mask_all = isin_ids(g_out._nodes[node_col], starting_nodes[node_col])
+         if direction == 'undirected':
+             _ensure_node_hop_col()
+             g_out._nodes.loc[seed_mask_all, node_hop_col] = s_na(engine_concrete)
+@@ -1118,7 +1118,7 @@ def hop(self: Plottable,
+             unreached_mask = ~seed_ids_series.isin(seen_nodes_series)
+             unreached_seed_ids = seed_ids_series[unreached_mask]
+             if len(unreached_seed_ids) > 0:
+-                mask = g_out._nodes[node_col].isin(unreached_seed_ids)
++                mask = isin_ids(g_out._nodes[node_col], unreached_seed_ids)
+                 _ensure_node_hop_col()
+                 g_out._nodes.loc[mask, node_hop_col] = s_na(engine_concrete)
+             if (
+@@ -1129,12 +1129,12 @@ def hop(self: Plottable,
+             ):
+                 endpoint_col = g_out._destination if direction == 'forward' else g_out._source
+                 seed_endpoint_hops = g_out._edges[
+-                    g_out._edges[endpoint_col].isin(seed_ids_series)
++                    isin_ids(g_out._edges[endpoint_col], seed_ids_series)
+                 ][[endpoint_col, edge_hop_col]].rename(columns={endpoint_col: node_col})
+                 if len(seed_endpoint_hops) > 0:
+                     # Non-empty edges here, so the backfill above already added node_hop_col.
+                     seed_endpoint_hop_map = seed_endpoint_hops.groupby(node_col)[edge_hop_col].min()
+-                    seed_reached_mask = g_out._nodes[node_col].isin(seed_ids_series)
++                    seed_reached_mask = isin_ids(g_out._nodes[node_col], seed_ids_series)
+                     seed_node_ids = g_out._nodes[node_col]
+                     seed_node_hops = g_out._nodes[node_hop_col]
+                     reached_seed_hops = safe_map_series(
+@@ -1166,10 +1166,10 @@ def hop(self: Plottable,
+                     ignore_index=True,
+                     sort=False,
+                 ).drop_duplicates(subset=[node_col])
+-                mask = mask | g_out._nodes[node_col].isin(endpoint_ids[node_col])
++                mask = mask | isin_ids(g_out._nodes[node_col], endpoint_ids[node_col])
+             if label_seeds and seeds_provided and starting_nodes is not None and node_col in starting_nodes.columns:
+                 label_seed_ids_df = cast(DataFrameT, column_frame(starting_nodes, node_col).drop_duplicates())
+-                mask = mask | g_out._nodes[node_col].isin(column_values(label_seed_ids_df, node_col))
++                mask = mask | isin_ids(g_out._nodes[node_col], column_values(label_seed_ids_df, node_col))
+             g_out = g_out.nodes(g_out._nodes[mask].drop_duplicates(subset=[node_col]))
+         except Exception:
+             pass
+@@ -1196,17 +1196,17 @@ def hop(self: Plottable,
+             if matches_nodes is None or len(matches_nodes) == 0:
+                 keep_seeds = keep_seeds.iloc[:0]
+             else:
+-                keep_seeds = keep_seeds[keep_seeds[node_col].isin(column_values(matches_nodes, node_col))]
+-            seed_mask = g_out._nodes[node_col].isin(column_values(wavefront_seed_ids_df, node_col))
+-            keep_mask = g_out._nodes[node_col].isin(column_values(keep_seeds, node_col))
++                keep_seeds = keep_seeds[isin_ids(keep_seeds[node_col], column_values(matches_nodes, node_col))]
++            seed_mask = isin_ids(g_out._nodes[node_col], column_values(wavefront_seed_ids_df, node_col))
++            keep_mask = isin_ids(g_out._nodes[node_col], column_values(keep_seeds, node_col))
+             filtered_nodes = g_out._nodes[~seed_mask | keep_mask]
+         else:
+             seeds_not_reached_df = wavefront_seed_ids_df
+             if matches_nodes is not None and node_col in matches_nodes.columns:
+                 seeds_not_reached_df = wavefront_seed_ids_df[
+-                    ~column_values(wavefront_seed_ids_df, node_col).isin(column_values(matches_nodes, node_col))
++                    ~isin_ids(column_values(wavefront_seed_ids_df, node_col), column_values(matches_nodes, node_col))
+                 ]
+-            filtered_nodes = g_out._nodes[~g_out._nodes[node_col].isin(column_values(seeds_not_reached_df, node_col))]
++            filtered_nodes = g_out._nodes[~isin_ids(g_out._nodes[node_col], column_values(seeds_not_reached_df, node_col))]
+         g_out = g_out.nodes(filtered_nodes)
+ 
+     # Internal tracking columns must never reach user output; backfills above re-add them after the mid-function drops
+diff --git a/graphistry/tests/compute/gfql/index/test_exact_integer_id_membership.py b/graphistry/tests/compute/gfql/index/test_exact_integer_id_membership.py
+new file mode 100644
+index 0000000..2a9563d
+--- /dev/null
++++ b/graphistry/tests/compute/gfql/index/test_exact_integer_id_membership.py
+@@ -0,0 +1,154 @@
++"""Exact integer id membership across int64/uint64 and nullable ids past 2**53.
++
++The index routes and the scan fallback must agree on ids above float64 exactness.
++int64 and uint64 share no NumPy promotion target that holds both ranges (the promotion
++is float64, which rounds distinct ids together), so a mixed-sign pair must compare exactly.
++"""
++from types import SimpleNamespace
++from typing import Any, List, Optional
++
++import numpy as np
++import pandas as pd
++import pytest
++
++I53 = 2**53 + 3  # odd and above 2**53: not float64-exact, and I53 + 1 rounds onto a neighbour
++U63 = 2**63 + 5
++
++
++def _node_index(keys: np.ndarray) -> Any:
++    return SimpleNamespace(keys_sorted=keys, row_positions=np.arange(keys.shape[0], dtype=np.int64))
++
++
++def test_exact_membership_mixed_sign_keeps_distinct_ids_apart() -> None:
++    from graphistry.compute.gfql.index.engine_arrays import exact_membership
++
++    keys = np.array([I53, I53 + 2], dtype=np.int64)
++    _, pos, hit = exact_membership(keys, np.array([I53 + 1, I53 + 2], dtype=np.uint64), np)
++    assert hit.tolist() == [False, True]
++    assert pos.tolist() == [1, 1]
++
++
++@pytest.mark.parametrize("key_dtype,query_dtype", [
++    (np.int64, np.uint64),
++    (np.uint64, np.int64),
++])
++def test_lookup_node_rows_mixed_sign_exact_past_2_53(key_dtype: Any, query_dtype: Any) -> None:
++    from graphistry.compute.gfql.index.lookup import lookup_node_rows
++
++    keys = np.array([I53, I53 + 2], dtype=key_dtype)
++    index = _node_index(keys)
++    assert lookup_node_rows(index, np.array([I53 + 2], dtype=query_dtype), np).tolist() == [1]
++    assert lookup_node_rows(index, np.array([I53 + 1], dtype=query_dtype), np).tolist() == []
++
++
++def test_lookup_node_rows_mixed_sign_negative_query_never_matches_unsigned_keys() -> None:
++    from graphistry.compute.gfql.index.lookup import lookup_node_rows
++
++    index = _node_index(np.array([0, 7], dtype=np.uint64))
++    assert lookup_node_rows(index, np.array([-1, 7], dtype=np.int64), np).tolist() == [1]
++
++
++def test_lookup_edge_rows_mixed_sign_exact_past_2_53() -> None:
++    from graphistry.compute.gfql.index.lookup import lookup_edge_rows
++
++    # Edge bucket for key I53+2 is row 1; a uint64 frontier of I53+1 must match nothing.
++    keys = np.array([I53, I53 + 2], dtype=np.int64)
++    index = SimpleNamespace(
++        keys_sorted=keys,
++        row_positions=np.array([0, 1], dtype=np.int64),
++        group_offsets=np.array([0, 1, 2], dtype=np.int64),
++        backend="numpy",
++    )
++    rows, matched = lookup_edge_rows(index, np.array([I53 + 1, I53 + 2], dtype=np.uint64), np)
++    assert rows.tolist() == [1]
++    assert matched.tolist() == [I53 + 2]
++
++
++GRAPH_IDS = [I53, I53 + 1, None, 7, I53 + 2]
++
++
++def _nullable_graph(dtype: str, node_ids: List[Optional[int]], src: List[Optional[int]], dst: List[Optional[int]]) -> Any:
++    import graphistry
++
++    nodes = pd.DataFrame({"id": pd.array(node_ids, dtype=dtype), "name": [f"n{i}" for i in range(len(node_ids))]})
++    edges = pd.DataFrame({
++        "s": pd.array(src, dtype=dtype),
++        "d": pd.array(dst, dtype=dtype),
++        "eid": pd.array(list(range(len(src))), dtype="Int64"),
++    })
++    return graphistry.nodes(nodes, "id").edges(edges, "s", "d")
++
++
++def _seed_names(g: Any, seed: int, policy: str) -> List[str]:
++    from graphistry import n, e_forward
++    from graphistry.compute.ast import rows
++
++    out = g.gfql([n({"id": seed}), e_forward(), n(name="b"), rows(source="b")], index_policy=policy)
++    return sorted(out._nodes["name"].tolist())
++
++
++@pytest.mark.parametrize("dtype,base", [("Int64", I53), ("UInt64", U63)])
++@pytest.mark.parametrize("policy,indexed", [("off", False), ("use", True)])
++def test_nullable_past_float_exactness_seed_oracles(dtype: str, base: int, policy: str, indexed: bool) -> None:
++    # Node ids n0..n4 with a null in the middle; edges base->base+1, base+1->base+2, null endpoints.
++    node_ids: List[Optional[int]] = [base, base + 1, None, 7, base + 2]
++    src: List[Optional[int]] = [base, base + 1, None, 7]
++    dst: List[Optional[int]] = [base + 1, base + 2, 7, base]
++    g = _nullable_graph(dtype, node_ids, src, dst)
++    if indexed:
++        g = g.create_index("node_id", column="id").create_index("edge_out_adj", column="s")
++
++    assert _seed_names(g, base, policy) == ["n1"]          # valid seed: one destination
++    assert _seed_names(g, base + 1, policy) == ["n4"]      # valid seed, next hop
++    assert _seed_names(g, base + 2, policy) == []          # node exists, no outgoing edge
++    assert _seed_names(g, base + 3, policy) == []          # absent id: empty
++    assert _seed_names(g, 7, policy) == ["n0"]             # small id beside the big ones
++
++
++@pytest.mark.parametrize("node_dtype,edge_dtype", [("Int64", "UInt64"), ("UInt64", "Int64")])
++@pytest.mark.parametrize("policy,indexed", [("off", False), ("use", True)])
++def test_mixed_sign_node_and_edge_ids_seed_oracles(node_dtype: str, edge_dtype: str, policy: str, indexed: bool) -> None:
++    import graphistry
++
++    nodes = pd.DataFrame({"id": pd.array([I53, I53 + 1, None, 7, I53 + 2], dtype=node_dtype),
++                          "name": ["a", "b", "c", "d", "e"]})
++    edges = pd.DataFrame({"s": pd.array([I53, I53 + 1, None, 7], dtype=edge_dtype),
++                          "d": pd.array([I53 + 1, I53 + 2, 7, I53], dtype=edge_dtype)})
++    g = graphistry.nodes(nodes, "id").edges(edges, "s", "d")
++    if indexed:
++        g = g.create_index("node_id", column="id").create_index("edge_out_adj", column="s")
++
++    assert _seed_names(g, I53, policy) == ["b"]
++    assert _seed_names(g, I53 + 1, policy) == ["e"]
++    assert _seed_names(g, I53 + 2, policy) == []
++
++
++def test_isin_ids_matches_nulls_like_pandas_and_keeps_big_ids_exact() -> None:
++    from graphistry.compute.dataframe_utils import isin_ids
++
++    values = pd.Series(pd.array([I53 + 1, I53, None], dtype="Int64"))
++    with_null_domain = pd.Series(pd.array([None, I53 + 1, I53], dtype="Int64"))
++    assert isin_ids(values, with_null_domain).tolist() == [True, True, True]
++    no_null_domain = pd.Series(pd.array([I53 + 1], dtype="Int64"))
++    assert isin_ids(values, no_null_domain).tolist() == [True, False, False]
++    assert isin_ids(values, pd.Series(pd.array([I53], dtype="Int64"))).tolist() == [False, True, False]
++
++
++@pytest.mark.parametrize("dtype,base", [("Int64", I53), ("UInt64", U63)])
++@pytest.mark.parametrize("policy", ["off", "force"])
++def test_scan_hop_with_null_node_ids_keeps_exact_endpoints(dtype: str, base: int, policy: str) -> None:
++    # The node-id column holds <NA>; scan-path hop membership must not lose ids past 2**53.
++    nodes = pd.DataFrame({"id": pd.array([None, base + 1, base], dtype=dtype)})
++    edges = pd.DataFrame({
++        "src": pd.array([None, base, base + 1, base], dtype=dtype),
++        "dst": pd.array([base, base + 1, base, None], dtype=dtype),
++    })
++    import graphistry
++
++    g = graphistry.nodes(nodes, "id").edges(edges, "src", "dst")
++    seeds = pd.DataFrame({"id": pd.array([base, None], dtype=dtype)})
++    candidate = g.gfql_index_all() if policy == "force" else g
++    candidate._gfql_index_policy = policy
++    out = candidate.hop(nodes=seeds, hops=1, direction="forward", engine="pandas")
++    assert sorted(out._nodes["id"].tolist()) == [base, base + 1]
++    assert sorted(map(tuple, out._edges[["src", "dst"]].values.tolist())) == [(base, base + 1)]

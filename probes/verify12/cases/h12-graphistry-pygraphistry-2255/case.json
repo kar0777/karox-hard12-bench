@@ -1,0 +1,18 @@
+{
+ "args": {
+  "new_tests": [
+   "graphistry/tests/compute/gfql/index/test_exact_integer_id_membership.py"
+  ],
+  "related_tests": [
+   "graphistry/tests/compute/gfql/index",
+   "graphistry/tests/compute/test_hop.py",
+   "graphistry/tests/compute/test_hop_column_conflicts.py",
+   "graphistry/tests/compute/test_chain_lean_combine.py",
+   "graphistry/tests/compute/test_chain.py",
+   "graphistry/tests/compute/test_chain_endpoint_closure_dtypes_2058.py"
+  ],
+  "timeout": 1200
+ },
+ "recorded_s": 95.6,
+ "slow": true
+}

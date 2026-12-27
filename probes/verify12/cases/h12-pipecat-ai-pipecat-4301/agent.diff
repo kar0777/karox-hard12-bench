@@ -1,0 +1,442 @@
+diff --git a/changelog/4296.fixed.md b/changelog/4296.fixed.md
+new file mode 100644
+index 0000000..7c53b3c
+--- /dev/null
++++ b/changelog/4296.fixed.md
+@@ -0,0 +1 @@
++- `LLMService` now finishes the tool call lifecycle when the model calls a function that is not registered. A normal final result (`Error: function '<name>' is not registered.`) is emitted instead of only logging a warning, so downstream state (e.g. in-progress tool calls tracked by the assistant context aggregator) can clean up and the conversation can continue.
+diff --git a/src/pipecat/services/llm_service.py b/src/pipecat/services/llm_service.py
+index 0368183..b40160e 100644
+--- a/src/pipecat/services/llm_service.py
++++ b/src/pipecat/services/llm_service.py
+@@ -152,7 +152,8 @@ class FunctionCallRunnerItem:
+     The runner executes function calls in order.
+ 
+     Parameters:
+-        registry_item: The registry item containing handler information.
++        registry_item: The registry item containing handler information. It is
++            ``None`` when the LLM called a function that is not registered.
+         function_name: The name of the function.
+         tool_call_id: A unique identifier for the function call.
+         arguments: The arguments for the function.
+@@ -163,7 +164,7 @@ class FunctionCallRunnerItem:
+             call in the group completes.
+     """
+ 
+-    registry_item: FunctionCallRegistryItem
++    registry_item: Optional[FunctionCallRegistryItem]
+     function_name: str
+     tool_call_id: str
+     arguments: Mapping[str, Any]
+@@ -725,7 +726,10 @@ class LLMService(UserTurnCompletionLLMServiceMixin, AIService):
+                 logger.warning(
+                     f"{self} is calling '{function_call.function_name}', but it's not registered."
+                 )
+-                continue
++                # There's no handler to run, but we already reported that the
++                # tool call started, so we keep the runner item to fail the tool
++                # call cleanly (see _run_function_call).
++                item = None
+ 
+             runner_items.append(
+                 FunctionCallRunnerItem(
+@@ -781,12 +785,47 @@ class LLMService(UserTurnCompletionLLMServiceMixin, AIService):
+         for runner_item in runner_items:
+             await self._sequential_runner_queue.put(runner_item)
+ 
++    async def _report_function_call_error(
++        self, runner_item: FunctionCallRunnerItem, error_message: str
++    ):
++        """Fail a started function call with a normal final error result.
++
++        Broadcasts the in-progress and final result frames so the tool call
++        lifecycle is always completed, even when there's no handler to execute.
++
++        Args:
++            runner_item: The function call runner item that failed.
++            error_message: The error to report as the function call result.
++        """
++        await self.broadcast_frame(
++            FunctionCallInProgressFrame,
++            function_name=runner_item.function_name,
++            tool_call_id=runner_item.tool_call_id,
++            arguments=runner_item.arguments,
++            cancel_on_interruption=True,
++            group_id=runner_item.group_id,
++        )
++        await self.broadcast_frame(
++            FunctionCallResultFrame,
++            function_name=runner_item.function_name,
++            tool_call_id=runner_item.tool_call_id,
++            arguments=runner_item.arguments,
++            result=error_message,
++            run_llm=runner_item.run_llm,
++        )
++
+     async def _run_function_call(self, runner_item: FunctionCallRunnerItem):
+-        if runner_item.function_name in self._functions.keys():
+-            item = self._functions[runner_item.function_name]
+-        elif None in self._functions.keys():
+-            item = self._functions[None]
+-        else:
++        item = runner_item.registry_item
++
++        if item is None:
++            # The LLM called a function that is not registered, so there's no
++            # handler to run. We already reported that the tool call started, so
++            # we fail it with a normal final result. Otherwise, the tool call
++            # would never be finished and downstream processors (e.g. assistant
++            # context aggregators) would be left with dangling state.
++            error_message = f"Error: function '{runner_item.function_name}' is not registered."
++            logger.warning(f"{self} {error_message}")
++            await self._report_function_call_error(runner_item, error_message)
+             return
+ 
+         logger.debug(
+@@ -1007,7 +1046,10 @@ class LLMService(UserTurnCompletionLLMServiceMixin, AIService):
+         cancelled_tasks = set()
+         cancelled_items = []
+         for task, runner_item in self._function_call_tasks.items():
+-            if runner_item.registry_item.function_name == function_name:
++            if (
++                runner_item.registry_item
++                and runner_item.registry_item.function_name == function_name
++            ):
+                 name = runner_item.function_name
+                 tool_call_id = runner_item.tool_call_id
+ 
+diff --git a/tests/test_llm_service_function_calls.py b/tests/test_llm_service_function_calls.py
+new file mode 100644
+index 0000000..1537a55
+--- /dev/null
++++ b/tests/test_llm_service_function_calls.py
+@@ -0,0 +1,329 @@
++#
++# Copyright (c) 2024-2026, Daily
++#
++# SPDX-License-Identifier: BSD 2-Clause License
++#
++
++"""Tests for LLMService function call lifecycle handling."""
++
++import asyncio
++import unittest
++from dataclasses import dataclass
++
++from pipecat.frames.frames import (
++    Frame,
++    FunctionCallFromLLM,
++    FunctionCallInProgressFrame,
++    FunctionCallResultFrame,
++    FunctionCallsStartedFrame,
++    StartFrame,
++    SystemFrame,
++)
++from pipecat.pipeline.pipeline import Pipeline
++from pipecat.processors.aggregators.llm_context import LLMContext
++from pipecat.processors.aggregators.llm_response_universal import LLMAssistantAggregator
++from pipecat.processors.frame_processor import FrameDirection
++from pipecat.services.llm_service import FunctionCallParams, LLMService
++from pipecat.tests.utils import SleepFrame, run_test
++from pipecat.utils.asyncio.task_manager import TaskManager, TaskManagerParams
++
++
++@dataclass
++class RunFunctionCallsFrame(SystemFrame):
++    """Test-only frame that tells the stub LLM service to run its function calls."""
++
++    pass
++
++
++class FunctionCallLLMService(LLMService):
++    """LLM service stub that runs a fixed set of function calls on a trigger frame."""
++
++    def __init__(self, function_calls, **kwargs):
++        super().__init__(**kwargs)
++        self._function_calls_to_run = function_calls
++
++    async def process_frame(self, frame: Frame, direction: FrameDirection):
++        await super().process_frame(frame, direction)
++        if isinstance(frame, RunFunctionCallsFrame):
++            await self.run_function_calls(self._function_calls_to_run)
++        else:
++            # Forward frames like real LLM services do.
++            await self.push_frame(frame, direction)
++
++
++class TestLLMServiceFunctionCallLifecycle(unittest.IsolatedAsyncioTestCase):
++    def setUp(self):
++        self.task_manager = TaskManager()
++        # The loop is set in each test since it requires a running loop.
++
++    async def asyncSetUp(self):
++        self.task_manager.setup(TaskManagerParams(loop=asyncio.get_running_loop()))
++
++    async def asyncTearDown(self):
++        for task in self.task_manager.current_tasks():
++            await self.task_manager.cancel_task(task)
++
++    def _create_service(self, function_calls=()) -> FunctionCallLLMService:
++        service = FunctionCallLLMService(list(function_calls))
++        service._task_manager = self.task_manager
++        return service
++
++    async def _wait_for_function_calls(self, service: LLMService):
++        tasks = list(service._function_call_tasks.keys())
++        if tasks:
++            await asyncio.gather(*tasks)
++
++    async def _wait_for_result(self, pushed, timeout=5.0):
++        """Wait until a function call result frame has been pushed."""
++        deadline = asyncio.get_running_loop().time() + timeout
++        while asyncio.get_running_loop().time() < deadline:
++            if any(isinstance(f, FunctionCallResultFrame) for f, _ in pushed):
++                return
++            await asyncio.sleep(0.01)
++        self.fail("function call result was not reported")
++
++    async def test_unregistered_function_call_fails_with_error_result(self):
++        """A tool call without a registered handler must get a final error result.
++
++        Even though there's no handler, the tool call was already reported as
++        started, so it must be finished with a normal terminal result.
++        """
++        service = self._create_service()
++
++        handled = []
++
++        async def handler(params: FunctionCallParams):
++            handled.append(params.function_name)
++            await params.result_callback({"status": "ok"})
++
++        service.register_function("known_tool", handler)
++
++        pushed = []
++
++        async def spy_push_frame(frame, direction=FrameDirection.DOWNSTREAM):
++            pushed.append((frame, direction))
++
++        service.push_frame = spy_push_frame
++
++        context = LLMContext()
++        await service.run_function_calls(
++            [
++                FunctionCallFromLLM(
++                    function_name="known_tool",
++                    tool_call_id="call-1",
++                    arguments={"a": 1},
++                    context=context,
++                ),
++                FunctionCallFromLLM(
++                    function_name="lookup_customer",
++                    tool_call_id="call-2",
++                    arguments={"customer_id": "42"},
++                    context=context,
++                ),
++            ]
++        )
++        await self._wait_for_function_calls(service)
++
++        # The registered function is the only one that runs a handler.
++        self.assertEqual(handled, ["known_tool"])
++
++        results = {
++            frame.tool_call_id: frame.result
++            for frame, _ in pushed
++            if isinstance(frame, FunctionCallResultFrame)
++        }
++        self.assertEqual(results["call-1"], {"status": "ok"})
++        self.assertEqual(
++            results["call-2"], "Error: function 'lookup_customer' is not registered."
++        )
++
++    async def test_unregistered_function_call_sequential_mode(self):
++        """The error result is also reported when function calls run sequentially."""
++        service = FunctionCallLLMService([])
++        service._task_manager = self.task_manager
++        service._run_in_parallel = False
++
++        pushed = []
++
++        async def spy_push_frame(frame, direction=FrameDirection.DOWNSTREAM):
++            pushed.append((frame, direction))
++
++        service.push_frame = spy_push_frame
++
++        await service.start(
++            StartFrame(audio_in_sample_rate=16000, audio_out_sample_rate=16000)
++        )
++
++        context = LLMContext()
++        await service.run_function_calls(
++            [
++                FunctionCallFromLLM(
++                    function_name="lookup_customer",
++                    tool_call_id="call-1",
++                    arguments={"customer_id": "42"},
++                    context=context,
++                ),
++            ]
++        )
++        await self._wait_for_result(pushed)
++
++        results = [
++            f
++            for f, direction in pushed
++            if isinstance(f, FunctionCallResultFrame) and direction == FrameDirection.DOWNSTREAM
++        ]
++        self.assertEqual(len(results), 1)
++        self.assertEqual(
++            results[0].result, "Error: function 'lookup_customer' is not registered."
++        )
++
++    async def test_unregistered_function_call_completes_tool_call_lifecycle(self):
++        """The error result must be preceded by the in-progress frame.
++
++        Downstream processors (e.g. the assistant context aggregator) keep
++        state for in-progress tool calls, so they need the full lifecycle to
++        clean up.
++        """
++        service = self._create_service()
++
++        pushed = []
++
++        async def spy_push_frame(frame, direction=FrameDirection.DOWNSTREAM):
++            pushed.append((frame, direction))
++
++        service.push_frame = spy_push_frame
++
++        context = LLMContext()
++        await service.run_function_calls(
++            [
++                FunctionCallFromLLM(
++                    function_name="lookup_customer",
++                    tool_call_id="call-1",
++                    arguments={"customer_id": "42"},
++                    context=context,
++                ),
++            ]
++        )
++        await self._wait_for_function_calls(service)
++
++        down_frames = [
++            frame for frame, direction in pushed if direction == FrameDirection.DOWNSTREAM
++        ]
++        in_progress = [f for f in down_frames if isinstance(f, FunctionCallInProgressFrame)]
++        results = [f for f in down_frames if isinstance(f, FunctionCallResultFrame)]
++
++        self.assertEqual(len(in_progress), 1)
++        self.assertEqual(in_progress[0].function_name, "lookup_customer")
++        self.assertEqual(in_progress[0].tool_call_id, "call-1")
++        self.assertEqual(len(results), 1)
++        self.assertEqual(
++            results[0].result, "Error: function 'lookup_customer' is not registered."
++        )
++
++    async def test_unregistered_function_call_cleans_up_downstream_state(self):
++        """The assistant context aggregator must be able to finish the tool call."""
++        context = LLMContext()
++        aggregator = LLMAssistantAggregator(context)
++
++        service = self._create_service(
++            function_calls=[
++                FunctionCallFromLLM(
++                    function_name="lookup_customer",
++                    tool_call_id="call-1",
++                    arguments={"customer_id": "42"},
++                    context=context,
++                ),
++            ]
++        )
++
++        await run_test(
++            Pipeline([service, aggregator]),
++            frames_to_send=[RunFunctionCallsFrame(), SleepFrame()],
++        )
++
++        # The tool call is no longer in progress downstream.
++        self.assertEqual(aggregator._function_calls_in_progress, {})
++
++        # The context contains the tool call and its terminal (error) result.
++        tool_messages = [m for m in context.messages if m.get("role") == "tool"]
++        self.assertEqual(len(tool_messages), 1)
++        self.assertEqual(tool_messages[0]["tool_call_id"], "call-1")
++        self.assertIn(
++            "Error: function 'lookup_customer' is not registered.", tool_messages[0]["content"]
++        )
++        self.assertNotEqual(tool_messages[0]["content"], "IN_PROGRESS")
++
++    async def test_registered_function_call_still_works(self):
++        """Registering the function keeps the regular behavior."""
++        context = LLMContext()
++        aggregator = LLMAssistantAggregator(context)
++
++        service = self._create_service(
++            function_calls=[
++                FunctionCallFromLLM(
++                    function_name="lookup_customer",
++                    tool_call_id="call-1",
++                    arguments={"customer_id": "42"},
++                    context=context,
++                ),
++            ]
++        )
++
++        handled = []
++
++        async def handler(params: FunctionCallParams):
++            handled.append(params.function_name)
++            await params.result_callback({"name": "John Doe"})
++
++        service.register_function("lookup_customer", handler)
++
++        await run_test(
++            Pipeline([service, aggregator]),
++            frames_to_send=[RunFunctionCallsFrame(), SleepFrame()],
++        )
++
++        self.assertEqual(handled, ["lookup_customer"])
++        self.assertEqual(aggregator._function_calls_in_progress, {})
++        tool_messages = [m for m in context.messages if m.get("role") == "tool"]
++        self.assertEqual(len(tool_messages), 1)
++        self.assertEqual(tool_messages[0]["tool_call_id"], "call-1")
++        self.assertIn("John Doe", tool_messages[0]["content"])
++
++    async def test_function_calls_started_frame_reports_unregistered_calls(self):
++        """Started calls (registered or not) are reported before running them."""
++        service = self._create_service()
++
++        started = []
++
++        @service.event_handler("on_function_calls_started")
++        async def on_function_calls_started(service, function_calls):
++            started.extend(function_calls)
++
++        pushed = []
++
++        async def spy_push_frame(frame, direction=FrameDirection.DOWNSTREAM):
++            pushed.append((frame, direction))
++
++        service.push_frame = spy_push_frame
++
++        context = LLMContext()
++        await service.run_function_calls(
++            [
++                FunctionCallFromLLM(
++                    function_name="lookup_customer",
++                    tool_call_id="call-1",
++                    arguments={},
++                    context=context,
++                ),
++            ]
++        )
++        await self._wait_for_function_calls(service)
++
++        self.assertEqual([fc.function_name for fc in started], ["lookup_customer"])
++        started_frames = [
++            f
++            for f, direction in pushed
++            if isinstance(f, FunctionCallsStartedFrame)
++            and direction == FrameDirection.DOWNSTREAM
++        ]
++        self.assertEqual(len(started_frames), 1)

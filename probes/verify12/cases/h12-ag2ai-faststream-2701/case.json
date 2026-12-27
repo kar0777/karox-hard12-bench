@@ -1,0 +1,16 @@
+{
+ "args": {
+  "new_tests": [
+   "tests/application/test_delayed_broker.py::test_set_broker_updates_fd_config",
+   "tests/application/test_delayed_broker.py::test_set_broker_context_injection"
+  ],
+  "related_tests": [
+   "tests/application",
+   "tests/cli/require_broker",
+   "tests/utils/context",
+   "tests/asgi"
+  ]
+ },
+ "recorded_s": 64.3,
+ "slow": true
+}

@@ -1,0 +1,72 @@
+diff --git a/faststream/_internal/application.py b/faststream/_internal/application.py
+index 021dfff..75eb9fa 100644
+--- a/faststream/_internal/application.py
++++ b/faststream/_internal/application.py
+@@ -113,6 +113,7 @@ class StartAbleApplication:
+             raise SetupError(msg)
+ 
+         self.brokers.append(broker)
++        broker._update_fd_config(self.config)
+         _ = self.schema.add_broker(broker)
+ 
+ 
+diff --git a/tests/application/test_delayed_broker.py b/tests/application/test_delayed_broker.py
+index c2eb32c..f8aeb3d 100644
+--- a/tests/application/test_delayed_broker.py
++++ b/tests/application/test_delayed_broker.py
+@@ -1,8 +1,11 @@
++import asyncio
++
+ import pytest
+ 
++from faststream import Context, ContextRepo, FastStream
+ from faststream._internal.application import StartAbleApplication
+ from faststream.exceptions import SetupError
+-from faststream.rabbit import RabbitBroker
++from faststream.rabbit import RabbitBroker, TestRabbitBroker
+ 
+ 
+ def test_set_broker() -> None:
+@@ -30,6 +33,42 @@ def test_set_more_than_once_broker() -> None:
+         app.set_broker(broker_2)
+ 
+ 
++def test_set_broker_updates_fd_config() -> None:
++    app = StartAbleApplication()
++    broker = RabbitBroker()
++
++    app.set_broker(broker)
++
++    assert broker.config.fd_config.context is app.config.context
++    assert broker.context is app.context
++
++
++@pytest.mark.asyncio()
++async def test_set_broker_context_injection() -> None:
++    broker = RabbitBroker()
++    app = FastStream()
++
++    received = []
++
++    @broker.subscriber("test")
++    async def handle(msg: str, field: int = Context("field")) -> None:
++        received.append(field)
++
++    app.set_broker(broker)
++
++    @app.on_startup
++    async def setup(context: ContextRepo) -> None:
++        context.set_global("field", 1)
++
++    async with TestRabbitBroker(broker):
++        await app.start()
++        await broker.publish("hello", "test")
++        await asyncio.sleep(0.1)
++        await app.stop()
++
++    assert received == [1]
++
++
+ @pytest.mark.asyncio()
+ async def test_start_not_setup_broker() -> None:
+     app = StartAbleApplication()

@@ -1,0 +1,21 @@
+{
+ "args": {
+  "new_tests": [
+   "tests/test_fabric_workspace.py::test_duplicate_placeholder_logical_ids_allowed",
+   "tests/test_fabric_workspace.py::test_placeholder_logical_id_mixed_with_unique_logical_ids",
+   "tests/test_fabric_workspace.py::test_duplicate_non_placeholder_logical_id_still_raises",
+   "tests/test_fabric_workspace.py::test_placeholder_logical_id_not_replaced_in_contents"
+  ],
+  "related_tests": [
+   "tests/test_fabric_workspace.py",
+   "tests/test_publish.py",
+   "tests/test_subfolders.py",
+   "tests/test_parameter.py"
+  ],
+  "pytest_args": [
+   "--ignore=tests/test_integration_publish.py"
+  ]
+ },
+ "recorded_s": 2.0,
+ "slow": false
+}

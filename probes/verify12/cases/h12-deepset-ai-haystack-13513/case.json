@@ -1,0 +1,23 @@
+{
+ "args": {
+  "new_tests": [
+   "test/components/preprocessors/test_document_preprocessor.py::TestDocumentPreprocessor::test_wrapped_component_params_are_passed_through",
+   "test/components/preprocessors/test_document_preprocessor.py::TestDocumentPreprocessor::test_to_dict_and_from_dict_round_trip_with_wrapped_params",
+   "test/components/preprocessors/test_document_preprocessor.py::TestDocumentPreprocessor::test_run_skip_empty_documents_false_keeps_empty_documents",
+   "test/components/preprocessors/test_document_preprocessor.py::TestDocumentPreprocessor::test_run_skip_empty_documents_false_keeps_blank_last_page",
+   "test/components/preprocessors/test_document_preprocessor.py::TestDocumentPreprocessor::test_run_cleaner_params_apply_to_chunks",
+   "test/components/preprocessors/test_document_preprocessor.py::TestDocumentPreprocessor::test_run_min_content_length_drops_short_chunks",
+   "test/components/preprocessors/test_document_preprocessor.py::TestDocumentPreprocessor::test_run_min_content_length_drops_empty_documents_kept_by_skip_empty_documents"
+  ],
+  "python": "python",
+  "related_tests": [
+   "test/components/preprocessors/test_document_preprocessor.py",
+   "test/components/preprocessors/test_document_splitter.py",
+   "test/components/preprocessors/test_document_cleaner.py",
+   "test/core/pipeline/test_pipeline_base.py"
+  ],
+  "workdir": "/testbed"
+ },
+ "recorded_s": 9.1,
+ "slow": false
+}

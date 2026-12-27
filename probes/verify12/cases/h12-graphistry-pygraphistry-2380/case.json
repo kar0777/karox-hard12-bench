@@ -1,0 +1,16 @@
+{
+ "args": {
+  "new_tests": [
+   "graphistry/tests/compute/gfql/cypher/test_subscript_aggregate_parity.py"
+  ],
+  "related_tests": [
+   "graphistry/tests/compute/gfql/cypher",
+   "graphistry/tests/compute/gfql/test_aggregate_identity_row_semantics.py",
+   "graphistry/tests/compute/gfql/test_row_multiplicity_semantics.py",
+   "graphistry/tests/compute/gfql/test_count_and_param_semantics.py"
+  ],
+  "timeout": 900
+ },
+ "recorded_s": 235.0,
+ "slow": true
+}

@@ -1,0 +1,17 @@
+{
+ "args": {
+  "new_tests": [
+   "tests/test_union_drawer_dedup.py"
+  ],
+  "related_tests": [
+   "tests/test_hybrid_candidate_union.py",
+   "tests/test_convo_miner.py",
+   "tests/test_source_identity.py",
+   "tests/test_bookkeeping_rows.py",
+   "tests/test_date_provenance.py",
+   "tests/test_hermes_integration.py"
+  ]
+ },
+ "recorded_s": 54.2,
+ "slow": true
+}

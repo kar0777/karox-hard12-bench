@@ -1,0 +1,13 @@
+{
+ "args": {
+  "new_tests": [
+   "tests/dialects/test_trino.py::TestTrino::test_trino"
+  ],
+  "related_tests": [
+   "tests"
+  ],
+  "timeout": 900
+ },
+ "recorded_s": 97.0,
+ "slow": true
+}

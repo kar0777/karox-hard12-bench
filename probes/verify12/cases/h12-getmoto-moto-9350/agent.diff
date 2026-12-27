@@ -1,0 +1,140 @@
+diff --git a/moto/ec2/models/transit_gateway_attachments.py b/moto/ec2/models/transit_gateway_attachments.py
+index 6e63ac9..03800e2 100644
+--- a/moto/ec2/models/transit_gateway_attachments.py
++++ b/moto/ec2/models/transit_gateway_attachments.py
+@@ -178,6 +178,10 @@ class TransitGatewayAttachmentBackend:
+             transit_gateway_attachment_id=transit_gateway_vpc_attachment.id,
+             transit_gateway_route_table_id=default_transit_gateway_route_table.id,
+         )
++        self.set_attachment_association(
++            transit_gateway_attachment_id=transit_gateway_vpc_attachment.id,
++            transit_gateway_route_table_id=default_transit_gateway_route_table.id,
++        )
+         return transit_gateway_vpc_attachment
+ 
+     def describe_transit_gateway_attachments(
+@@ -188,6 +192,12 @@ class TransitGatewayAttachmentBackend:
+         transit_gateway_attachments = list(self.transit_gateway_attachments.values())
+ 
+         attr_pairs = (
++            ("association.state", "association", "state"),
++            (
++                "association.transit-gateway-route-table-id",
++                "association",
++                "transitGatewayRouteTableId",
++            ),
+             ("resource-id", "resource_id"),
+             ("resource-type", "resource_type"),
+             ("transit-gateway-id", "transit_gateway_id"),
+diff --git a/moto/ec2/responses/transit_gateway_attachments.py b/moto/ec2/responses/transit_gateway_attachments.py
+index 8581343..4f6d25b 100644
+--- a/moto/ec2/responses/transit_gateway_attachments.py
++++ b/moto/ec2/responses/transit_gateway_attachments.py
+@@ -243,10 +243,12 @@ DESCRIBE_TRANSIT_GATEWAY_ATTACHMENTS = """<DescribeTransitGatewayAttachmentsResp
+     <transitGatewayAttachments>
+         {% for transit_gateway_attachment in transit_gateway_attachments %}
+         <item>
++            {% if transit_gateway_attachment.association %}
+             <association>
+-                <state>associated</state>
+-                <transitGatewayRouteTableId>tgw-rtb-0b36edb9b88f0d5e3</transitGatewayRouteTableId>
++                <state>{{ transit_gateway_attachment.association.state }}</state>
++                <transitGatewayRouteTableId>{{ transit_gateway_attachment.association.transitGatewayRouteTableId }}</transitGatewayRouteTableId>
+             </association>
++            {% endif %}
+             <creationTime>2021-07-18T08:57:21.000Z</creationTime>
+             <resourceId>{{ transit_gateway_attachment.resource_id }}</resourceId>
+             <resourceOwnerId>{{ transit_gateway_attachment.resource_owner_id }}</resourceOwnerId>
+diff --git a/tests/test_ec2/test_transit_gateway.py b/tests/test_ec2/test_transit_gateway.py
+index 098f7cf..919a93a 100644
+--- a/tests/test_ec2/test_transit_gateway.py
++++ b/tests/test_ec2/test_transit_gateway.py
+@@ -320,6 +320,16 @@ def test_create_and_describe_transit_gateway_vpc_attachment(
+     )
+     assert attachments[0]["TransitGatewayId"] == tg_id
+ 
++    #
++    # A new Attachment is associated to the default RouteTable
++    default_route_table_id = ec2_client.describe_transit_gateway_route_tables(
++        Filters=[{"Name": "transit-gateway-id", "Values": [tg_id]}]
++    )["TransitGatewayRouteTables"][0]["TransitGatewayRouteTableId"]
++    association = attachments[0]["Association"]
++    assert association["TransitGatewayRouteTableId"] == default_route_table_id
++    # AWS returns 'associating' first - Moto is immediately 'associated'
++    assert association["State"] in ["associating", "associated"]
++
+ 
+ @mock_aws
+ def test_describe_transit_gateway_route_tables():
+@@ -895,6 +905,71 @@ def test_associate_transit_gateway_route_table():
+     ]
+ 
+ 
++@mock_aws
++def test_describe_transit_gateway_attachments_route_table_association():
++    ec2 = boto3.client("ec2", region_name="us-west-1")
++    gateway_id = ec2.create_transit_gateway(Description="g")["TransitGateway"][
++        "TransitGatewayId"
++    ]
++    default_route_table_id = ec2.describe_transit_gateway_route_tables(
++        Filters=[{"Name": "transit-gateway-id", "Values": [gateway_id]}]
++    )["TransitGatewayRouteTables"][0]["TransitGatewayRouteTableId"]
++    attchmnt_id = ec2.create_transit_gateway_vpc_attachment(
++        TransitGatewayId=gateway_id, VpcId="vpc-id", SubnetIds=["sub1"]
++    )["TransitGatewayVpcAttachment"]["TransitGatewayAttachmentId"]
++
++    def _association():
++        attachments = ec2.describe_transit_gateway_attachments(
++            TransitGatewayAttachmentIds=[attchmnt_id]
++        )["TransitGatewayAttachments"]
++        return attachments[0].get("Association")
++
++    # A new Attachment is associated to the default RouteTable
++    assert _association() == {
++        "TransitGatewayRouteTableId": default_route_table_id,
++        "State": "associated",
++    }
++
++    # Associating another RouteTable is reflected in the response
++    table = ec2.create_transit_gateway_route_table(TransitGatewayId=gateway_id)[
++        "TransitGatewayRouteTable"
++    ]
++    ec2.associate_transit_gateway_route_table(
++        TransitGatewayAttachmentId=attchmnt_id,
++        TransitGatewayRouteTableId=table["TransitGatewayRouteTableId"],
++    )
++    assert _association() == {
++        "TransitGatewayRouteTableId": table["TransitGatewayRouteTableId"],
++        "State": "associated",
++    }
++
++    # ... and can be filtered on
++    attachments = ec2.describe_transit_gateway_attachments(
++        Filters=[
++            {
++                "Name": "association.transit-gateway-route-table-id",
++                "Values": [table["TransitGatewayRouteTableId"]],
++            }
++        ]
++    )["TransitGatewayAttachments"]
++    assert [a["TransitGatewayAttachmentId"] for a in attachments] == [attchmnt_id]
++    attachments = ec2.describe_transit_gateway_attachments(
++        Filters=[{"Name": "association.state", "Values": ["associated"]}]
++    )["TransitGatewayAttachments"]
++    assert [a["TransitGatewayAttachmentId"] for a in attachments] == [attchmnt_id]
++
++    # After disassociating, no RouteTable is associated anymore
++    ec2.disassociate_transit_gateway_route_table(
++        TransitGatewayAttachmentId=attchmnt_id,
++        TransitGatewayRouteTableId=table["TransitGatewayRouteTableId"],
++    )
++    assert _association() is None
++    attachments = ec2.describe_transit_gateway_attachments(
++        Filters=[{"Name": "association.state", "Values": ["associated"]}]
++    )["TransitGatewayAttachments"]
++    assert attachments == []
++
++
+ @mock_aws
+ def test_disassociate_transit_gateway_route_table():
+     ec2 = boto3.client("ec2", region_name="us-west-1")

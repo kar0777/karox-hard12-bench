@@ -1,0 +1,76 @@
+diff --git a/pyiceberg/catalog/sql.py b/pyiceberg/catalog/sql.py
+index 94c7965..eee35c7 100644
+--- a/pyiceberg/catalog/sql.py
++++ b/pyiceberg/catalog/sql.py
+@@ -25,6 +25,7 @@ from typing import (
+ 
+ from sqlalchemy import (
+     ColumnElement,
++    Engine,
+     String,
+     create_engine,
+     delete,
+@@ -126,19 +127,31 @@ class SqlCatalog(MetastoreCatalog):
+     The `SqlCatalog` has a different convention where a `TableIdentifier` requires a `Namespace`.
+     """
+ 
+-    def __init__(self, name: str, **properties: str):
++    def __init__(self, name: str, engine: Engine | None = None, **properties: str):
++        """Create a SQL catalog from a URI property, or from an existing SQLAlchemy engine.
++
++        When an engine is given, it is used as-is and the `uri` property is optional.
++        """
+         super().__init__(name, **properties)
+ 
+-        if not (uri_prop := self.properties.get(URI)):
+-            raise NoSuchPropertyException("SQL connection URI is required")
++        if engine is not None:
++            self.engine = engine
++        else:
++            if not (uri_prop := self.properties.get(URI)):
++                raise NoSuchPropertyException("SQL connection URI is required")
+ 
+-        echo_str = str(self.properties.get("echo", DEFAULT_ECHO_VALUE)).lower()
+-        echo = strtobool(echo_str) if echo_str != "debug" else "debug"
+-        pool_pre_ping = strtobool(self.properties.get("pool_pre_ping", DEFAULT_POOL_PRE_PING_VALUE))
++            echo_str = str(self.properties.get("echo", DEFAULT_ECHO_VALUE)).lower()
++            echo = strtobool(echo_str) if echo_str != "debug" else "debug"
++            pool_pre_ping = strtobool(self.properties.get("pool_pre_ping", DEFAULT_POOL_PRE_PING_VALUE))
+ 
+-        self.engine = create_engine(uri_prop, echo=echo, pool_pre_ping=pool_pre_ping)
++            self.engine = create_engine(uri_prop, echo=echo, pool_pre_ping=pool_pre_ping)
+         self._init_catalog()
+ 
++    @classmethod
++    def from_engine(cls, name: str, engine: Engine, **properties: str) -> SqlCatalog:
++        """Create a SQL catalog that uses an existing SQLAlchemy engine."""
++        return cls(name, engine=engine, **properties)
++
+     def _init_catalog(self) -> None:
+         """Detect schema state, create tables if absent, and migrate V0 to V1 when requested.
+ 
+diff --git a/tests/catalog/test_sql.py b/tests/catalog/test_sql.py
+index df5e30e..b734c15 100644
+--- a/tests/catalog/test_sql.py
++++ b/tests/catalog/test_sql.py
+@@ -87,6 +87,20 @@ def test_creation_with_no_uri(catalog_name: str) -> None:
+         SqlCatalog(catalog_name, not_uri="unused")
+ 
+ 
++def test_creation_with_existing_engine(catalog_name: str, warehouse: Path) -> None:
++    engine = create_engine(f"sqlite:///{warehouse.as_posix()}/sql-catalog-engine")
++    catalog = SqlCatalog(catalog_name, engine=engine, warehouse=f"file://{warehouse}")
++    assert catalog.engine is engine
++    assert catalog._schema_version == "v1"
++    assert inspect(engine).has_table("iceberg_tables")
++    catalog.destroy_tables()
++
++    catalog = SqlCatalog.from_engine(catalog_name, engine, warehouse=f"file://{warehouse}")
++    assert catalog.engine is engine
++    assert catalog.properties.get("uri") is None
++    engine.dispose()
++
++
+ def test_creation_with_unsupported_uri(catalog_name: str) -> None:
+     with pytest.raises(ArgumentError):
+         SqlCatalog(catalog_name, uri="unsupported:xxx")

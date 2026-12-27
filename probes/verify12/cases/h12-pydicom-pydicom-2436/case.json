@@ -1,0 +1,16 @@
+{
+ "args": {
+  "new_tests": [
+   "tests/test_json.py::TestSequence::test_empty_sequence_to_json",
+   "tests/test_json.py::TestSequence::test_empty_sequence_item_to_json"
+  ],
+  "related_tests": [
+   "tests/test_json.py",
+   "tests/test_dataelem.py",
+   "tests/test_sequence.py"
+  ],
+  "workdir": "/testbed"
+ },
+ "recorded_s": 43.6,
+ "slow": true
+}

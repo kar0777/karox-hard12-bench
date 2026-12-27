@@ -1,0 +1,60 @@
+name: verify12
+# $0 probe, no model (prereg data/prereg/verify12.md)
+on:
+  push:
+    branches: [devin/bench]
+    paths: [".github/workflows/verify12.yml", "probes/verify12/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        run: python3 -c "import json;print('matrix='+json.dumps({'include':[{'task':t,'odd':i%2} for i,t in enumerate(json.load(open('probes/verify12/tasks.json')))]}))" >> "$GITHUB_OUTPUT"
+  probe:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    name: ${{ matrix.task }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -q -t probe-task "hard12_tasks/${{ matrix.task }}/environment"
+      - env:
+          TASK: ${{ matrix.task }}
+          ODD: ${{ matrix.odd }}
+        run: |
+          cat > in.sh <<'EOS'
+          set -e
+          python3 -m venv /tmp/uvv >/dev/null 2>&1 || { rm -rf /tmp/uvv; python3 -m venv --without-pip /tmp/uvv; /tmp/uvv/bin/python -c "import urllib.request; exec(urllib.request.urlopen('https://bootstrap.pypa.io/get-pip.py', timeout=120).read())" --quiet; }
+          /tmp/uvv/bin/python -m pip install -q uv
+          for a in old:6.0.0b10 new:6.0.0b11.dev1; do
+            /tmp/uvv/bin/uv venv -q --seed --python 3.12 /opt/${a%%:*}
+            /opt/${a%%:*}/bin/python -m pip install -q /wheels/karox6-${a#*:}-py3-none-any.whl
+          done
+          EOS
+          docker run --name kx --entrypoint bash -v "$PWD/wheels:/wheels:ro" -v "$PWD/in.sh:/in.sh:ro" probe-task /in.sh
+          docker commit kx probe-kx >/dev/null
+          mkdir -m 777 out; touch result.jsonl
+          run() { timeout 2400 docker run --rm --entrypoint "/opt/$1/bin/python" -e MUTANT="$2" -v "$PWD/out:/out" -v "$PWD/probes/verify12:/probe:ro" -v "$PWD/probes/verify12/cases/$TASK:/case:ro" probe-kx "/probe/$3" > out.txt 2>&1 || true
+            grep -E '^(RESULT|MUTANTS) ' out.txt | tail -1 >> result.jsonl || { echo "$*:"; tail -15 out.txt; }; }
+          if [ "$ODD" = 1 ]; then order="new old"; else order="old new"; fi
+          for b in $order; do run $b "" tool.py; done
+          run new "" mutate.py
+          for m in $(python3 -c "import json;print(*json.load(open('out/mutants.json')))" || true); do for b in $order; do run $b $m tool.py; done; done
+          cut -c1-500 result.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verify12-${{ matrix.task }}
+          path: |
+            result.jsonl
+            out/mutants.json

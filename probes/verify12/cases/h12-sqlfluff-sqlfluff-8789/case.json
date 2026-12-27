@@ -1,0 +1,14 @@
+{
+ "args": {
+  "new_tests": [
+   "test/core/templaters/jinja_test.py::test__templater_jinja_dbt_builtin_return_nested_macros_same_file"
+  ],
+  "related_tests": [
+   "test/core/templaters/jinja_test.py",
+   "test/core/templaters/jinja_c_dbt_test.py"
+  ],
+  "timeout": 600
+ },
+ "recorded_s": 3.4,
+ "slow": false
+}

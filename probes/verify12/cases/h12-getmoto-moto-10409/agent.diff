@@ -1,0 +1,84 @@
+diff --git a/docs/docs/configuration/environment_variables.rst b/docs/docs/configuration/environment_variables.rst
+index 2ed5036..8af7893 100644
+--- a/docs/docs/configuration/environment_variables.rst
++++ b/docs/docs/configuration/environment_variables.rst
+@@ -24,6 +24,9 @@ The following is a non-exhaustive list of the environment variables that can be
+ +-------------------------------+----------+-----------+-------------------------------------------------------------------------------------------------+
+ | MOTO_ALLOW_NONEXISTENT_REGION | bool     | False     |                                                                                                 |
+ +-------------------------------+----------+-----------+-------------------------------------------------------------------------------------------------+
++| MOTO_SQS_ENFORCE_STRICT_PURGE | bool     | True      | Only one PurgeQueue per queue every 60 seconds, like AWS.                                       |
++|                               |          |           | Set to `false` to disable this restriction.                                                     |
+++-------------------------------+----------+-----------+-------------------------------------------------------------------------------------------------+
+ | MOTO_ENABLE_ISO_REGIONS       | bool     | False     | Enable the mocking of ISO regions (ISO, ISO-B, ISO-E, ISO-F)                                    |
+ +-------------------------------+----------+-----------+-------------------------------------------------------------------------------------------------+
+ |                               |          |           |                                                                                                 |
+diff --git a/moto/settings.py b/moto/settings.py
+index f41a923..d52b2ae 100644
+--- a/moto/settings.py
++++ b/moto/settings.py
+@@ -98,6 +98,11 @@ def events_invoke_http() -> bool:
+     return os.environ.get("MOTO_EVENTS_INVOKE_HTTP", "false").lower() == "true"
+ 
+ 
++def sqs_enforce_strict_queue_purge_behaviour() -> bool:
++    # True by default - only the value 'false' will disable the 60 seconds restriction on PurgeQueue
++    return os.environ.get("MOTO_SQS_ENFORCE_STRICT_PURGE", "true").lower() != "false"
++
++
+ def allow_unknown_region() -> bool:
+     return os.environ.get("MOTO_ALLOW_NONEXISTENT_REGION", "false").lower() == "true"
+ 
+diff --git a/moto/sqs/models.py b/moto/sqs/models.py
+index 71215ad..fe1c761 100644
+--- a/moto/sqs/models.py
++++ b/moto/sqs/models.py
+@@ -21,6 +21,7 @@ from moto.core.utils import (
+ from moto.moto_api._internal import mock_random as random
+ from moto.utilities.utils import get_partition, md5_hash
+ 
++from ..settings import sqs_enforce_strict_queue_purge_behaviour
+ from .constants import MAXIMUM_MESSAGE_LENGTH, MAXIMUM_VISIBILITY_TIMEOUT
+ from .exceptions import (
+     BatchEntryIdsNotDistinct,
+@@ -1146,7 +1147,11 @@ class SQSBackend(BaseBackend, TaggableResourcesMixin):
+     def purge_queue(self, queue_name: str) -> None:
+         queue = self.get_queue(queue_name)
+         now = unix_time()
+-        if queue.last_purged_at is not None and now - queue.last_purged_at < 60:
++        if (
++            sqs_enforce_strict_queue_purge_behaviour()
++            and queue.last_purged_at is not None
++            and now - queue.last_purged_at < 60
++        ):
+             raise PurgeQueueInProgress(queue.name)
+         queue.last_purged_at = now
+         queue._messages = []
+diff --git a/tests/test_sqs/test_sqs.py b/tests/test_sqs/test_sqs.py
+index 735c2ba..87f71de 100644
+--- a/tests/test_sqs/test_sqs.py
++++ b/tests/test_sqs/test_sqs.py
+@@ -1796,6 +1796,24 @@ def test_purge_queue_allowed_after_60_seconds():
+         assert resp.get("Messages", []) == []
+ 
+ 
++@mock_aws
++def test_purge_queue_twice_allowed_when_strict_purge_disabled():
++    client = boto3.client("sqs", region_name=REGION)
++    name = f"purge-{str(uuid4())[0:6]}"
++    queue_url = client.create_queue(QueueName=name)["QueueUrl"]
++
++    with mock.patch.dict(os.environ, {"MOTO_SQS_ENFORCE_STRICT_PURGE": "false"}):
++        client.send_message(QueueUrl=queue_url, MessageBody="first")
++        client.purge_queue(QueueUrl=queue_url)
++
++        client.send_message(QueueUrl=queue_url, MessageBody="second")
++        client.purge_queue(QueueUrl=queue_url)
++        client.purge_queue(QueueUrl=queue_url)
++
++        resp = client.receive_message(QueueUrl=queue_url)
++        assert resp.get("Messages", []) == []
++
++
+ @mock_aws
+ def test_delete_message_after_visibility_timeout():
+     VISIBILITY_TIMEOUT = 1

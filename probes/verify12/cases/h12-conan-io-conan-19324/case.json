@@ -1,0 +1,22 @@
+{
+ "args": {
+  "new_tests": [
+   "test/integration/graph/test_replace_requires.py::test_replace_requires_range_pattern",
+   "test/integration/graph/test_replace_requires.py::test_replace_requires_range_pattern_not_matching",
+   "test/integration/graph/test_replace_requires.py::TestReplaceRequires"
+  ],
+  "pytest_args": [
+   "-p",
+   "no:randomly"
+  ],
+  "related_tests": [
+   "test/integration/graph",
+   "test/unittests/model/profile_test.py",
+   "test/integration/command/test_profile.py",
+   "test/integration/lockfile/test_ci_overrides.py"
+  ],
+  "timeout": 600
+ },
+ "recorded_s": 69.3,
+ "slow": true
+}

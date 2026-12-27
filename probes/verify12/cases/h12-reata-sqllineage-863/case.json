@@ -1,0 +1,16 @@
+{
+ "args": {
+  "new_tests": [
+   "tests/sql/column/test_column_select_union.py::test_union_by_name_matches_columns_by_name",
+   "tests/sql/column/test_column_select_union.py::test_union_by_name_with_later_branch_introducing_new_column",
+   "tests/sql/column/test_metadata_wildcard.py::test_wildcard_table_union_by_name_with_different_column_order"
+  ],
+  "related_tests": [
+   "tests/sql",
+   "tests/core"
+  ],
+  "timeout": 900
+ },
+ "recorded_s": 29.6,
+ "slow": false
+}

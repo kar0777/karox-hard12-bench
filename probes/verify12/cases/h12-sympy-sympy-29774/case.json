@@ -1,0 +1,23 @@
+{
+ "args": {
+  "new_tests": [
+   "sympy/matrices/expressions/tests/test_matmul.py::test_matmul_power_scalar"
+  ],
+  "related_tests": [
+   "sympy/matrices/expressions/tests",
+   "sympy/matrices/tests/test_matrices.py",
+   "sympy/matrices/tests/test_matrixbase.py",
+   "sympy/core/tests/test_power.py",
+   "sympy/core/tests/test_mul.py",
+   "sympy/core/tests/test_expr.py",
+   "sympy/simplify/tests/test_simplify.py",
+   "sympy/tensor/array/tests",
+   "sympy/physics/control/tests",
+   "sympy/assumptions/tests/test_matrices.py",
+   "sympy/stats/tests/test_symbolic_multivariate.py"
+  ],
+  "timeout": 900
+ },
+ "recorded_s": 74.7,
+ "slow": true
+}

@@ -1,0 +1,76 @@
+diff --git a/sympy/matrices/expressions/matmul.py b/sympy/matrices/expressions/matmul.py
+index a4af9f2..6b891eb 100644
+--- a/sympy/matrices/expressions/matmul.py
++++ b/sympy/matrices/expressions/matmul.py
+@@ -186,6 +186,41 @@ def _eval_inverse(self):
+             ).doit()
+         return Inverse(self)
+ 
++    def _eval_power(self, exp):
++        """Distribute the exponent over the commutative (scalar) arguments.
++
++        Explanation
++        ===========
++
++        The exponent can be distributed over the scalar factors but the
++        matrices have to be kept together because matrix multiplication is
++        not commutative, e.g. ``(c*A)**n = c**n*A**n`` while ``(A*B)**n`` is
++        not equal to ``A**n*B**n``.
++
++        Examples
++        ========
++
++        >>> from sympy import MatrixSymbol
++        >>> A = MatrixSymbol('A', 3, 3)
++        >>> B = MatrixSymbol('B', 3, 3)
++        >>> (2*A)**3
++        8*A**3
++        >>> (2*A*B)**3
++        8*(A*B)**3
++        """
++        coeff, matrices = self.as_coeff_matrices()
++
++        if coeff is S.One or not exp.is_Integer:
++            return super()._eval_power(exp)
++
++        # The matrices must not be split up, so they are powered as a whole
++        if len(matrices) == 1:
++            mat = matrices[0]
++        else:
++            mat = MatMul(*matrices)
++
++        return MatMul(coeff**exp, mat**exp, evaluate=True)
++
+     def doit(self, **hints):
+         deep = hints.get('deep', True)
+         if deep:
+diff --git a/sympy/matrices/expressions/tests/test_matmul.py b/sympy/matrices/expressions/tests/test_matmul.py
+index 7a7b0e5..e35a6e4 100644
+--- a/sympy/matrices/expressions/tests/test_matmul.py
++++ b/sympy/matrices/expressions/tests/test_matmul.py
+@@ -1,4 +1,5 @@
+ from sympy.core import I, symbols, Basic, Mul, S
++from sympy.core.expr import unchanged
+ from sympy.core.mul import mul
+ from sympy.functions import adjoint, transpose
+ from sympy.matrices.exceptions import ShapeError
+@@ -184,3 +185,19 @@ def test_shape_error():
+     A = MatrixSymbol('A', 2, 2)
+     B = MatrixSymbol('B', 3, 3)
+     raises(ShapeError, lambda: MatMul(A, B))
++
++
++def test_matmul_power_scalar():
++    # The exponent is distributed over the scalar factors but the matrices are
++    # kept together since matrix multiplication is not commutative
++    assert (2*C)**3 == 8*C**3
++    assert (x*C)**3 == x**3*C**3
++    assert (-2*C)**2 == 4*C**2
++    assert (2*C)**-1 == C**-1/2
++    assert (2*C**2)**2 == 4*C**4
++    assert (2*C*D)**3 == 8*(C*D)**3
++    assert (2*Identity(n))**2 == 4*Identity(n)
++
++    # exponents that cannot be distributed over the scalar are left unchanged
++    assert unchanged(MatPow, 2*C, S.Half)
++    assert unchanged(MatPow, 2*C, k)

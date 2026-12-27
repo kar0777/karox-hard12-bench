@@ -1,0 +1,166 @@
+diff --git a/src/sqlfluff/core/linter/patch.py b/src/sqlfluff/core/linter/patch.py
+index 64c9a99..37c0f78 100644
+--- a/src/sqlfluff/core/linter/patch.py
++++ b/src/sqlfluff/core/linter/patch.py
+@@ -7,6 +7,7 @@ from typing import Optional
+ 
+ from sqlfluff.core.helpers.slice import is_zero_slice
+ from sqlfluff.core.parser import BaseSegment
++from sqlfluff.core.parser.helpers import is_inside_following_segment
+ from sqlfluff.core.parser.markers import PositionMarker
+ from sqlfluff.core.templaters import TemplatedFile
+ 
+@@ -122,7 +123,7 @@ def _iter_templated_patches(
+         templated_idx = segment.pos_marker.templated_slice.start
+         insert_buff = ""
+         first_segment_pos: Optional[PositionMarker] = None
+-        for seg in segments:
++        for seg_idx, seg in enumerate(segments):
+             # First check for insertions.
+             # At this stage, everything should have a position.
+             assert seg.pos_marker
+@@ -169,6 +170,15 @@ def _iter_templated_patches(
+                 # segment's source range and will be left untouched.
+                 continue
+ 
++            # Similarly, metas (placeholders, indents and dedents) for a block tag
++            # which the lexer has placed before a token that spans that tag occupy
++            # no space in the templated output at the point we've reached. Their
++            # position is inside the following token, so skip them so that the
++            # start of that token is not treated as a deletion.
++            if is_inside_following_segment(segments, seg_idx):
++                yield from _iter_source_fix_patches(seg, templated_file=templated_file)
++                continue
++
+             # If we get here, then we know it's an original. Check for deletions at
+             # the point before this segment (vs the TEMPLATED).
+             # Deletions in this sense could also mean source consumption.
+diff --git a/src/sqlfluff/core/parser/helpers.py b/src/sqlfluff/core/parser/helpers.py
+index ce1da3f..26dbb85 100644
+--- a/src/sqlfluff/core/parser/helpers.py
++++ b/src/sqlfluff/core/parser/helpers.py
+@@ -3,11 +3,40 @@
+ from typing import TYPE_CHECKING
+ 
+ from sqlfluff.core.errors import SQLParseError
++from sqlfluff.core.helpers.slice import is_zero_slice
+ 
+ if TYPE_CHECKING:
+     from sqlfluff.core.parser.segments import BaseSegment  # pragma: no cover
+ 
+ 
++def is_inside_following_segment(segments: tuple["BaseSegment", ...], idx: int) -> bool:
++    """Is the meta at ``idx`` positioned inside a later segment in the sequence?
++
++    The lexer yields the template placeholder and any indent or dedent for a
++    block tag before a token which spans that tag (e.g. ``b{% if %}c{% endif %}``
++    renders as the single token ``bc``). Those metas have zero length in the
++    templated file, but their templated position is inside the span of the
++    following token. Their position must not be used as a boundary for that
++    token, otherwise the start of the token would be treated as deleted or
++    as a position for new segments.
++    """
++    segment = segments[idx]
++    if not segment.is_meta or not segment.pos_marker:
++        return False
++    templated_slice = segment.pos_marker.templated_slice
++    if not is_zero_slice(templated_slice):
++        return False
++    # Look for the next segment which has length in the templated file.
++    for fwd_seg in segments[idx + 1 :]:
++        if not fwd_seg.pos_marker:
++            continue
++        fwd_slice = fwd_seg.pos_marker.templated_slice
++        if is_zero_slice(fwd_slice):
++            continue
++        return fwd_slice.start < templated_slice.start < fwd_slice.stop
++    return False
++
++
+ def join_segments_raw(segments: tuple["BaseSegment", ...]) -> str:
+     """Make a string from the joined `raw` attributes of an iterable of segments."""
+     return "".join(s.raw for s in segments)
+diff --git a/src/sqlfluff/core/parser/segments/base.py b/src/sqlfluff/core/parser/segments/base.py
+index 6e2a452..512a3b0 100644
+--- a/src/sqlfluff/core/parser/segments/base.py
++++ b/src/sqlfluff/core/parser/segments/base.py
+@@ -31,7 +31,10 @@ from typing import (
+ from sqlfluff.core.helpers.identity import get_next_id
+ from sqlfluff.core.helpers.slice import is_zero_slice
+ from sqlfluff.core.parser.context import ParseContext
+-from sqlfluff.core.parser.helpers import trim_non_code_segments
++from sqlfluff.core.parser.helpers import (
++    is_inside_following_segment,
++    trim_non_code_segments,
++)
+ from sqlfluff.core.parser.markers import PositionMarker
+ from sqlfluff.core.parser.match_result import MatchResult
+ from sqlfluff.core.parser.matchable import Matchable
+@@ -572,7 +575,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
+ 
+                 # Search forward for the end point.
+                 end_point = None
+-                for fwd_seg in segments[idx + 1 :]:
++                for fwd_idx, fwd_seg in enumerate(segments[idx + 1 :], idx + 1):
+                     if fwd_seg.pos_marker:
+                         # Skip zero-length template placeholders (e.g. a Jinja
+                         # variable {{ expr }} that rendered to an empty string).
+@@ -591,6 +594,11 @@ class BaseSegment(metaclass=SegmentMetaclass):
+                             and getattr(fwd_seg, "block_type", "") == "templated"
+                         ):
+                             continue
++                        # Skip metas (e.g. the placeholder and indents for a
++                        # block tag) which the lexer has placed before a token
++                        # that spans that tag. Their position is inside the token.
++                        if is_inside_following_segment(segments, fwd_idx):
++                            continue
+                         # NOTE: Use raw segments because it's more reliable.
+                         end_point = fwd_seg.raw_segments[
+                             0
+diff --git a/test/core/linter/fix_test.py b/test/core/linter/fix_test.py
+index d261768..4ff94a5 100644
+--- a/test/core/linter/fix_test.py
++++ b/test/core/linter/fix_test.py
+@@ -412,3 +412,42 @@ def test__fix__merge_source_patches_skips_conflicting_insertions_at_same_point()
+     assert merge_source_patches([[first_insertion], [conflicting_insertion]]) == [
+         first_insertion
+     ]
++
++
++@pytest.mark.parametrize(
++    "sql, rule, expected",
++    [
++        # A new indent before a token which spans a Jinja block tag.
++        (
++            "select\nb{% if true %}c{% endif %}\n",
++            "LT02",
++            "select\n    b{% if true %}c{% endif %}\n",
++        ),
++        # A change elsewhere in the clause, with the token spanning a tag.
++        (
++            "select a  , b{% if true %}c{% endif %}\n",
++            "LT01",
++            "select a, b{% if true %}c{% endif %}\n",
++        ),
++        # A Jinja comment inside a token must not lose the text before it.
++        (
++            "select a  , b{# note #}c\n",
++            "LT01",
++            "select a, b{# note #}c\n",
++        ),
++        # A comment before a skipped block must be kept.
++        (
++            "select a, b, c from tbl  -- trailing comment here"
++            "{% if false %} xxxxxxxxxxxxxxxxxxxxxxx{% endif %}\n",
++            "LT05",
++            "select a, b, c\nfrom tbl\n-- trailing comment here"
++            "{% if false %} xxxxxxxxxxxxxxxxxxxxxxx{% endif %}\n",
++        ),
++    ],
++)
++def test__fix__jinja_token_spanning_block_tag_keeps_source_text(sql, rule, expected):
++    """Fixes must not delete text of a token which spans a Jinja tag."""
++    cfg = FluffConfig(overrides={"dialect": "ansi", "rules": rule})
++    linted = Linter(config=cfg).lint_string(sql, fix=True)
++    fixed, _ = linted.fix_string()
++    assert fixed == expected

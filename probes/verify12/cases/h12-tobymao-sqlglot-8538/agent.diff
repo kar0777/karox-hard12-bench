@@ -1,0 +1,58 @@
+diff --git a/sqlglot/parser.py b/sqlglot/parser.py
+index ab5e6ee..5df8be5 100644
+--- a/sqlglot/parser.py
++++ b/sqlglot/parser.py
+@@ -45,6 +45,7 @@ TEXTS_TYPE = t.Union[tuple[str, ...], list[str], t.AbstractSet[str], t.Mapping[s
+ 
+ # Used to detect alphabetical characters and +/- in timestamp literals
+ TIME_ZONE_RE: Pattern[str] = re.compile(r":.*?[a-zA-Z\+\-]")
++FRACTIONAL_SECONDS_RE: Pattern[str] = re.compile(r":\d{2}\.(\d+)")
+ 
+ 
+ def build_var_map(args: BuilderArgs) -> exp.StarMap | exp.VarMap:
+@@ -6537,6 +6538,26 @@ class Parser:
+                     elif data_type.is_type(exp.DType.TIME):
+                         data_type = exp.DType.TIMETZ.into_expr()
+ 
++                # Keep the sub-second precision of literals that exceed the default precision of 3
++                # (e.g. TIMESTAMP '...56.1234' -> TIMESTAMP(4)), which would otherwise be truncated
++                fraction = FRACTIONAL_SECONDS_RE.search(literal)
++                if (
++                    fraction
++                    and len(fraction.group(1)) > 3
++                    and not data_type.expressions
++                    and data_type.is_type(
++                        exp.DType.TIMESTAMP,
++                        exp.DType.TIMESTAMPTZ,
++                        exp.DType.TIME,
++                        exp.DType.TIMETZ,
++                    )
++                ):
++                    data_type = data_type.copy()
++                    data_type.set(
++                        "expressions",
++                        [exp.DataTypeParam(this=exp.Literal.number(len(fraction.group(1))))],
++                    )
++
+                 return self.expression(exp.Cast(this=this, to=data_type))
+ 
+             # The expressions arg gets set by the parser when we have something like DECIMAL(38, 0)
+diff --git a/tests/dialects/test_trino.py b/tests/dialects/test_trino.py
+index 20209ad..df541b3 100644
+--- a/tests/dialects/test_trino.py
++++ b/tests/dialects/test_trino.py
+@@ -160,6 +160,14 @@ class TestTrino(Validator):
+             "SELECT TIME '01:02:03.456'",
+             "SELECT CAST('01:02:03.456' AS TIME)",
+         )
++        self.validate_identity(
++            "SELECT TIMESTAMP '2026-03-01 00:00:00.1234'",
++            "SELECT CAST('2026-03-01 00:00:00.1234' AS TIMESTAMP(4))",
++        )
++        self.validate_identity(
++            "SELECT TIMESTAMP '2026-03-01 00:00:00'",
++            "SELECT CAST('2026-03-01 00:00:00' AS TIMESTAMP)",
++        )
+ 
+         self.validate_all(
+             "SELECT TIME '01:02:03.456 -08:00'",

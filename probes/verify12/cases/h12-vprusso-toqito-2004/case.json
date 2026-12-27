@@ -1,0 +1,15 @@
+{
+ "args": {
+  "new_tests": [
+   "toqito/channel_props/tests/test_package_attribute_shadowing.py"
+  ],
+  "related_tests": [
+   "toqito/channel_props",
+   "toqito/channel_ops",
+   "toqito/channel_opt"
+  ],
+  "timeout": 600
+ },
+ "recorded_s": 4.5,
+ "slow": false
+}

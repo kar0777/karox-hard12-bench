@@ -1,0 +1,16 @@
+{
+ "args": {
+  "new_tests": [
+   "tests/test_formatter.py::TestNestedBlockBraces",
+   "tests/test_formatter.py::TestBodyComments"
+  ],
+  "related_tests": [
+   "tests/test_formatter.py",
+   "tests/test_cli.py",
+   "tests"
+  ],
+  "timeout": 600
+ },
+ "recorded_s": 79.3,
+ "slow": true
+}

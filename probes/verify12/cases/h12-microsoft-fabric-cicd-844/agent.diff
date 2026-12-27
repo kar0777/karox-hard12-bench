@@ -1,0 +1,192 @@
+diff --git a/src/fabric_cicd/fabric_workspace.py b/src/fabric_cicd/fabric_workspace.py
+index b3b22b6..1305049 100644
+--- a/src/fabric_cicd/fabric_workspace.py
++++ b/src/fabric_cicd/fabric_workspace.py
+@@ -303,11 +303,17 @@ class FabricWorkspace:
+                     empty_logical_id_paths.append(str(item_metadata_path))
+                     continue  # Skip processing this item further
+ 
+-                if item_logical_id not in visited_logical_ids:
+-                    visited_logical_ids.add(item_logical_id)
+-                else:
++                # Items exported with the get item definition API are assigned a placeholder logical ID
++                # that is shared across items, so it's exempt from the duplicate logical ID check
++                if item_logical_id == constants.DEFAULT_GUID:
++                    logger.debug(
++                        f"Placeholder logical ID found in {item_metadata_path}. Skipping duplicate logical ID check."
++                    )
++                elif item_logical_id in visited_logical_ids:
+                     msg = f"Duplicate logicalId '{item_logical_id}' found in {item_metadata_path}"
+                     raise FailedPublishedItemStatusError(msg, logger)
++                else:
++                    visited_logical_ids.add(item_logical_id)
+ 
+                 item_path = directory
+                 relative_path = f"/{directory.relative_to(self.repository_directory).as_posix()}"
+@@ -423,6 +429,12 @@ class FabricWorkspace:
+                 logical_id = item_details.logical_id
+                 item_guid = item_details.guid
+ 
++                # Skip placeholder logical IDs, which are assigned to items exported with the get item definition
++                # API. They don't reference an item and would otherwise clash with the default (workspace) GUID
++                # in the file content, which is handled separately by _replace_workspace_ids
++                if logical_id == constants.DEFAULT_GUID:
++                    continue
++
+                 if logical_id in raw_file:
+                     if item_guid == "":
+                         msg = f"Cannot replace logical ID '{logical_id}' as referenced item is not yet deployed."
+diff --git a/tests/test_fabric_workspace.py b/tests/test_fabric_workspace.py
+index 7fa3ccc..3bc2f26 100644
+--- a/tests/test_fabric_workspace.py
++++ b/tests/test_fabric_workspace.py
+@@ -817,6 +817,149 @@ def test_single_empty_logical_id_validation_message(temp_workspace_dir, patched_
+     assert str(platform_file_path) in error_message
+ 
+ 
++def test_duplicate_placeholder_logical_ids_allowed(temp_workspace_dir, patched_fabric_workspace, valid_workspace_id):
++    """Test that items with the placeholder logical ID assigned by the get item definition API don't raise a duplicate logicalId error."""
++    # Items exported with the get item definition API all share this placeholder logical ID in the .platform file
++    placeholder_logical_id = constants.DEFAULT_GUID
++    item_names = ["Placeholder Notebook 1", "Placeholder Notebook 2", "Placeholder Notebook 3"]
++
++    for item_name in item_names:
++        item_dir = temp_workspace_dir / f"{item_name}.Notebook"
++        item_dir.mkdir(parents=True, exist_ok=True)
++
++        metadata_content = {
++            "metadata": {
++                "type": "Notebook",
++                "displayName": item_name,
++                "description": "Test item with placeholder logical ID",
++            },
++            "config": {"logicalId": placeholder_logical_id},
++        }
++
++        with (item_dir / ".platform").open("w", encoding="utf-8") as f:
++            json.dump(metadata_content, f, ensure_ascii=False)
++
++        with (item_dir / "dummy.txt").open("w", encoding="utf-8") as f:
++            f.write("Dummy file content")
++
++    # Items sharing the placeholder logical ID should be loaded without raising an error
++    workspace = patched_fabric_workspace(
++        workspace_id=valid_workspace_id, repository_directory=str(temp_workspace_dir), item_type_in_scope=["Notebook"]
++    )
++
++    assert len(workspace.repository_items["Notebook"]) == len(item_names)
++    for item_name in item_names:
++        assert workspace.repository_items["Notebook"][item_name].logical_id == placeholder_logical_id
++
++
++def test_placeholder_logical_id_mixed_with_unique_logical_ids(
++    temp_workspace_dir, patched_fabric_workspace, valid_workspace_id
++):
++    """Test that placeholder logical IDs don't interfere with the duplicate logical ID check of other items."""
++    item_logical_ids = {
++        "Placeholder Notebook": constants.DEFAULT_GUID,
++        "Unique Notebook 1": "unique-logical-id-1",
++        "Unique Notebook 2": "unique-logical-id-2",
++    }
++
++    for item_name, logical_id in item_logical_ids.items():
++        item_dir = temp_workspace_dir / f"{item_name}.Notebook"
++        item_dir.mkdir(parents=True, exist_ok=True)
++
++        metadata_content = {
++            "metadata": {
++                "type": "Notebook",
++                "displayName": item_name,
++                "description": "Test item for placeholder logical ID mixing",
++            },
++            "config": {"logicalId": logical_id},
++        }
++
++        with (item_dir / ".platform").open("w", encoding="utf-8") as f:
++            json.dump(metadata_content, f, ensure_ascii=False)
++
++        with (item_dir / "dummy.txt").open("w", encoding="utf-8") as f:
++            f.write("Dummy file content")
++
++    workspace = patched_fabric_workspace(
++        workspace_id=valid_workspace_id, repository_directory=str(temp_workspace_dir), item_type_in_scope=["Notebook"]
++    )
++
++    assert len(workspace.repository_items["Notebook"]) == len(item_logical_ids)
++    for item_name, logical_id in item_logical_ids.items():
++        assert workspace.repository_items["Notebook"][item_name].logical_id == logical_id
++
++
++def test_duplicate_non_placeholder_logical_id_still_raises(
++    temp_workspace_dir, patched_fabric_workspace, valid_workspace_id
++):
++    """Test that duplicate logical IDs still raise an error when they are not the placeholder logical ID."""
++    from fabric_cicd._common._exceptions import FailedPublishedItemStatusError
++
++    for item_name in ["Duplicate Notebook 1", "Duplicate Notebook 2"]:
++        item_dir = temp_workspace_dir / f"{item_name}.Notebook"
++        item_dir.mkdir(parents=True, exist_ok=True)
++
++        metadata_content = {
++            "metadata": {
++                "type": "Notebook",
++                "displayName": item_name,
++                "description": "Test item with duplicate logical ID",
++            },
++            "config": {"logicalId": "duplicate-logical-id"},
++        }
++
++        with (item_dir / ".platform").open("w", encoding="utf-8") as f:
++            json.dump(metadata_content, f, ensure_ascii=False)
++
++        with (item_dir / "dummy.txt").open("w", encoding="utf-8") as f:
++            f.write("Dummy file content")
++
++    with pytest.raises(FailedPublishedItemStatusError) as exc_info:
++        patched_fabric_workspace(
++            workspace_id=valid_workspace_id,
++            repository_directory=str(temp_workspace_dir),
++            item_type_in_scope=["Notebook"],
++        )
++
++    assert "Duplicate logicalId 'duplicate-logical-id'" in str(exc_info.value)
++
++
++def test_placeholder_logical_id_not_replaced_in_contents(
++    temp_workspace_dir, patched_fabric_workspace, valid_workspace_id
++):
++    """Test that a placeholder logical ID is not treated as an item reference when replacing logical IDs."""
++    item_dir = temp_workspace_dir / "Placeholder Notebook.Notebook"
++    item_dir.mkdir(parents=True, exist_ok=True)
++
++    metadata_content = {
++        "metadata": {
++            "type": "Notebook",
++            "displayName": "Placeholder Notebook",
++            "description": "Test item with placeholder logical ID",
++        },
++        "config": {"logicalId": constants.DEFAULT_GUID},
++    }
++
++    with (item_dir / ".platform").open("w", encoding="utf-8") as f:
++        json.dump(metadata_content, f, ensure_ascii=False)
++
++    # Notebook content containing the default GUID, which is used as a placeholder for the workspace ID
++    notebook_content = '# META {\n# META   "workspaceId": "00000000-0000-0000-0000-000000000000"\n# META }'
++    with (item_dir / "notebook-content.py").open("w", encoding="utf-8") as f:
++        f.write(notebook_content)
++
++    workspace = patched_fabric_workspace(
++        workspace_id=valid_workspace_id, repository_directory=str(temp_workspace_dir), item_type_in_scope=["Notebook"]
++    )
++
++    # Simulate a deployed item to verify the default GUID is not replaced with the item's GUID
++    item = workspace.repository_items["Notebook"]["Placeholder Notebook"]
++    item.guid = "99b570c5-0c79-9dc4-4c9b-fa16c621384c"
++
++    assert workspace._replace_logical_ids(notebook_content) == notebook_content
++
++
+ def test_fabric_workspace_with_none_item_types_defaults_to_all(
+     temp_workspace_dir, patched_fabric_workspace, valid_workspace_id
+ ):

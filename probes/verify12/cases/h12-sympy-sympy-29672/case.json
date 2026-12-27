@@ -1,0 +1,15 @@
+{
+ "args": {
+  "new_tests": [
+   "sympy/polys/tests/test_polytools.py::test_hurwitz_conditions_stop_at_first_nonpositive",
+   "sympy/polys/tests/test_polytools.py::test_hurwitz_conditions"
+  ],
+  "related_tests": [
+   "sympy/polys/tests/test_polytools.py",
+   "sympy/physics/control"
+  ],
+  "timeout": 900
+ },
+ "recorded_s": 42.4,
+ "slow": true
+}

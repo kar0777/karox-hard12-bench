@@ -1,0 +1,27 @@
+{
+ "args": {
+  "new_tests": [
+   "tests/test_checker_types.py::TestIntNatArithmeticJoin755",
+   "tests/test_verifier_nat_obligations.py::TestIntNatArithmeticJoinNarrowing755",
+   "tests/test_int_overflow_differential.py::TestVerifierCodegenOverflowDifferential798::test_nat_literal_operand_result_resolves_int_width_i64",
+   "tests/test_conformance.py::TestConformance::test_verify[ch09_async]",
+   "tests/test_conformance.py::TestConformance::test_run[ch09_async]"
+  ],
+  "related_tests": [
+   "tests/test_checker_types.py",
+   "tests/test_verifier_nat_obligations.py",
+   "tests/test_int_overflow_differential.py",
+   "tests/test_int_overflow.py",
+   "tests/test_int_overflow_codegen.py",
+   "tests/test_nat_int_widening.py",
+   "tests/test_int_widening_differential.py",
+   "tests/test_verifier_primitive_ops.py",
+   "tests/test_types.py",
+   "tests/test_wasm.py",
+   "tests/test_conformance.py"
+  ],
+  "workdir": "/testbed"
+ },
+ "recorded_s": 169.4,
+ "slow": true
+}

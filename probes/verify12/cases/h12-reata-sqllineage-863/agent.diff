@@ -1,0 +1,355 @@
+diff --git a/sqllineage/core/holders.py b/sqllineage/core/holders.py
+index b9a68c1..ad5608f 100644
+--- a/sqllineage/core/holders.py
++++ b/sqllineage/core/holders.py
+@@ -216,6 +216,7 @@ class SubQueryLineageHolder(ColumnLineageMixin):
+         metadata_provider: MetaDataProvider,
+         tgt_table: Table | SubQuery | None = None,
+         resolve_cte: bool = True,
++        by_name: bool = False,
+     ) -> None:
+         if tgt_table is None:
+             tgt_table = self._get_target_table()
+@@ -229,6 +230,7 @@ class SubQueryLineageHolder(ColumnLineageMixin):
+                         isinstance(tgt_table, Table)
+                         and len(self._get_ordered_columns(tgt_table)) == 1
+                         and len(src_wildcards) > 1
++                        and not by_name
+                     )
+                     for src_wildcard in src_wildcards:
+                         if source_table := src_wildcard.parent:
+@@ -253,6 +255,7 @@ class SubQueryLineageHolder(ColumnLineageMixin):
+                                     tgt_wildcard,
+                                     src_wildcard,
+                                     wildcard_in_union=wildcard_in_union,
++                                    by_name=by_name,
+                                 )
+ 
+     def get_alias_mapping_from_table_group(
+@@ -330,6 +333,7 @@ class SubQueryLineageHolder(ColumnLineageMixin):
+         tgt_wildcard: Column,
+         src_wildcard: Column,
+         wildcard_in_union: bool = False,
++        by_name: bool = False,
+     ) -> None:
+         if tgt_wildcard.except_columns:
+             src_table_columns = [
+@@ -338,8 +342,8 @@ class SubQueryLineageHolder(ColumnLineageMixin):
+                 if c.raw_name not in tgt_wildcard.except_columns
+             ]
+         target_columns = self.get_table_columns(tgt_table)
+-        use_positional = wildcard_in_union or (
+-            len(target_columns) == len(src_table_columns)
++        use_positional = not by_name and (
++            wildcard_in_union or len(target_columns) == len(src_table_columns)
+         )
+         for idx, src_col in enumerate(src_table_columns):
+             if use_positional and idx < len(target_columns):
+diff --git a/sqllineage/core/parser/__init__.py b/sqllineage/core/parser/__init__.py
+index 7e0ea30..55f069c 100644
+--- a/sqllineage/core/parser/__init__.py
++++ b/sqllineage/core/parser/__init__.py
+@@ -8,6 +8,8 @@ class SourceHandlerMixin:
+     tables: list[Path | SubQuery | Table]
+     columns: list[Column]
+     union_barriers: list[tuple[int, int]]
++    # indices of union groups combined by column name (BY NAME / CORRESPONDING)
++    by_name_groups: set[int]
+ 
+     def end_of_query_cleanup(self, holder: SubQueryLineageHolder) -> None:
+         for i, tbl in enumerate(self.tables):
+@@ -19,6 +21,7 @@ class SourceHandlerMixin:
+             )
+             col_grp = self.columns[prev_col_barrier:col_barrier]
+             tbl_grp = self.tables[prev_tbl_barrier:tbl_barrier]
++            by_name = i in self.by_name_groups
+             if holder.write:
+                 if len(holder.write) > 1:
+                     raise SQLLineageException
+@@ -30,7 +33,10 @@ class SourceHandlerMixin:
+                     tgt_col_resolved = tgt_col_from_query
+                     src_cols_resolved = []
+                     for src_col in tgt_col_from_query.to_source_columns(alias_mapping):
+-                        if len(write_columns := holder.write_columns) == len(col_grp):
++                        if (
++                            not by_name
++                            and len(write_columns := holder.write_columns) == len(col_grp)
++                        ):
+                             # example query: create view test (col3) select col1 as col2 from tab
+                             # without write_columns = [col3] information, by default src_col = col1 and tgt_col = col2
+                             # when write_columns exist and length matches, we want tgt_col = col3 instead of col2
+diff --git a/sqllineage/core/parser/sqlfluff/extractors/select.py b/sqllineage/core/parser/sqlfluff/extractors/select.py
+index dcd5840..3749f12 100644
+--- a/sqllineage/core/parser/sqlfluff/extractors/select.py
++++ b/sqllineage/core/parser/sqlfluff/extractors/select.py
+@@ -10,6 +10,7 @@ from sqllineage.core.parser.sqlfluff.models import (
+ )
+ from sqllineage.core.parser.sqlfluff.utils import (
+     find_table_identifier,
++    is_by_name_set_operator,
+     is_set_expression,
+     list_child_segments,
+ )
+@@ -29,6 +30,7 @@ class SelectExtractor(BaseExtractor, SourceHandlerMixin):
+         self.columns = []
+         self.tables = []
+         self.union_barriers = []
++        self.by_name_groups = set()
+ 
+     def extract(
+         self,
+@@ -63,7 +65,11 @@ class SelectExtractor(BaseExtractor, SourceHandlerMixin):
+ 
+         # CTE queries are extracted separately, so a CTE's columns aren't known
+         # here. CteExtractor expands wildcards selected from a CTE once they are.
+-        holder.expand_wildcard(self.metadata_provider, resolve_cte=False)
++        holder.expand_wildcard(
++            self.metadata_provider,
++            resolve_cte=False,
++            by_name=bool(self.by_name_groups),
++        )
+ 
+         return holder
+ 
+@@ -119,11 +125,14 @@ class SelectExtractor(BaseExtractor, SourceHandlerMixin):
+         self, segment: BaseSegment, holder: SubQueryLineageHolder
+     ) -> None:
+         # Recursively handle set_expression and nested bracketed set_expressions
++        operators = segment.get_children("set_operator")
+         for idx, child in enumerate(
+             segment.get_children("select_statement", "bracketed")
+         ):
+             if idx != 0:
+                 self.union_barriers.append((len(self.columns), len(self.tables)))
++                if is_by_name_set_operator(operators[idx - 1]):
++                    self.by_name_groups.add(len(self.union_barriers))
+             match child.type:
+                 case "select_statement":
+                     for seg in list_child_segments(child):
+diff --git a/sqllineage/core/parser/sqlfluff/utils.py b/sqllineage/core/parser/sqlfluff/utils.py
+index a054923..bb6c62b 100644
+--- a/sqllineage/core/parser/sqlfluff/utils.py
++++ b/sqllineage/core/parser/sqlfluff/utils.py
+@@ -23,6 +23,15 @@ def is_negligible(segment: BaseSegment) -> bool:
+     )
+ 
+ 
++def is_by_name_set_operator(segment: BaseSegment) -> bool:
++    """
++    UNION [ALL] BY NAME (Snowflake, DuckDB) and UNION ALL CORRESPONDING (BigQuery)
++    match columns by name instead of by position
++    """
++    keywords = {seg.raw_upper for seg in segment.segments if seg.type == "keyword"}
++    return "CORRESPONDING" in keywords or {"BY", "NAME"} <= keywords
++
++
+ def is_set_expression(segment: BaseSegment) -> bool:
+     return segment.type == "set_expression" or any(
+         seg.type == "set_expression" for seg in segment.segments
+diff --git a/sqllineage/core/parser/sqlparse/handlers/source.py b/sqllineage/core/parser/sqlparse/handlers/source.py
+index 2375536..818ba13 100644
+--- a/sqllineage/core/parser/sqlparse/handlers/source.py
++++ b/sqllineage/core/parser/sqlparse/handlers/source.py
+@@ -43,6 +43,7 @@ class SourceHandler(SourceHandlerMixin, NextTokenBaseHandler):
+         self.columns = []
+         self.tables = []
+         self.union_barriers = []
++        self.by_name_groups = set()
+         super().__init__()
+ 
+     def _indicate(self, token: Token) -> bool:
+diff --git a/sqllineagejs/package-lock.json b/sqllineagejs/package-lock.json
+index f2602ab..2de83a6 100644
+--- a/sqllineagejs/package-lock.json
++++ b/sqllineagejs/package-lock.json
+@@ -1289,9 +1289,6 @@
+         "arm64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -1309,9 +1306,6 @@
+         "arm64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -1329,9 +1323,6 @@
+         "ppc64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -1349,9 +1340,6 @@
+         "s390x"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -1369,9 +1357,6 @@
+         "x64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -1389,9 +1374,6 @@
+         "x64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+diff --git a/tests/sql/column/test_column_select_union.py b/tests/sql/column/test_column_select_union.py
+index 32acc4b..c4f2572 100644
+--- a/tests/sql/column/test_column_select_union.py
++++ b/tests/sql/column/test_column_select_union.py
+@@ -1,3 +1,5 @@
++import pytest
++
+ from sqllineage.utils.entities import ColumnQualifierTuple
+ 
+ from ...helpers import assert_column_lineage_equal
+@@ -117,3 +119,69 @@ FROM (SELECT id
+             ),
+         ],
+     )
++
++
++@pytest.mark.parametrize(
++    "dialect,union_keyword",
++    [
++        ("snowflake", "UNION ALL BY NAME"),
++        ("snowflake", "UNION BY NAME"),
++        ("duckdb", "UNION ALL BY NAME"),
++        ("duckdb", "UNION BY NAME"),
++        ("bigquery", "UNION ALL CORRESPONDING"),
++    ],
++)
++def test_union_by_name_matches_columns_by_name(dialect: str, union_keyword: str):
++    sql = f"""INSERT INTO tgt
++SELECT a, b FROM t1
++{union_keyword}
++SELECT b, a FROM t2"""
++    assert_column_lineage_equal(
++        sql,
++        [
++            (
++                ColumnQualifierTuple("a", "t1"),
++                ColumnQualifierTuple("a", "tgt"),
++            ),
++            (
++                ColumnQualifierTuple("a", "t2"),
++                ColumnQualifierTuple("a", "tgt"),
++            ),
++            (
++                ColumnQualifierTuple("b", "t1"),
++                ColumnQualifierTuple("b", "tgt"),
++            ),
++            (
++                ColumnQualifierTuple("b", "t2"),
++                ColumnQualifierTuple("b", "tgt"),
++            ),
++        ],
++        dialect=dialect,
++        test_sqlparse=False,
++    )
++
++
++def test_union_by_name_with_later_branch_introducing_new_column():
++    sql = """INSERT INTO tgt
++SELECT a FROM t1
++UNION ALL BY NAME
++SELECT b, a FROM t2"""
++    assert_column_lineage_equal(
++        sql,
++        [
++            (
++                ColumnQualifierTuple("a", "t1"),
++                ColumnQualifierTuple("a", "tgt"),
++            ),
++            (
++                ColumnQualifierTuple("a", "t2"),
++                ColumnQualifierTuple("a", "tgt"),
++            ),
++            (
++                ColumnQualifierTuple("b", "t2"),
++                ColumnQualifierTuple("b", "tgt"),
++            ),
++        ],
++        dialect="snowflake",
++        test_sqlparse=False,
++    )
+diff --git a/tests/sql/column/test_metadata_wildcard.py b/tests/sql/column/test_metadata_wildcard.py
+index a155399..eb6da9c 100644
+--- a/tests/sql/column/test_metadata_wildcard.py
++++ b/tests/sql/column/test_metadata_wildcard.py
+@@ -606,3 +606,46 @@ FROM temp.dim_credit_card"""
+         dialect=dialect,
+         metadata_provider=provider,
+     )
++
++
++@pytest.mark.parametrize(
++    "provider",
++    generate_metadata_providers(
++        {
++            "temp.dim_credit_card1": ["creditcard_key", "creditcardid"],
++            "temp.dim_credit_card2": ["creditcardid", "creditcard_key"],
++        }
++    ),
++    ids=["dummy", "sqlalchemy"],
++)
++def test_wildcard_table_union_by_name_with_different_column_order(
++    provider: MetaDataProvider,
++):
++    sql = """insert into temp.creditcard_snapshot
++SELECT * FROM temp.dim_credit_card1
++UNION ALL BY NAME
++SELECT * FROM temp.dim_credit_card2"""
++    assert_column_lineage_equal(
++        sql,
++        [
++            (
++                ColumnQualifierTuple("creditcard_key", "temp.dim_credit_card1"),
++                ColumnQualifierTuple("creditcard_key", "temp.creditcard_snapshot"),
++            ),
++            (
++                ColumnQualifierTuple("creditcardid", "temp.dim_credit_card1"),
++                ColumnQualifierTuple("creditcardid", "temp.creditcard_snapshot"),
++            ),
++            (
++                ColumnQualifierTuple("creditcard_key", "temp.dim_credit_card2"),
++                ColumnQualifierTuple("creditcard_key", "temp.creditcard_snapshot"),
++            ),
++            (
++                ColumnQualifierTuple("creditcardid", "temp.dim_credit_card2"),
++                ColumnQualifierTuple("creditcardid", "temp.creditcard_snapshot"),
++            ),
++        ],
++        dialect="snowflake",
++        metadata_provider=provider,
++        test_sqlparse=False,
++    )

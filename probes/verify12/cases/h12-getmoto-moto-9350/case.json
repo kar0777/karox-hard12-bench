@@ -1,0 +1,16 @@
+{
+ "args": {
+  "new_tests": [
+   "tests/test_ec2/test_transit_gateway.py::test_describe_transit_gateway_attachments_route_table_association",
+   "tests/test_ec2/test_transit_gateway.py::test_create_and_describe_transit_gateway_vpc_attachment"
+  ],
+  "related_tests": [
+   "tests/test_ec2/test_transit_gateway.py",
+   "tests/test_ec2/test_transit_gateway_peering_attachments.py",
+   "tests/test_ec2/test_vpn_connections.py"
+  ],
+  "timeout": 600
+ },
+ "recorded_s": 6.4,
+ "slow": false
+}

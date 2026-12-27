@@ -1,0 +1,16 @@
+{
+ "args": {
+  "new_tests": [
+   "graphistry/tests/test_engine_frame_helpers.py::test_is_series_like_rejects_dropna_look_alikes_by_type"
+  ],
+  "related_tests": [
+   "graphistry/tests/test_engine_frame_helpers.py",
+   "graphistry/tests/test_ci_type_hygiene_guard.py",
+   "graphistry/tests/compute/gfql",
+   "graphistry/tests/compute/test_compute_chain.py"
+  ],
+  "timeout": 900
+ },
+ "recorded_s": 762.6,
+ "slow": true
+}

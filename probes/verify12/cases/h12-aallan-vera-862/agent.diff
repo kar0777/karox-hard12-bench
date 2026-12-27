@@ -1,0 +1,525 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 88560f2..76075aa 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+ 
+ ### Fixed
+ 
++- **`Int <op> Nat` arithmetic now types as `Int` unless *both* operands carry `Nat` provenance** ([#755](https://github.com/aallan/vera/issues/755)).  A non-negative integer literal is typed `Nat`, and the binary-arithmetic rule promoted the result to "the more general operand type" via `is_subtype` — but the checker permits `Int <-> Nat` flow in *both* directions (spec §2.8 implementation note), so the promotion picked the literal's `Nat` for `@Int.0 + 2` / `@Int.0 * 2` / `@Int.0 - 2`, typing a possibly-negative expression as `Nat`.  The spurious `Nat` drove `@Nat` narrowing inferences the author never asked for — `async(@Int.0 * 2)` inferred `Future<Nat>`, recording an `@Int -> @Nat` call-site narrowing (counterexample `@Int.0 = -1`) that `tests/conformance/ch09_async.vera` could only satisfy by adding a `requires(@Int.0 >= 0)` to its helper — and, worse, let a genuinely-negative result into a `@Nat` slot with no obligation at all: `let @Nat = @Int.0 * 2` verified clean because `_is_nat_typed` read the value as already-`Nat` and there is no underflow leaf to trigger the #520 check (`/` and `%` were equally exposed).  The arithmetic join in `vera/checker/expressions.py` now widens to `Int` when either operand is `Int` — the same "Int if EITHER operand is `@Int`" width the #798 verifier/codegen classifiers already used — and keeps `Nat` only when both operands are `Nat`, so `@Nat.0 + @Nat.1` bindings stay obligation-free.  The flip side is sound: a mixed-arithmetic value bound into a `@Nat` slot or passed to a `@Nat` formal is now a *genuine* narrowing, so #552 obligates it and Z3 rejects it with an E503 unless the context proves non-negativity.  `Float64`/integer mixing still rejects with E141, and the `Int + Float64` operand-width classifications are untouched.  Spec §4.4 now states the result-provenance rule; the conformance workaround is removed.  Mutation-validated: reverting the join flips the new checker/verifier regression tests RED.
+ - **`log(0.0)` / `log2(0.0)` / `log10(0.0)` now return `-Infinity` under the wasmtime runtime, matching the browser runtime and IEEE 754** ([#790](https://github.com/aallan/vera/issues/790)).  Python's `math.log(0.0)` raises `ValueError` at the zero pole — the same exception as a genuine domain error like `log(-1.0)` — and the host wrapper in `vera/runtime/math.py` folded every `ValueError` into NaN, so the two runtimes silently disagreed at the pole (native NaN vs browser `-Infinity`).  The wrapper now returns `-inf` for the log family when the input is zero (including `-0.0`, per IEEE 754); genuine domain errors (`log(-1.0)`, `asin(2.0)`, …) stay NaN in both runtimes.  Pinned by a native runtime test and a browser↔native differential (`test_log_pole_parity`) that requires identical stdout *and* the IEEE-correct answer; spec §9.6.10 now states the pole behaviour explicitly.  Mutation-validated: removing the pole branch flips both tests RED.
+ - **`_ShadowGuard.push` now rejects a partial shadow-stack slot** ([#791](https://github.com/aallan/vera/issues/791)).  The host-side GC shadow-stack push in `vera/runtime/heap.py` bounds-checked with `sp >= limit` before writing a 4-byte slot, so a misaligned `gc_sp` left with 1–3 bytes of headroom would have written past the window instead of raising the overflow diagnostic; the bound is now slot-complete (`sp < 0 or sp + 4 > limit`), which also rejects a negative `sp` that would have indexed host memory *before* the linear-memory base.  Defense-in-depth hardening of the GC trust root, **not a live bug**: the misaligned state is unreachable today — generated WAT always advances `gc_sp` in 4-byte steps from a 4-aligned window base — so no compiled program's behaviour changes.  New unit tests construct the state directly on a hand-rolled module and pin the three partial-headroom rejections, the exact-final-slot accept boundary, the full-window rejection, and the negative-`sp` rejection (mutation-validated: reverting the bound flips them RED).  The same file's only other window bound (`_read_string_export`) already used the slot-complete form.
+ 
+diff --git a/KNOWN_ISSUES.md b/KNOWN_ISSUES.md
+index 46e9724..55c489f 100644
+--- a/KNOWN_ISSUES.md
++++ b/KNOWN_ISSUES.md
+@@ -10,7 +10,6 @@ Defects in shipped compiler, runtime, or tooling behaviour — this table matche
+ |-----|-------|
+ | `scripts/fix_allowlists.py --fix` uses a bulk-shift heuristic that misses entries when a doc file receives multiple edits at different positions in one session. A content-fingerprint anchor would be robust; the #538 fence-annotation migration would retire the script entirely. | [#606](https://github.com/aallan/vera/issues/606) |
+ | The Markdown ADT builders (`writeMdInline` / `writeMdBlock` and the CLI `vera/wasm/markdown.py` mirror) lack the `gcGuard` / shadow-stack rooting the JSON / HTML walkers got in #692, so under `VERA_EAGER_GC=1` or heap pressure an intermediate `MdNode` pointer can be swept mid-build and corrupt the tree. The #692 fix's missed sibling, surfaced by the PR #743 review; the fix mirrors the `writeJson` / `writeHtml` rooting on both runtimes with eager-GC regression tests. | [#744](https://github.com/aallan/vera/issues/744) |
+-| The type checker types `Int <op> Nat` as `Nat` — a non-negative literal is `Nat`, and the binary-arithmetic rule promotes to `Nat` when either operand is — so `@Int.0 - 2` / `@Int.0 * 2` type as `Nat` and drive spurious `@Nat` narrowing inferences (`async(@Int.0 * 2)` infers `Future<Nat>`, firing an E503 the author never asked for). Masked for verified code by #520's underflow check; the fix types `Int <op> Nat` as `Int` unless both operands carry `Nat` provenance. | [#755](https://github.com/aallan/vera/issues/755) |
+ | A refinement over `@Byte` (`{ @Byte \| @Byte.0 < 10 }`) passes `vera check`/`verify`/`compile` but fails to instantiate at `vera run` — the runtime guard lowers the predicate as an `i64` comparison while the Byte value is `i32`, an i32/i64 stack-type mismatch wasmtime rejects (a plain `@Byte` param runs fine). The fix widens the i32 Byte to i64 (or lowers the predicate with i32 ops) and conjoins the implicit `0 <= @Byte.0 <= 255` range like the `@Nat` guard conjoins `>= 0`. A loud failure, not a silent wrong answer; surfaced in the #746 review. | [#766](https://github.com/aallan/vera/issues/766) |
+ | An `Eq`-constrained generic called with a value whose type is inferred from a **constructor** (`eq2(MkBox("a"), …)`) is accepted even when the concrete type isn't `Eq`-derivable — e.g. `Box<String>`, since a `String` field is `i32_pair`, not scalar-`Eq` — producing wrong run-time equality. The monomorphizer resolves a `ConstructorCall` to the bare ADT name `Box` (correct for clone naming), leaving the codegen `Eq` check (`_adt_satisfies_eq`) no type args to validate. The PR #767 fix validates type args on the *slot-ref* path (`@Box<String>.0` is correctly rejected with E613); the constructor path is the residue. The proper fix is broad — it changes the shared mono inference (and thus discovery / emitted WAT) or threads call-arg types to the constraint check. | [#772](https://github.com/aallan/vera/issues/772) |
+ | `Eq` auto-derivation is scalar-rep-based, not structural: `_adt_satisfies_eq` accepts only scalar-WASM fields (i64/i32/f64) and `_translate_adt_eq` compares them inline. This **false-rejects** a `String` field (`Box<String>` → E613, though `String` *is* `Eq`) and **false-accepts** a nested concrete-ADT field (an i32 pointer compared by identity, not value). The proper fix threads Vera field types into the constructor layout and generates recursive per-ADT `$eq_<ADT>` functions dispatching per field type (scalar `.eq`, `String` comparison, nested-ADT recursion, `Array`/handle reject). PR #767 validated type *arguments* on the parameterized-name path consistently with the scalar-only basis; lifting the basis to structural is this issue. | [#773](https://github.com/aallan/vera/issues/773) |
+diff --git a/ROADMAP.md b/ROADMAP.md
+index f35cb98..d48c4e9 100644
+--- a/ROADMAP.md
++++ b/ROADMAP.md
+@@ -8,7 +8,7 @@ Priority lives in this file and nowhere else — issues carry kind and area labe
+ 
+ ## Where we are
+ 
+-5,864 tests, 106 conformance programs, 37 examples, 14 spec chapters.
++5,901 tests, 106 conformance programs, 37 examples, 14 spec chapters.
+ 
+ ## The roadmap
+ 
+diff --git a/TESTING.md b/TESTING.md
+index 7442235..d08c74b 100644
+--- a/TESTING.md
++++ b/TESTING.md
+@@ -6,7 +6,7 @@ This is the single source of truth for Vera's testing infrastructure, coverage d
+ 
+ | Metric | Value |
+ |--------|-------|
+-| **Tests** | 5,864 across 92 files (~79,000 lines of test code; 5,795 passed + 26 stress, 43 skipped) |
++| **Tests** | 5,901 across 92 files (~79,000 lines of test code; 5,795 passed + 26 stress, 43 skipped) |
+ | **Compiler code coverage** | 95% Python, 61% JavaScript — 91% combined (CI minimum: 80%) |
+ | **Conformance programs** | 106 programs across 9 spec chapters, validating every language feature |
+ | **Example programs** | 37, all validated through `vera check` + `vera verify` |
+@@ -57,7 +57,7 @@ python scripts/fix_allowlists.py --fix               # auto-fix stale allowlists
+ |------|------:|------:|----------------|
+ | `test_parser.py` | 131 | 973 | Grammar rules, operator precedence, parse errors |
+ | `test_ast.py` | 130 | 1,122 | AST transformation, node structure, serialisation, string escape sequences, ability declarations |
+-| `test_checker_types.py` | 84 | 923 | Primitive types, literals, binary/unary ops, generics, constructors, refinement types, arrays, tuples, return/match-arm types, byte-arithmetic + integer-literal-range rejection (#420 split) |
++| `test_checker_types.py` | 112 | 1,060 | Primitive types, literals, binary/unary ops, generics, constructors, refinement types, arrays, tuples, return/match-arm types, byte-arithmetic + integer-literal-range rejection (#420 split) |
+ | `test_checker_patterns.py` | 59 | 936 | Pattern matching, match-arm typing, exhaustiveness, pattern/match coverage, bidirectional inference, typed holes (#420 split) |
+ | `test_checker_functions.py` | 68 | 694 | Function signatures, slot references, result refs, calls, control flow, higher-order, where-blocks, expression diagnostics, IO operations, string interpolation (#420 split) |
+ | `test_checker_effects.py` | 60 | 887 | Effect declarations, abilities, effect subtyping, async effect, handler typing (#420 split) |
+@@ -67,7 +67,7 @@ python scripts/fix_allowlists.py --fix               # auto-fix stale allowlists
+ | `test_checker_builtins_strings.py` | 122 | 945 | String / numeric / type-conversion / float-predicate / string-search / markdown / regex built-in type-checking, removed-legacy-name regression (#420 split) |
+ | `test_obligations.py` | 306 | 1087 | Reified proof obligations + warm `VerificationSession` (#222 Phase A): full-corpus differential oracle (warm session == cold `verify()` on diagnostics, summary, and obligation stream, plus warm-twice determinism, across all 37 examples and every verify/run-level conformance program), summary↔obligation tier-bookkeeping consistency, per-kind unit tests (requires / ensures / decreases / nat_sub / call_pre statuses, counterexamples, error codes), content-key stability + same-text-two-sites span disambiguation, session solver reuse, type-error short-circuit, ADT-registry resync between programs; plus the Phase B incremental suite — identical-source full replay, callee-body-edit replays callers while callee-contract-edit invalidates them, span-shift and ADT-edit conservative invalidation, cross-program isolation, timeout-status never cached (monkeypatched solver), FIFO eviction bound; plus the #727 dedup pin — a violating call in a let RHS records exactly one E501 diagnostic and one call_pre obligation |
+ | `test_verifier_contracts.py` | 88 | 827 | Z3 verification over the example corpus, trivial/ensures/if-else/let/multi-clause contracts, counterexamples, tier classification, arithmetic, verification summaries, Diverge effect, edge cases, string-length + string-predicate verification (#839 split) |
+-| `test_verifier_nat_obligations.py` | 62 | 1,291 | **`@Nat` subtraction underflow obligation** (#520 — Path-A discharge via requires/path-conditions/path-aware Z3 refutation, pure-literal exclusion, Int-Int and Nat-Int exemptions) and **`@Nat` binding-site narrowing obligation** (#552/#747/#749 — Tier-1 `value >= 0` at let/call-arg/effect-op-arg/ctor-field/match-bind/destructure narrowing, codegen-guarded `tier3_runtime` classification, the `E504` unguarded-residual warning, walker-recursion pins, `_narrows_into_nat` verifier/codegen soundness parity) (#839 split) |
++| `test_verifier_nat_obligations.py` | 71 | 1,411 | **`@Nat` subtraction underflow obligation** (#520 — Path-A discharge via requires/path-conditions/path-aware Z3 refutation, pure-literal exclusion, Int-Int and Nat-Int exemptions) and **`@Nat` binding-site narrowing obligation** (#552/#747/#749 — Tier-1 `value >= 0` at let/call-arg/effect-op-arg/ctor-field/match-bind/destructure narrowing, codegen-guarded `tier3_runtime` classification, the `E504` unguarded-residual warning, walker-recursion pins, `_narrows_into_nat` verifier/codegen soundness parity) (#839 split) |
+ | `test_verifier_primitive_ops.py` | 39 | 658 | **Primitive-operation safety obligations** (#680) — division/modulo by-zero `E526` and array-index-bounds `E527`, the in-bounds/out-of-bounds two-check with float-exemption, honest Tier-3 for opaque lengths, off-by-one and lower-bound pins, De Bruijn-correct fix hints (#839 split) |
+ | `test_verifier_calls_modules.py` | 44 | 962 | Call-site preconditions (incl. branch-aware), pipe-operator verification, cross-module contracts (#839 split) |
+ | `test_verifier_adt_decreases.py` | 20 | 626 | Match/ADT verification, decreases measures (incl. ADT decreases), mutual recursion (#839 split) |
+@@ -78,7 +78,7 @@ python scripts/fix_allowlists.py --fix               # auto-fix stale allowlists
+ | `test_soundness_392.py` | 36 | 584 | #392 audit batches 1–2 — verifier soundness/completeness fixes: signed div/mod truncate toward zero (#799), body `assert(P)` carries a Tier-1 obligation (#800), divisions in contract predicates carry a `div_zero` obligation (#801), and the #804 assume-half of #800's `assert` rule — a prior `assert`/`assume` discharges later obligations (including a later call's precondition) + the postcondition at Tier 1, removing false E501/E503/E500/E505.  Test-first: each fails on the pre-fix verifier |
+ | `test_int_overflow.py` | 6 | 143 | #798 — `@Int`/`@Nat` arithmetic-overflow obligations (part of the #392 `smt.py` soundness audit): `+`/`-`/`*` on `@Int`/`@Nat` now emit an `int_overflow` obligation (the analog of `nat_sub`/`div_zero`) rather than modelling the operands as Z3's unbounded integers, so a `ensures(@Int.result > @Int.0)` over `@Int.0 + 1` no longer proves a contract the i64/u64 runtime violates under two's-complement wraparound. Unbounded operands leave the obligation undischarged (Tier-3, runtime-guarded); operand bounds that prove the result stays in range discharge it at Tier 1. Test-first: each fails on the pre-fix verifier (no `int_overflow` obligation emitted) |
+ | `test_int_overflow_codegen.py` | 62 | 716 | #798 Stage 3 — runtime overflow-trap codegen: the codegen emits a guard at *exactly* the `@Int`/`@Nat` `+`/`-`/`*` sites the verifier obligates, so `vera run`/`vera compile` programs trap on overflow instead of silently wrapping at the i64/u64 boundary. #808 wired the guard to the `vera.overflow_trap` host import, so the trap now classifies `kind="overflow"` (carrying the overflow Fix paragraph) rather than the generic `unreachable`; `TestOverflowTrapKind808` pins that, with controls proving the #520 `nat_sub` underflow and #813 `@Nat`→`@Int` widen guards still classify `unreachable`. Test-first: every `*_traps` test fails on the pre-Stage-3 codegen (the op wraps silently → no trap → `execute` returns a value); every `*_no_trap` test passes before and after (safe arithmetic unchanged) |
+-| `test_int_overflow_differential.py` | 154 | 364 | #798 Stage 3 verifier↔codegen classification differential (cross-component soundness rule): the codegen overflow guard must fire at exactly the sites the verifier obligates *and* classify each site's operand type (`@Int` i64 vs `@Nat` u64) identically — else a Tier-1-clean program traps spuriously or a wrapping op slips through unguarded. Over a corpus exercising all five operand combos plus the literal-left ambiguity (which the pre-fix codegen mis-classified as `@Nat`), asserts the verifier's per-site gated classification equals the codegen's site for site, both sides driven by the same `ast.span_key` |
++| `test_int_overflow_differential.py` | 154 | 368 | #798 Stage 3 verifier↔codegen classification differential (cross-component soundness rule): the codegen overflow guard must fire at exactly the sites the verifier obligates *and* classify each site's operand type (`@Int` i64 vs `@Nat` u64) identically — else a Tier-1-clean program traps spuriously or a wrapping op slips through unguarded. Over a corpus exercising all five operand combos plus the literal-left ambiguity (which the pre-fix codegen mis-classified as `@Nat`), asserts the verifier's per-site gated classification equals the codegen's site for site, both sides driven by the same `ast.span_key` |
+ | `test_nat_int_widening.py` | 26 | 446 | #813 — `@Nat -> @Int` widening coercion obligation (dual of #552 `nat_bind`, part of the #392 soundness audit): a `@Nat` in (i64.MAX, u64.MAX] reinterprets when widened (u64.MAX → -1), so a `nat_to_int_coerce` obligation that the value is `<= i64.MAX` now fires at the return position — provably-in-range → Tier-1, provably-out-of-range (`@Nat.0 >= 2**63`) → loud E530, unbounded → honest Tier-3 (runtime-guarded), with an `@Int -> @Int` control that must not fire. Written test-first (the unbounded case fails on the pre-fix verifier, which proved `ensures(@Int.result >= 0)` yet `widen(u64.MAX)` returns -1). The #813 follow-up adds the explicit `nat_to_int` built-in and heterogeneous `if`/`match` arms with a non-negative-literal alternative |
+ | `test_int_widening_codegen.py` | 27 | 340 | #813 Stage 3 — runtime `@Nat -> @Int` widening-trap codegen: the codegen emits a guard at *exactly* the `@Nat -> @Int` coercion sites the verifier obligates (return, `let`, call argument), so `vera run`/`vera compile` programs trap when a `@Nat` above i64.MAX would reinterpret to a negative `@Int` instead of silently returning the wrong value. The trap is a bare `unreachable` (shares `_emit_negative_i64_guard` with the #552 nat-bind guard), classified `kind="unreachable"` today (a dedicated widening trap kind is a follow-up). Test-first: every `*_traps` test fails on the pre-Stage-3 codegen (`widen(u64.MAX)` returns -1, no trap); every `*_no_trap` test passes before and after (safe/bounded widen unchanged) |
+ | `test_int_widening_differential.py` | 19 | 244 | #813 verifier↔codegen behavioural differential (cross-component soundness rule): at every `@Nat -> @Int` coercion site the verifier's `nat_to_int_coerce` classification must AGREE with the runtime — a `tier3` (codegen-guarded) site MUST trap on a `@Nat` above i64.MAX (return / `let` / call-arg / constructor field / ADT sub-pattern / match-bind), while a `tier3_unguarded` (E531) site must NOT trap (the tuple / array / generic-ADT component coercions codegen cannot guard).  Runs BOTH sides on one corpus so the "runtime-guarded" claim is checked against the actual trap — catching a verifier deferral codegen never guards (unsound silent -1) or a spurious trap |
+diff --git a/scripts/check_spec_examples.py b/scripts/check_spec_examples.py
+index b042ef6..2498905 100644
+--- a/scripts/check_spec_examples.py
++++ b/scripts/check_spec_examples.py
+@@ -117,7 +117,7 @@ ALLOWLIST: dict[tuple[str, int], str] = {
+     ("01-lexical-structure.md", 45): "FRAGMENT",  # "fn  let  if  then ..."
+ 
+     # Chapter 4 — type alias + bare let statement (not top-level)
+-    ("04-expressions.md", 134): "FRAGMENT",  # type alias + let @PosInt = 42
++    ("04-expressions.md", 136): "FRAGMENT",  # type alias + let @PosInt = 42
+ 
+     # Chapter 5 — template with metavariable placeholders
+     ("05-functions.md", 19): "FRAGMENT",  # fn function_name(@ParamType1 ...)
+diff --git a/spec/04-expressions.md b/spec/04-expressions.md
+index d25fb14..2830cdb 100644
+--- a/spec/04-expressions.md
++++ b/spec/04-expressions.md
+@@ -51,6 +51,8 @@ Division by zero is undefined behaviour in Vera. The compiler SHOULD verify that
+ 
+ Subtraction on `Nat` is undefined behaviour when it would underflow (`lhs < rhs` produces a negative value below `Nat`'s `>= 0` range). The compiler SHOULD verify `lhs >= rhs` via contracts or refinement types. If it cannot, it MUST insert a runtime check that traps on underflow. `Byte` arithmetic is not currently supported by the type checker (`Byte` is excluded from the numeric-types set in `vera/types.py`); user code that needs byte-level arithmetic uses `byte_to_int` to convert before arithmetic and `int_to_byte` to convert back. Allowing `Byte` arithmetic with both underflow and overflow guards is tracked speculatively as [#564](https://github.com/aallan/vera/issues/564).
+ 
++The result of an arithmetic operator carries `Nat` provenance only when **both** operands are `Nat`. A `Nat` operand joined with an `Int` one widens the result to `Int` — `@Int.0 - 2`, `@Int.0 * 2`, and `@Nat.0 + @Int.0` are all `@Int`, since either can be negative — while `@Nat.0 + @Nat.1` stays `Nat`. A non-negative integer literal is typed `Nat` on its own (§4.2), which does not make a mixed expression `Nat`.
++
+ Unary negation:
+ 
+ ```
+diff --git a/tests/conformance/ch09_async.vera b/tests/conformance/ch09_async.vera
+index 1e4a7f4..1decea3 100644
+--- a/tests/conformance/ch09_async.vera
++++ b/tests/conformance/ch09_async.vera
+@@ -33,13 +33,13 @@ public fn test_async_multiple(@Unit -> @Int)
+ }
+ 
+ private fn async_helper(@Int -> @Int)
+-  requires(@Int.0 >= 0)
++  requires(true)
+   ensures(true)
+   effects(<Async>)
+ {
+-  -- `async` infers Future<Nat> from the Nat-typed `@Int.0 * 2`, so the
+-  -- @Int argument narrows into a @Nat formal (#747); the precondition
+-  -- discharges it.
++  -- `@Int.0 * 2` types as @Int (a @Nat operand joined with an @Int one
++  -- widens to @Int), so `async` infers Future<Int> and no @Int -> @Nat
++  -- narrowing fires at the call.
+   let @Future<Int> = async(@Int.0 * 2);
+   await(@Future<Int>.0)
+ }
+diff --git a/tests/test_checker_types.py b/tests/test_checker_types.py
+index bd43399..d94c1ec 100644
+--- a/tests/test_checker_types.py
++++ b/tests/test_checker_types.py
+@@ -4,6 +4,19 @@ Split from tests/test_checker.py (#420). Shared helpers live in tests/checker_he
+ """
+ from __future__ import annotations
+ 
++import pytest
++
++from vera import ast
++from vera.checker import typecheck_with_artifacts
++from vera.parser import parse_to_ast
++from vera.types import (
++    FLOAT64,
++    INT,
++    NAT,
++    AdtType,
++    Type,
++)
++
+ from tests.checker_helpers import (
+     _check_err,
+     _check_ok,
+@@ -181,6 +194,130 @@ private fn foo(@Int, @Int -> @Int)
+ """)
+ 
+ 
++# =====================================================================
++# Int <op> Nat arithmetic join (#755)
++# =====================================================================
++
++def _semantic_type(source: str, node_type: type,
++                   name: str | None = None) -> Type | None:
++    """The checker's resolved semantic type of the single *node_type*
++    expression in *source* (the #747 side-table), via its span key.
++
++    *name* narrows the match to nodes whose `.name` equals it (e.g. the
++    `async` call when `await` is also in the body).
++    """
++    program = parse_to_ast(source)
++    diags, arts = typecheck_with_artifacts(program, source)
++    assert not [d for d in diags if d.severity == "error"], \
++        [d.description for d in diags if d.severity == "error"]
++    nodes: list = []
++
++    def walk(node: object) -> None:
++        if (isinstance(node, node_type)
++                and (name is None or getattr(node, "name", None) == name)):
++            nodes.append(node)
++        if isinstance(node, ast.Node):
++            for v in vars(node).values():
++                walk(v)
++        elif isinstance(node, (list, tuple)):
++            for item in node:
++                walk(item)
++
++    walk(program)
++    assert len(nodes) == 1, f"expected exactly one {node_type.__name__}"
++    return arts.expr_semantic_types.get(ast.span_key(nodes[0]))
++
++
++class TestIntNatArithmeticJoin755:
++    """`Int <op> Nat` types as `Int` unless BOTH operands carry Nat
++    provenance (#755).
++
++    A non-negative integer literal is typed `Nat`, and the checker permits
++    `Int <-> Nat` flow in both directions (spec §2.8 implementation note), so
++    promoting an arithmetic result to "the more general operand type" via
++    `is_subtype` picked the *literal's* `Nat` for `@Int.0 + 2` — typing a
++    possibly-negative expression as `Nat`.  That drove spurious `@Nat`
++    narrowing inferences downstream (`async(@Int.0 * 2)` inferred
++    `Future<Nat>`, firing an `@Int -> @Nat` narrowing the author never asked
++    for) and let a genuinely-negative result into a `@Nat` slot with no
++    obligation at all (`let @Nat = @Int.0 * 2` verified clean; counterexample
++    `@Int.0 = -1`).  The join now widens to `Int` when either operand is
++    `Int`; `Nat` survives only when both operands are `Nat`.
++    """
++
++    @pytest.mark.parametrize("op", ["+", "-", "*", "/", "%"])
++    def test_int_slot_op_nat_literal_is_int(self, op: str) -> None:
++        assert _semantic_type(f"""
++private fn f(@Int -> @Int)
++  requires(true) ensures(true) effects(pure)
++{{ @Int.0 {op} 2 }}
++""", ast.BinaryExpr) == INT
++
++    @pytest.mark.parametrize("op", ["+", "-", "*", "/", "%"])
++    def test_nat_literal_op_int_slot_is_int(self, op: str) -> None:
++        assert _semantic_type(f"""
++private fn f(@Int -> @Int)
++  requires(true) ensures(true) effects(pure)
++{{ 2 {op} @Int.0 }}
++""", ast.BinaryExpr) == INT
++
++    @pytest.mark.parametrize("op", ["+", "-", "*", "/", "%"])
++    def test_int_slot_op_nat_slot_is_int(self, op: str) -> None:
++        assert _semantic_type(f"""
++private fn f(@Int, @Nat -> @Int)
++  requires(true) ensures(true) effects(pure)
++{{ @Int.0 {op} @Nat.0 }}
++""", ast.BinaryExpr) == INT
++
++    @pytest.mark.parametrize("op", ["+", "-", "*", "/", "%"])
++    def test_nat_slot_op_int_slot_is_int(self, op: str) -> None:
++        assert _semantic_type(f"""
++private fn f(@Nat, @Int -> @Int)
++  requires(true) ensures(true) effects(pure)
++{{ @Nat.0 {op} @Int.0 }}
++""", ast.BinaryExpr) == INT
++
++    @pytest.mark.parametrize("op", ["+", "-", "*", "/", "%"])
++    def test_nat_op_nat_stays_nat(self, op: str) -> None:
++        """Both operands carry Nat provenance — the result stays `Nat`, so a
++        `@Nat` binding of it is not a narrowing (no spurious obligation)."""
++        assert _semantic_type(f"""
++private fn f(@Nat, @Nat -> @Nat)
++  requires(true) ensures(true) effects(pure)
++{{ @Nat.0 {op} @Nat.1 }}
++""", ast.BinaryExpr) == NAT
++
++    def test_async_of_int_op_nat_literal_infers_future_int(self) -> None:
++        """The issue's spurious-inference shape: `async(@Int.0 * 2)` must
++        infer `Future<Int>`, not `Future<Nat>` — the argument was never
++        annotated `Nat`, so no `@Int -> @Nat` narrowing may fire at the call
++        (counterexample `@Int.0 = -1`)."""
++        assert _semantic_type("""
++private fn f(@Int -> @Int)
++  requires(true) ensures(true) effects(<Async>)
++{
++  let @Future<Int> = async(@Int.0 * 2);
++  await(@Future<Int>.0)
++}
++""", ast.FnCall, name="async") == AdtType("Future", (INT,))
++
++    def test_float64_join_unchanged(self) -> None:
++        assert _semantic_type("""
++private fn f(@Float64, @Float64 -> @Float64)
++  requires(true) ensures(true) effects(pure)
++{ @Float64.0 + @Float64.1 }
++""", ast.BinaryExpr) == FLOAT64
++
++    def test_mixed_float64_int_still_rejected(self) -> None:
++        """No implicit numeric coercion — Float64/Int stays E141 (#755 does
++        not relax it)."""
++        _check_err("""
++private fn bad(@Int, @Float64 -> @Float64)
++  requires(true) ensures(true) effects(pure)
++{ @Int.0 + @Float64.0 }
++""", "requires matching numeric types")
++
++
+ # =====================================================================
+ # Unary operators
+ # =====================================================================
+diff --git a/tests/test_int_overflow_differential.py b/tests/test_int_overflow_differential.py
+index c52622b..0f38397 100644
+--- a/tests/test_int_overflow_differential.py
++++ b/tests/test_int_overflow_differential.py
+@@ -293,14 +293,17 @@ class TestVerifierCodegenOverflowDifferential798:
+         # literal left operand's @Nat self-type.
+         assert verifier._overflow_arith_type(site) == "Int"
+ 
+-    def test_narrowed_result_classified_at_i64_not_result_type(self) -> None:
+-        """An @Int add narrowed into a @Nat slot is i64 arithmetic (#798).
+-
+-        ``@Int.0 + 1`` stored as @Nat resolves the *expression* to @Nat, but the
+-        addition runs at i64 (both operands @Int) — classifying on the result
+-        would mis-range it to u64 and drop an i64 overflow.  The operands' common
+-        type (@Int) is the correct width.  This pins the shape a result-type
+-        classifier silently gets wrong.
++    def test_nat_literal_operand_result_resolves_int_width_i64(self) -> None:
++        """An ``@Int + <Nat literal>`` add is i64 arithmetic, end to end (#798).
++
++        ``@Int.0 + 1`` mixes an @Int slot with a non-negative (so @Nat-typed)
++        literal.  Pre-#755 the checker promoted the result to the literal's
++        @Nat — a possibly-negative value typed u64 — and this test pinned that
++        resolution, relying on ``_overflow_arith_type`` to classify the *width*
++        from the operands (i64) anyway.  #755 fixed the promotion: a @Nat
++        operand joined with an @Int one widens to @Int, so the resolved result
++        type is @Int and the two classifiers agree at i64 by construction —
++        the result can no longer claim u64 range a wrapping i64 add escapes.
+         """
+         source = """
+ public fn f(@Int -> @Nat)
+@@ -316,8 +319,9 @@ public fn f(@Int -> @Nat)
+             expr_target_types=arts.expr_target_types,
+         )
+         site = _binary_sites(program)[0]
+-        # Result resolves to @Nat (narrowed); the *arithmetic* width is @Int.
+-        assert verifier._overflow_int_type(site) == "Nat"     # the result type
++        # #755: the result resolves to @Int (the @Int operand widens the join),
++        # not to the narrowed @Nat target's type.
++        assert verifier._overflow_int_type(site) == "Int"     # the result type
+         assert verifier._overflow_arith_type(site) == "Int"   # the i64 width
+ 
+ 
+diff --git a/tests/test_verifier_nat_obligations.py b/tests/test_verifier_nat_obligations.py
+index 962de31..c4d5352 100644
+--- a/tests/test_verifier_nat_obligations.py
++++ b/tests/test_verifier_nat_obligations.py
+@@ -4,6 +4,7 @@ Split from tests/test_verifier.py (#839). Shared helpers live in tests/verifier_
+ """
+ from __future__ import annotations
+ 
++import pytest
+ 
+ from vera.parser import parse_to_ast
+ 
+@@ -1289,3 +1290,122 @@ public fn f(@Int -> @Unit)
+         assert [d for d in result.diagnostics if d.severity == "error"] == []
+         assert [o.status for o in result.obligations
+                 if o.kind == "nat_bind"] == ["verified"]
++
++
++# =====================================================================
++# Int <op> Nat arithmetic join (#755) — narrowing obligations
++# =====================================================================
++
++class TestIntNatArithmeticJoinNarrowing755:
++    """`Int <op> Nat-literal` types as `Int` (#755), so binding it into a
++    `@Nat` slot is a *genuine* narrowing — obligated like any other.
++
++    Pre-#755 the checker promoted the result to the literal's `Nat`, so
++    `_is_nat_typed` read the value as already-@Nat and — with no
++    pure-literal subtraction to trigger the #520 underflow leaf —
++    `let @Nat = @Int.0 * 2` stored a possibly-negative `@Nat` with no
++    static obligation and no runtime guard (counterexample `@Int.0 = -1`).
++    Post-#755 the value is `Int`, so the #552 obligation fires and Z3
++    rejects it unless the context proves non-negativity.
++    """
++
++    @pytest.mark.parametrize("op", ["+", "*", "/", "%"])
++    def test_nat_binding_of_int_op_nat_literal_is_obligated(
++            self, op: str) -> None:
++        """`let @Nat = @Int.0 <op> 2` is E503 (counterexample -1)."""
++        _verify_err(f"""
++private fn f(@Int -> @Nat)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{{
++  let @Nat = @Int.0 {op} 2;
++  @Nat.0
++}}
++""", "may be negative")
++
++    def test_nat_binding_of_int_add_nat_literal_obligation_kind(self) -> None:
++        """The obligation is a `nat_bind` (the #552 binding-site narrowing),
++        not a `nat_sub` underflow — the site is an addition."""
++        result = _verify("""
++private fn f(@Int -> @Nat)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{
++  let @Nat = @Int.0 + 1;
++  @Nat.0
++}
++""")
++        kinds = [o.kind for o in result.obligations]
++        assert kinds.count("nat_bind") == 1, kinds
++        assert kinds.count("nat_sub") == 0, kinds
++
++    def test_call_argument_int_op_nat_literal_narrowing_obligated(
++            self) -> None:
++        """A `@Nat` formal called with `@Int.0 + 1` narrows — obligated
++        (E503) instead of silently accepted via the literal's Nat type."""
++        _verify_err("""
++private fn takes_nat(@Nat -> @Int)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{ @Nat.0 }
++
++private fn f(@Int -> @Int)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{ takes_nat(@Int.0 + 1) }
++""", "may be negative")
++
++    def test_nat_op_nat_binding_stays_unobligated(self) -> None:
++        """`let @Nat = @Nat.0 + @Nat.1`: both operands carry Nat provenance,
++        the result is genuinely `Nat` — no narrowing obligation (#755 keeps
++        the Nat-provenance join, it only drops the Int one)."""
++        result = _verify("""
++private fn f(@Nat, @Nat -> @Nat)
++  requires(true)
++  ensures(true)
++  effects(pure)
++{
++  let @Nat = @Nat.0 + @Nat.1;
++  @Nat.0
++}
++""")
++        assert not [o for o in result.obligations if o.kind == "nat_bind"]
++        assert [d for d in result.diagnostics if d.severity == "error"] == []
++
++    def test_requires_discharges_int_op_nat_literal_narrowing(self) -> None:
++        """The discharged companion: `requires(@Int.0 >= 0)` proves the
++        narrowing — verification is clean and the obligation verified."""
++        result = _verify("""
++private fn f(@Int -> @Nat)
++  requires(@Int.0 >= 0)
++  ensures(true)
++  effects(pure)
++{
++  let @Nat = @Int.0 + 1;
++  @Nat.0
++}
++""")
++        assert [d for d in result.diagnostics if d.severity == "error"] == []
++        assert [o.status for o in result.obligations
++                if o.kind == "nat_bind"] == ["verified"]
++
++    def test_async_of_int_op_nat_literal_no_narrowing(self) -> None:
++        """`async(@Int.0 * 2)` infers `Future<Int>` post-#755, so the call
++        records no `@Nat` target and no `nat_bind` fires at it (pre-#755 the
++        inferred `Future<Nat>` made the @Int argument a narrowing)."""
++        result = _verify("""
++private fn f(@Int -> @Int)
++  requires(true)
++  ensures(true)
++  effects(<Async>)
++{
++  let @Future<Int> = async(@Int.0 * 2);
++  await(@Future<Int>.0)
++}
++""")
++        assert not [o for o in result.obligations if o.kind == "nat_bind"]
++        assert [d for d in result.diagnostics if d.severity == "error"] == []
+diff --git a/vera/checker/expressions.py b/vera/checker/expressions.py
+index da517b9..7e00259 100644
+--- a/vera/checker/expressions.py
++++ b/vera/checker/expressions.py
+@@ -403,7 +403,22 @@ class ExpressionsMixin:
+                     error_code="E140",
+                 )
+                 return UnknownType()
+-            # Allow Nat+Int => Int, etc. Result is the more general type.
++            # The result carries @Nat provenance only when BOTH operands are
++            # @Nat.  `is_subtype` cannot express that join: the checker
++            # permits Int <-> Nat in both directions (§2.8 implementation
++            # note), so promoting to "the more general" operand type would
++            # type `@Int.0 + 2` as @Nat — a possibly-negative expression
++            # carrying the @Nat invariant, which makes downstream sites
++            # infer a spurious @Nat narrowing (e.g. `async(@Int.0 * 2)`
++            # inferring Future<Nat>) while letting a genuinely-negative
++            # result into a @Nat slot with no obligation at all.  A @Nat
++            # operand joined with an @Int one widens to @Int — the same
++            # "Int if EITHER operand is @Int" width the verifier's
++            # arithmetic classifier (#798) and codegen already use.
++            if left_base in (INT, NAT) and right_base in (INT, NAT):
++                if left_base == NAT and right_base == NAT:
++                    return NAT
++                return INT
+             if is_subtype(left_base, right_base):
+                 return right_base
+             if is_subtype(right_base, left_base):
+diff --git a/vera/verifier.py b/vera/verifier.py
+index cad6710..06a5936 100644
+--- a/vera/verifier.py
++++ b/vera/verifier.py
+@@ -5401,9 +5401,10 @@ class ContractVerifier:
+                 ast.BinOp.ADD, ast.BinOp.SUB, ast.BinOp.MUL,
+                 ast.BinOp.DIV, ast.BinOp.MOD,
+             ):
+-                # Per checker.py:264-267, the result of an arithmetic
+-                # operator is the more general operand type (Nat <: Int).
+-                # So the result is @Nat iff BOTH operands are @Nat.
++                # Per the checker's arithmetic join (_check_binary): the
++                # result carries @Nat provenance iff BOTH operands are
++                # @Nat — a @Nat operand joined with an @Int one widens
++                # the result to @Int (#755).
+                 return (self._is_nat_typed(expr.left)
+                         and self._is_nat_typed(expr.right))
+             return False
+diff --git a/vera/wasm/operators.py b/vera/wasm/operators.py
+index d5116e2..b532dfa 100644
+--- a/vera/wasm/operators.py
++++ b/vera/wasm/operators.py
+@@ -862,11 +862,12 @@ class OperatorsMixin:
+ 
+         Mirrors :py:meth:`ContractVerifier._is_nat_typed`.  Returns
+         True for SlotRef of type @Nat, non-negative IntLits,
+-        arithmetic expressions where both operands are @Nat (per
+-        vera/checker/expressions.py:264-267 Nat <: Int subtyping
+-        rule), IfExpr / MatchExpr with all branches @Nat, and FnCall
+-        returning @Nat.  Conservative False elsewhere — UnaryExpr
+-        (negation) always produces @Int.
++        arithmetic expressions where both operands are @Nat (per the
++        checker's arithmetic join in `vera/checker/expressions.py`
++        `_check_binary` — a @Nat operand joined with an @Int one widens
++        the result to @Int, #755), IfExpr / MatchExpr with all branches
++        @Nat, and FnCall returning @Nat.  Conservative False elsewhere —
++        UnaryExpr (negation) always produces @Int.
+         """
+         if isinstance(expr, ast.SlotRef):
+             return expr.type_name == "Nat"
