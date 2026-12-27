@@ -27,3 +27,8 @@ None does: the feature goes out.
 prompt 1 of 2, all three 0 of 1).
 **Second probe, written before it ran.** The same last step 8 times per cell, once with no tools on offer (the model has to answer now) and once with them. New cells: the model has just read the whole page to copy it, without and with the hint
 in the result of `read`. Rule as above, on the replies that are answers in the cells without tools; the cells with tools only show that nothing turns round.
+**Result (run 52080644734, 112 requests).** Answers without tools on offer that used the line: hint with `write` only 6 of 9, also in the system prompt 9 of 9, after the last edit 3 of 4, all three 4 of 5; after a read of the page 2 of 3, with a hint there 8 of 8.
+(19 replies came back empty: the server's fault or the missing tools; the rest announced one more check.) Taken: the rule in the system prompt, as tried, next to the hint of `write`.
+Not taken though it scored 8 of 8: the hint in the result of `read`. Without it the model found something to mend in the page it had just read in 5 of 8 tries; with it, in none.
+
+## Second run (written before it): dev2 with the rule in the system prompt, the same nine pages, the same rule as above. karox-1 of the first run does not count.
