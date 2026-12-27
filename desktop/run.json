@@ -1,44 +1,22 @@
 {
  "result": "index.html",
- "parallel": 4,
+ "parallel": 1,
  "runs": [
   "aquarium.karox-1",
-  "aquarium.claude_code-7",
-  "aquarium.karoxlong-1",
+  "aquarium.karox52-1",
   "gantt.karox-1",
-  "gantt.claude_code-7",
   "aquarium.karox-2",
-  "invoice.claude_code-7",
-  "invoice.karox-1",
-  "aquarium.karoxlong-2",
-  "solitaire.karox-1",
-  "solitaire.claude_code-7",
-  "aquarium.karox-3",
-  "aquarium.claude_code-8",
-  "golf.karox-1",
-  "golf.claude_code-7",
-  "aquarium.karoxlong-3",
-  "sheet.claude_code-7",
+  "aquarium.karox52-2",
   "sheet.karox-1",
-  "aquarium.karox-4",
-  "bikes.karox-1",
-  "bikes.claude_code-7",
-  "aquarium.karoxlong-4"
+  "aquarium.karox-3",
+  "aquarium.karox52-3",
+  "invoice.karox-1"
  ],
- "site": "https://api.anthropic.com",
- "model": "claude-haiku-5-5",
+ "site": "https://freeinference.org",
+ "model": "glm-5.3-flash",
  "context_window": 1000000,
- "karox_wheel": "karox6-6.0.0b8-py3-none-any.whl",
- "karox_flags": [
-  "--price-input",
-  "0.1",
-  "--price-output",
-  "0.5",
-  "--price-cached",
-  "0.01",
-  "--max-cost",
-  "2"
- ],
+ "karox_wheel": "karox6-6.0.0b10.dev1-py3-none-any.whl",
+ "karox_flags": [],
  "claude_code": "2.1.358",
  "zcode_commit": "82a618d43999f50b22115cfba5d602ec2c6b9e8b",
  "limit_minutes": 50,
@@ -83,32 +61,8 @@
   "--final-check",
   "--page-tests"
  ],
- "provider": "anthropic",
- "key": "ANTHROPIC_API_KEY",
- "karox52_flags": [
-  "--final-check",
-  "--price-input",
-  "0.1",
-  "--price-output",
-  "0.5",
-  "--price-cached",
-  "0.01",
-  "--max-cost",
-  "2"
- ],
+ "karox52_flags": [],
  "results": {
   "aquarium": "aquarium-test.html"
- },
- "karoxlong_flags": [
-  "--price-input",
-  "0.1",
-  "--price-output",
-  "0.5",
-  "--price-cached",
-  "0.01",
-  "--max-cost",
-  "2",
-  "--max-output-tokens",
-  "128000"
- ]
+ }
 }

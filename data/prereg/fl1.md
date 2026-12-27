@@ -1,0 +1,17 @@
+# fl1: the browser repairs and the file line on the free lane (written 2026-12-27, before the run)
+KaroX 6.0.0b10.dev1 (local, not released) against 6.0.0b8.dev52 (its browser tool is the one of b8 and b9). GLM-5.3-Flash, free lane, one job at a time, $0.
+Shown before for free: of 96 failed browser calls recorded in earlier runs 18 worked on replay with the old code, 88 with the new. What a replay cannot show is whether a model uses the new
+file line (`[[file:PATH]]` in a reply stands for the text of a file it wrote), and whether something new breaks.
+
+Runs: aquarium 3 pages per arm, alternating (its task asks for the whole file as the reply, so the page is written twice); gantt, sheet, invoice one page each with the new build only (their tasks do not ask for the file).
+
+Measured
+A. Aquarium: does the new build use the line; is the reply then the whole page, byte for byte the file in the folder; output tokens and seconds of the last step, both arms.
+B. Browser and page_screenshot calls: how many end in an error, and why, both arms.
+C. Every page: opens without console errors; the scripted checks for gantt, sheet, invoice. D. Share of the thinking seen (below 0.8 the page does not count).
+
+Rule
+- The file line stays if on at least 2 of the 3 aquarium pages it is used and the reply is the whole page, on none of them the user gets a bare `[[file:` or half a page, and it appears on none of the other three tasks unasked.
+  Not used at all: the hint does not work, it goes out again or is changed and tried again for free. One wrong reply: out until the cause is fixed.
+- The browser repairs stay unless a new kind of failure shows up that the old build does not have.
+- Total time is reported, not judged: three pages differ by up to 2.5 times. Nothing here says anything about Claude Code.
