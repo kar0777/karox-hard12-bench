@@ -1,0 +1,147 @@
+diff --git a/src/a2a/server/agent_execution/active_task.py b/src/a2a/server/agent_execution/active_task.py
+index 8cb648b..8571bd4 100644
+--- a/src/a2a/server/agent_execution/active_task.py
++++ b/src/a2a/server/agent_execution/active_task.py
+@@ -36,6 +36,7 @@ Data Flow and Event Handling:
+ from __future__ import annotations
+ 
+ import asyncio
++import contextvars
+ import logging
+ import uuid
+ 
+@@ -468,9 +469,9 @@ class ActiveTask:
+         self._reference_count = 0
+ 
+         # Queue for incoming requests
+-        self._request_queue: AsyncQueue[tuple[RequestContext, uuid.UUID]] = (
+-            create_async_queue()
+-        )
++        self._request_queue: AsyncQueue[
++            tuple[RequestContext, uuid.UUID, contextvars.Context]
++        ] = create_async_queue()
+ 
+     @property
+     def task_id(self) -> str:
+@@ -480,9 +481,16 @@ class ActiveTask:
+     async def enqueue_request(
+         self, request_context: RequestContext
+     ) -> uuid.UUID:
+-        """Enqueues a request for the active task to process."""
++        """Enqueues a request for the active task to process.
++
++        The sender's contextvars are captured so that `AgentExecutor.execute()`
++        runs with the context of the request that delivered it, not with the
++        context of the request that started the producer.
++        """
+         request_id = uuid.uuid4()
+-        await self._request_queue.put((request_context, request_id))
++        await self._request_queue.put(
++            (request_context, request_id, contextvars.copy_context())
++        )
+         return request_id
+ 
+     async def start(
+@@ -573,6 +581,7 @@ class ActiveTask:
+                 (
+                     request_context,
+                     request_id,
++                    sender_context,
+                 ) = await self._request_queue.get()
+                 await self._request_lock.acquire()
+                 # TODO: Should we create task manager every time?
+@@ -607,9 +616,15 @@ class ActiveTask:
+                             _RequestStarted(request_id, request_context),
+                         )
+                     )
+-                    await self._agent_executor.execute(
+-                        request_context, self._event_queue_agent
++                    # Run `execute()` in the sender's context. Awaiting the
++                    # child task keeps cancellation of the producer effective.
++                    execute_task = sender_context.run(
++                        asyncio.create_task,
++                        self._agent_executor.execute(
++                            request_context, self._event_queue_agent
++                        ),
+                     )
++                    await execute_task
+                     logger.debug(
+                         'Producer[%s]: Execution finished successfully',
+                         self._task_id,
+diff --git a/tests/server/agent_execution/test_active_task.py b/tests/server/agent_execution/test_active_task.py
+index 58b9eb8..f66e778 100644
+--- a/tests/server/agent_execution/test_active_task.py
++++ b/tests/server/agent_execution/test_active_task.py
+@@ -1,4 +1,5 @@
+ import asyncio
++import contextvars
+ import logging
+ 
+ from unittest.mock import AsyncMock, Mock, patch
+@@ -1257,3 +1258,66 @@ async def test_subscriber_taps_are_evict_on_full():
+     for t in background:
+         t.cancel()
+     await asyncio.gather(*background, return_exceptions=True)
++
++
++_ACTIVE_TASK_SENDER_TAG: contextvars.ContextVar[str] = contextvars.ContextVar(
++    'active_task_sender_tag', default='unset'
++)
++
++
++@pytest.mark.timeout(5)
++@pytest.mark.asyncio
++async def test_active_task_execute_runs_in_sender_context():
++    """Follow-up requests run `execute()` with their own sender's contextvars.
++
++    The producer is started by the first request. A later request must not
++    inherit the first request's context: `execute()` runs in the context
++    captured when that request was enqueued.
++    """
++    seen: list[str] = []
++    executed = asyncio.Queue[None]()
++
++    async def execute_mock(req: RequestContext, q: EventQueue) -> None:
++        seen.append(_ACTIVE_TASK_SENDER_TAG.get())
++        await executed.put(None)
++
++    agent_executor = Mock(spec=AgentExecutor)
++    agent_executor.execute = AsyncMock(side_effect=execute_mock)
++    task_manager = Mock(spec=TaskManager)
++    task_manager.process = AsyncMock(side_effect=lambda x: x)
++    task_manager.get_task = AsyncMock(return_value=None)
++    task_manager.save_task_event = AsyncMock()
++
++    active_task = ActiveTask(
++        agent_executor=agent_executor,
++        task_id='test-task-id',
++        task_manager=task_manager,
++        push_sender=Mock(spec=PushNotificationSender),
++    )
++
++    async def enqueue_from_request(tag: str, start: bool) -> None:
++        async def submit() -> None:
++            await active_task.enqueue_request(Mock(spec=RequestContext))
++            if start:
++                await active_task.start(
++                    call_context=ServerCallContext(),
++                    create_task_if_missing=True,
++                )
++
++        ctx = contextvars.copy_context()
++        ctx.run(_ACTIVE_TASK_SENDER_TAG.set, tag)
++        await ctx.run(asyncio.create_task, submit())
++
++    try:
++        await enqueue_from_request('request-1', start=True)
++        await asyncio.wait_for(executed.get(), timeout=2)
++        # The consumer normally releases the lock on _RequestCompleted; do it
++        # by hand so the producer can pick up the follow-up request.
++        active_task._request_lock.release()
++
++        await enqueue_from_request('request-2', start=False)
++        await asyncio.wait_for(executed.get(), timeout=2)
++    finally:
++        await active_task.aclose()
++
++    assert seen == ['request-1', 'request-2']

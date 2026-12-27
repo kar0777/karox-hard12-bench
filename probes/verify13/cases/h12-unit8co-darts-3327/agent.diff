@@ -1,0 +1,73 @@
+diff --git a/darts/models/forecasting/sklearn_model.py b/darts/models/forecasting/sklearn_model.py
+index 1a08e7a..ea40958 100644
+--- a/darts/models/forecasting/sklearn_model.py
++++ b/darts/models/forecasting/sklearn_model.py
+@@ -665,6 +665,19 @@ class SKLearnModel(GlobalForecastingModel):
+             Optionally, for probabilistic model with ``likelihood="quantile"``, the desired quantile value. If ``None``
+             and the model uses per-quantile estimators, returns the model predicting the median quantile.
+         """
++        if not 0 <= horizon < self.output_chunk_length:
++            raise_log(
++                ValueError(
++                    f"`horizon` must be `>= 0` and `< output_chunk_length={self.output_chunk_length}`."
++                ),
++            )
++        if not 0 <= target_dim < self.input_dim["target"]:
++            raise_log(
++                ValueError(
++                    f"`target_dim` must be `>= 0`, and `< n_target_components={self.input_dim['target']}`."
++                ),
++            )
++
+         likelihood = self.likelihood
+         if quantile is not None:
+             if not isinstance(likelihood, QuantileRegression):
+@@ -701,19 +714,6 @@ class SKLearnModel(GlobalForecastingModel):
+             )
+             return model
+ 
+-        if not 0 <= horizon < self.output_chunk_length:
+-            raise_log(
+-                ValueError(
+-                    f"`horizon` must be `>= 0` and `< output_chunk_length={self.output_chunk_length}`."
+-                ),
+-            )
+-        if not 0 <= target_dim < self.input_dim["target"]:
+-            raise_log(
+-                ValueError(
+-                    f"`target_dim` must be `>= 0`, and `< n_target_components={self.input_dim['target']}`."
+-                ),
+-            )
+-
+         # when multi_models=True, one model per horizon and target component
+         idx_estimator = (
+             self.multi_models * self.input_dim["target"] * horizon + target_dim
+diff --git a/darts/tests/models/forecasting/test_sklearn_models.py b/darts/tests/models/forecasting/test_sklearn_models.py
+index 004fca5..0cff73e 100644
+--- a/darts/tests/models/forecasting/test_sklearn_models.py
++++ b/darts/tests/models/forecasting/test_sklearn_models.py
+@@ -1867,6 +1867,24 @@ class TestSKLearnModels:
+                 pred_sub_model = sub_model.predict(dummy_feats)[0]
+                 np.testing.assert_array_equal(pred_sub_model, pred_j[i])
+ 
++    def test_get_estimator_native_multioutput_validates_indices(self, caplog):
++        """Index arguments must be validated even when the model is returned directly (native multi-output)."""
++        ts = TimeSeries.from_values(
++            values=np.array([
++                [0, 0, 0, 0, 1],
++                [0, 0, 0, 0, 2],
++            ]).T,
++            columns=["a", "b"],
++        )
++        m = LinearRegressionModel(lags=3, output_chunk_length=2, random_state=1)
++        m.fit(ts["a"])
++        with caplog.at_level(logging.WARNING):
++            est = m.get_estimator(horizon=0, target_dim=0)
++        assert est is m.model
++        for horizon, target_dim in [(-1, 0), (2, 0), (0, -1), (0, 1), (1e7, 1e7)]:
++            with pytest.raises(ValueError):
++                m.get_estimator(horizon=horizon, target_dim=target_dim)
++
+     def test_get_estimator_exceptions(self, caplog):
+         """Check that all the corner-cases are properly covered by the method"""
+         ts = TimeSeries.from_values(

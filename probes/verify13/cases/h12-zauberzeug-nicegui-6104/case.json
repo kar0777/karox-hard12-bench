@@ -1,0 +1,27 @@
+{
+ "args": {
+  "new_tests": [
+   "tests/test_input.py::test_input_with_validation_and_network_latency",
+   "tests/test_input.py::test_input_marks_client_values_as_echo"
+  ],
+  "related_tests": [
+   "tests/test_input.py",
+   "tests/test_number.py",
+   "tests/test_editor.py",
+   "tests/test_color_input.py",
+   "tests/test_date_input.py",
+   "tests/test_time_input.py",
+   "tests/test_binding.py",
+   "tests/test_element.py",
+   "tests/test_outbox.py",
+   "tests/test_select.py",
+   "tests/test_slider.py",
+   "tests/test_dark_mode.py",
+   "tests/test_events.py"
+  ],
+  "timeout": 1500
+ },
+ "recorded_s": 204.7,
+ "slow": true,
+ "wide": false
+}

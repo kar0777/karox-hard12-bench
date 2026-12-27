@@ -1,0 +1,203 @@
+diff --git a/graphistry/compute/gfql/cypher/pattern_where_properties.py b/graphistry/compute/gfql/cypher/pattern_where_properties.py
+index 23c2428..e7075a6 100644
+--- a/graphistry/compute/gfql/cypher/pattern_where_properties.py
++++ b/graphistry/compute/gfql/cypher/pattern_where_properties.py
+@@ -13,7 +13,9 @@ from graphistry.compute.gfql.expr_parser import (
+     ExprNode,
+     GFQLExprParseError,
+     Identifier,
++    Literal,
+     PropertyAccessExpr,
++    SubscriptExpr,
+     walk_expr_nodes,
+ )
+ from graphistry.compute.exceptions import GFQLValidationError
+@@ -21,6 +23,20 @@ from graphistry.compute.exceptions import GFQLValidationError
+ RowExprParser = Callable[..., ExprNode]
+ 
+ 
++def _alias_property_access(node: ExprNode) -> Optional[Tuple[str, str]]:
++    """(alias root, property) for ``alias.prop`` and the constant-string spelling ``alias['prop']``."""
++    if isinstance(node, PropertyAccessExpr) and isinstance(node.value, Identifier):
++        return node.value.name.split(".", 1)[0], node.property
++    if (
++        isinstance(node, SubscriptExpr)
++        and isinstance(node.value, Identifier)
++        and isinstance(node.key, Literal)
++        and isinstance(node.key.value, str)
++    ):
++        return node.value.name.split(".", 1)[0], node.key.value
++    return None
++
++
+ def expr_property_access_node_aliases(
+     expr_text: str,
+     *,
+@@ -44,10 +60,9 @@ def expr_property_access_node_aliases(
+     aliases: Set[str] = set()
+ 
+     def _visit(node: ExprNode) -> None:
+-        if isinstance(node, PropertyAccessExpr) and isinstance(node.value, Identifier):
+-            root = node.value.name.split(".", 1)[0]
+-            if root in alias_targets:
+-                aliases.add(root)
++        access = _alias_property_access(node)
++        if access is not None and access[0] in alias_targets:
++            aliases.add(access[0])
+ 
+     walk_expr_nodes(node, enter=_visit)
+     return aliases
+@@ -76,10 +91,9 @@ def expr_property_access_columns(
+     accessed: Set[Tuple[str, str]] = set()
+ 
+     def _visit(node: ExprNode) -> None:
+-        if isinstance(node, PropertyAccessExpr) and isinstance(node.value, Identifier):
+-            root = node.value.name.split(".", 1)[0]
+-            if root in alias_targets:
+-                accessed.add((root, node.property))
++        access = _alias_property_access(node)
++        if access is not None and access[0] in alias_targets:
++            accessed.add(access)
+ 
+     walk_expr_nodes(node, enter=_visit)
+     return accessed
+diff --git a/graphistry/tests/compute/gfql/cypher/test_subscript_aggregate_parity.py b/graphistry/tests/compute/gfql/cypher/test_subscript_aggregate_parity.py
+new file mode 100644
+index 0000000..ee9d73e
+--- /dev/null
++++ b/graphistry/tests/compute/gfql/cypher/test_subscript_aggregate_parity.py
+@@ -0,0 +1,134 @@
++"""Aggregates over constant-string subscripts must equal their dotted spelling.
++
++``count(a['name'])`` and ``count(a.name)`` read the same property, so every aggregate
++(count, collect, min, max, sum, with and without DISTINCT) must give the same answer
++for both. Before the fix a subscript on a relationship pattern's node alias was not
++counted as a property access, so the property was never attached to the binding rows.
++"""
++import os
++
++import pandas as pd
++import pytest
++
++import graphistry
++from graphistry.compute.exceptions import GFQLUnsupportedError
++
++
++def _tables(engine):
++    nodes = pd.DataFrame({
++        "id": ["n1", "n2", "n3", "n4", "n5", "n6"],
++        "name": ["Alice", "Bob", "Carol", "Dave", "Eve", "Frank"],
++        "age": [30.0, 30.0, 40.0, None, 40.0, 30.0],
++    })
++    edges = pd.DataFrame({
++        "s": ["n1", "n1", "n2", "n3", "n4", "n1"],
++        "d": ["n2", "n3", "n3", "n4", "n5", "n4"],
++        "eid": ["e1", "e2", "e3", "e4", "e5", "e6"],
++        "kind": ["K1", "K1", "K2", "K2", "K3", "K3"],
++    })
++    if engine == "cudf":
++        import cudf
++
++        return cudf.from_pandas(nodes), cudf.from_pandas(edges)
++    if engine in {"polars", "polars-gpu"}:
++        import polars as pl
++
++        return pl.from_pandas(nodes), pl.from_pandas(edges)
++    return nodes, edges
++
++
++def _graph(engine):
++    nodes, edges = _tables(engine)
++    return graphistry.nodes(nodes, "id").edges(edges, "s", "d", edge="eid")
++
++
++def _value(frame):
++    if hasattr(frame, "to_pandas"):
++        frame = frame.to_pandas()
++    rows = frame.to_dict("records")
++    assert len(rows) == 1, rows
++    value = rows[0]["v"]
++    return sorted(value) if isinstance(value, list) else value
++
++
++@pytest.fixture(params=["pandas", "cudf", "polars", "polars-gpu"])
++def engine(request):
++    if request.param == "cudf":
++        pytest.importorskip("cudf")
++        if os.environ.get("TEST_CUDF") != "1":
++            pytest.skip("cudf tests need TEST_CUDF=1")
++    elif request.param == "polars-gpu":
++        pytest.importorskip("cudf_polars")
++        if os.environ.get("TEST_POLARS_GPU") != "1":
++            pytest.skip("requires actual polars-gpu")
++    elif request.param == "polars":
++        pytest.importorskip("polars")
++    return request.param
++
++
++_PATTERNS = [
++    "MATCH (a)-[r]->(b) RETURN {agg} AS v",
++    "MATCH (a), (b) RETURN {agg} AS v",
++]
++
++
++@pytest.mark.parametrize("pattern", _PATTERNS, ids=["relationship", "cartesian"])
++@pytest.mark.parametrize("func,arg,distinct", [
++    ("count", "a", False),
++    ("count", "b", True),
++    ("collect", "a", False),
++    ("collect", "b", True),
++    ("min", "a", False),
++    ("max", "b", False),
++], ids=["count-node", "count-distinct-node", "collect-node", "collect-distinct-node", "min-node", "max-node"])
++def test_subscript_aggregate_matches_dotted_property(engine, pattern, func, arg, distinct):
++    graph = _graph(engine)
++    prefix = "DISTINCT " if distinct else ""
++    results = {}
++    for form, prop in (("subscript", f"{arg}['name']"), ("dotted", f"{arg}.name")):
++        query = pattern.format(agg=f"{func}({prefix}{prop})")
++        try:
++            results[form] = _value(graph.gfql(query, engine=engine)._nodes)
++        except (NotImplementedError, GFQLUnsupportedError):
++            assert engine in {"polars", "polars-gpu"}, query
++            return
++    assert results["subscript"] == results["dotted"], pattern
++
++
++@pytest.mark.parametrize("pattern", _PATTERNS, ids=["relationship", "cartesian"])
++@pytest.mark.parametrize("func", ["sum", "avg"])
++def test_subscript_numeric_aggregate_matches_dotted_property(engine, pattern, func):
++    graph = _graph(engine)
++    results = {}
++    for form, prop in (("subscript", "a['age']"), ("dotted", "a.age")):
++        query = pattern.format(agg=f"{func}({prop})")
++        try:
++            results[form] = _value(graph.gfql(query, engine=engine)._nodes)
++        except (NotImplementedError, GFQLUnsupportedError):
++            assert engine in {"polars", "polars-gpu"}, query
++            return
++    assert results["subscript"] == pytest.approx(results["dotted"]), pattern
++
++
++def test_relationship_subscript_aggregate_matches_dotted_property(engine):
++    graph = _graph(engine)
++    results = {}
++    for form, prop in (("subscript", "r['kind']"), ("dotted", "r.kind")):
++        query = f"MATCH (a)-[r]->(b) RETURN collect({prop}) AS v"
++        try:
++            results[form] = _value(graph.gfql(query, engine=engine)._nodes)
++        except (NotImplementedError, GFQLUnsupportedError):
++            assert engine in {"polars", "polars-gpu"}, query
++            return
++    assert results["subscript"] == results["dotted"] == ["K1", "K1", "K2", "K2", "K3", "K3"]
++
++
++def test_subscript_count_matches_hand_computed_value(engine):
++    """Hand-computed on the fixture: six relationships, each with a named source node."""
++    graph = _graph(engine)
++    try:
++        value = _value(graph.gfql("MATCH (a)-[r]->(b) RETURN count(a['name']) AS v", engine=engine)._nodes)
++    except (NotImplementedError, GFQLUnsupportedError):
++        assert engine in {"polars", "polars-gpu"}
++        return
++    assert value == 6

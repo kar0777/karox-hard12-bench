@@ -1,0 +1,15 @@
+{
+ "args": {
+  "new_tests": [
+   "darts/tests/models/forecasting/test_sklearn_models.py::TestSKLearnModels::test_get_estimator_native_multioutput_validates_indices"
+  ],
+  "related_tests": [
+   "darts/tests/models/forecasting/test_sklearn_models.py",
+   "darts/tests/models/forecasting/test_classifier_model.py"
+  ],
+  "timeout": 1500
+ },
+ "recorded_s": 217.5,
+ "slow": true,
+ "wide": false
+}

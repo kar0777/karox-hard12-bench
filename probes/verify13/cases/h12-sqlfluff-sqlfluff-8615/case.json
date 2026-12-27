@@ -1,0 +1,20 @@
+{
+ "args": {
+  "new_tests": [
+   "test/core/linter/fix_test.py::test__fix__jinja_token_spanning_block_tag_keeps_source_text"
+  ],
+  "related_tests": [
+   "test"
+  ],
+  "pytest_args": [
+   "-n",
+   "4",
+   "-p",
+   "no:cacheprovider"
+  ],
+  "timeout": 1500
+ },
+ "recorded_s": 60.3,
+ "slow": true,
+ "wide": true
+}

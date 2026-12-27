@@ -1,0 +1,20 @@
+{
+ "args": {
+  "new_tests": [
+   "test/test_lopf_piecewise_costs.py::TestPiecewiseCostsResults::test_multi_invest_piecewise_marginal_cost_matches_plain"
+  ],
+  "related_tests": [
+   "test/test_lopf_piecewise_costs.py",
+   "test/test_optimization_piecewise.py",
+   "test/test_add_piecewise.py",
+   "test/test_lopf_piecewise_efficiency.py",
+   "test/test_lopf_multiinvest.py",
+   "test/test_lopf_unit_commitment.py",
+   "test/test_lopf_rolling_horizon.py"
+  ],
+  "timeout": 1500
+ },
+ "recorded_s": 351.9,
+ "slow": true,
+ "wide": false
+}

@@ -1,0 +1,15 @@
+{
+ "args": {
+  "new_tests": [
+   "toqito/rand/tests/test_generate_random_independent_vectors.py"
+  ],
+  "related_tests": [
+   "toqito/rand/tests"
+  ],
+  "workdir": "/testbed",
+  "timeout": 1500
+ },
+ "recorded_s": 2.1,
+ "slow": false,
+ "wide": true
+}

@@ -1,0 +1,200 @@
+diff --git a/nicegui/elements/editor.js b/nicegui/elements/editor.js
+index 96678dd..32573d0 100644
+--- a/nicegui/elements/editor.js
++++ b/nicegui/elements/editor.js
+@@ -22,6 +22,7 @@ export default {
+   },
+   watch: {
+     value(newValue) {
++      if (newValue === this.inputValue) return; // avoid blocking emissions for redundant updates
+       this.emitting = false;
+       this.inputValue = newValue;
+       this.$nextTick(() => (this.emitting = true));
+diff --git a/nicegui/elements/input.js b/nicegui/elements/input.js
+index 6bebd0f..6dc7db5 100644
+--- a/nicegui/elements/input.js
++++ b/nicegui/elements/input.js
+@@ -33,6 +33,7 @@ export default {
+   },
+   watch: {
+     value(newValue) {
++      if (newValue === this.inputValue) return; // avoid blocking emissions for redundant updates
+       this.emitting = false;
+       this.inputValue = newValue;
+       this.$nextTick(() => (this.emitting = true));
+diff --git a/nicegui/elements/mixins/value_element.py b/nicegui/elements/mixins/value_element.py
+index 85d6286..8d92059 100644
+--- a/nicegui/elements/mixins/value_element.py
++++ b/nicegui/elements/mixins/value_element.py
+@@ -26,6 +26,16 @@ class ValueElement(Element, Generic[ValueT]):
+     if TYPE_CHECKING:
+         value: ValueT  # type: ignore[assignment,no-redef]  # BindableProperty descriptor can't propagate generic type
+ 
++    _value_from_client: bool = False
++    '''Whether the current value has been received from the client and has not been set on the server since.
++
++    Such values are echoed back to the client within element updates triggered by other prop changes.
++    The client must not apply them, otherwise input typed in the meantime would be overwritten (see #6054).
++    '''
++
++    _handling_client_update: bool = False
++    '''Whether a value is currently being set by an event received from the client.'''
++
+     def __init__(self, *,
+                  value: ValueT,
+                  on_value_change: Handler[ValueChangeEventArguments[ValueT]] | None = None,
+@@ -44,7 +54,9 @@ class ValueElement(Element, Generic[ValueT]):
+ 
+         def handle_change(e: GenericEventArguments) -> None:
+             self._send_update_on_value_change = self.LOOPBACK is True
++            self._handling_client_update = self.LOOPBACK is False
+             self.set_value(self._event_args_to_value(e))
++            self._handling_client_update = False
+             self._send_update_on_value_change = True
+         self.on(f'update:{self.VALUE_PROP}', handle_change, [None], throttle=throttle)
+ 
+@@ -130,6 +142,8 @@ class ValueElement(Element, Generic[ValueT]):
+         return self
+ 
+     def _handle_value_change(self, value: Any) -> None:
++        self._value_from_client = self._handling_client_update
++        self._handling_client_update = False
+         previous_value = self._props.get(self.VALUE_PROP)
+         with self._props.suspend_updates():
+             self._props[self.VALUE_PROP] = self._value_to_model_value(value)
+@@ -149,3 +163,10 @@ class ValueElement(Element, Generic[ValueT]):
+ 
+     def _value_to_event_value(self, value: Any) -> ValueT:
+         return value
++
++    def _to_dict(self) -> dict[str, Any]:
++        data = super()._to_dict()
++        if self._value_from_client:
++            # NOTE: tell the client that the value prop is an echo of its own state
++            data['echo'] = self.VALUE_PROP
++        return data
+diff --git a/nicegui/elements/number.py b/nicegui/elements/number.py
+index bf5ad24..e16dd2e 100644
+--- a/nicegui/elements/number.py
++++ b/nicegui/elements/number.py
+@@ -140,6 +140,9 @@ class Number(LabelElement, ValidationElement[float | None], DisableableElement):
+         if self.precision is not None:
+             value = float(round(value, self.precision))
+         self.value = float(self.format % value) if self.format else value
++        # NOTE: the sanitized value may be reformatted without changing its numeric value,
++        #       so the client needs to apply it even if it just echoed its own input back to us (see #6054)
++        self._value_from_client = False
+         self.update()
+ 
+     def _event_args_to_value(self, e: GenericEventArguments) -> float | None:
+diff --git a/nicegui/static/nicegui.js b/nicegui/static/nicegui.js
+index 0cd9657..1bd4ff0 100644
+--- a/nicegui/static/nicegui.js
++++ b/nicegui/static/nicegui.js
+@@ -274,6 +274,10 @@ function renderRecursively(elements, id, propsContext) {
+       throttle(delayed_emitter, event.throttle, event.leading_events, event.trailing_events, event.listener_id);
+       if (element.props["loopback"] === False && event.type == "update:modelValue") {
+         element.props["model-value"] = args;
++      } else if (element.props["loopback"] === False && event.type == "update:value") {
++        // NOTE: track the typed value, so an echo of it in a later element update doesn't overwrite input
++        // the user has typed in the meantime (#6054)
++        element.props["value"] = args[0];
+       }
+     };
+ 
+@@ -505,6 +509,11 @@ function createApp(elements, options) {
+               continue;
+             }
+             replaceUndefinedAttributes(element);
++            if (element.echo && this.elements[id]) {
++              // NOTE: the value originated from this client and may be outdated, because the user kept typing.
++              // Keep the value the client already knows to avoid losing input (#6054).
++              element.props[element.echo] = this.elements[id].props[element.echo];
++            }
+             this.elements[id] = element;
+           }
+ 
+diff --git a/tests/test_input.py b/tests/test_input.py
+index b44e6a8..b9ceac7 100644
+--- a/tests/test_input.py
++++ b/tests/test_input.py
+@@ -1,12 +1,13 @@
+ import asyncio
++import json
+ from typing import Literal
+ 
+ import pytest
+ from selenium.webdriver.common.by import By
+ from selenium.webdriver.common.keys import Keys
+ 
+-from nicegui import ui
+-from nicegui.testing import Screen
++from nicegui import Client, background_tasks, ui
++from nicegui.testing import Screen, User
+ 
+ 
+ def test_input(screen: Screen):
+@@ -256,3 +257,63 @@ def test_prefix_and_suffix(screen: Screen):
+     screen.click('Change')
+     screen.should_contain('NewPrefix')
+     screen.should_contain('NewSuffix')
++
++
++def test_input_with_validation_and_network_latency(screen: Screen, monkeypatch: pytest.MonkeyPatch):
++    """Typing quickly in a validated input must not lose characters, even with high network latency (see #6054)."""
++    input_ = None
++    handle_event_without_latency = Client.handle_event
++
++    def handle_event_with_latency(self: Client, msg: dict) -> None:
++        async def handle_delayed() -> None:
++            await asyncio.sleep(0.3)  # simulate network latency between browser and server
++            handle_event_without_latency(self, msg)
++        background_tasks.create(handle_delayed(), name='delayed event')
++
++    monkeypatch.setattr(Client, 'handle_event', handle_event_with_latency)
++
++    @ui.page('/')
++    def page():
++        nonlocal input_
++        input_ = ui.input('Name', validation=lambda v: 'Too short' if len(v) < 5 else None)
++
++    screen.open('/')
++    element = screen.selenium.find_element(By.XPATH, '//*[@aria-label="Name"]')
++    for char in 'abcdefgh':
++        element.send_keys(char)
++        screen.wait(0.05)
++    screen.wait(1.0)
++
++    assert element.get_attribute('value') == 'abcdefgh'
++    assert input_.value == 'abcdefgh'
++    screen.should_not_contain('Too short')
++
++    input_.value = 'Pete'  # NOTE: changes made on the server must still be applied on the client
++    screen.wait(0.5)
++    assert element.get_attribute('value') == 'Pete'
++    assert input_.value == 'Pete'
++
++
++async def test_input_marks_client_values_as_echo(user: User):
++    """Values received from the client are flagged in element updates, so the client does not reapply them (see #6054)."""
++    @ui.page('/')
++    def page():
++        ui.input('Name', validation=lambda v: 'Too short' if len(v) < 5 else None)
++
++    await user.open('/')
++    element = next(iter(user.find(ui.input).elements))
++    listener = next(listener for listener in element._event_listeners.values()  # pylint: disable=protected-access
++                    if listener.type == 'update:value')
++
++    user.client.handle_event({
++        'id': element.id,
++        'client_id': user.client.id,
++        'listener_id': listener.id,
++        'args': [json.dumps('abc')],
++    })
++    assert element.value == 'abc'
++    assert element.error == 'Too short'
++    assert element._to_dict()['echo'] == 'value'  # pylint: disable=protected-access
++
++    element.value = 'abcdef'  # NOTE: values set on the server must reach the client
++    assert 'echo' not in element._to_dict()  # pylint: disable=protected-access

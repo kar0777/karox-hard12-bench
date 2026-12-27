@@ -1,0 +1,14 @@
+{
+ "args": {
+  "new_tests": [
+   "test/core/test_dataarray.py::test_isel_edge_centered_without_face_edge_connectivity"
+  ],
+  "related_tests": [
+   "test"
+  ],
+  "timeout": 1500
+ },
+ "recorded_s": 105.7,
+ "slow": true,
+ "wide": true
+}

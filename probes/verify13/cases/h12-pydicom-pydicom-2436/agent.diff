@@ -1,0 +1,61 @@
+diff --git a/src/pydicom/dataelem.py b/src/pydicom/dataelem.py
+index 41ea666..2b7a6a6 100644
+--- a/src/pydicom/dataelem.py
++++ b/src/pydicom/dataelem.py
+@@ -377,15 +377,16 @@ class DataElement:  # noqa: PLW1641
+                     json_element["InlineBinary"] = encoded_value
+         elif self.VR == VR_.SQ:
+             # recursive call to get sequence item JSON dicts
+-            value = [
+-                ds.to_json(
+-                    bulk_data_element_handler=bulk_data_element_handler,
+-                    bulk_data_threshold=bulk_data_threshold,
+-                    dump_handler=lambda d: d,
+-                )
+-                for ds in self.value
+-            ]
+-            json_element["Value"] = value
++            if not self.is_empty:
++                value = [
++                    ds.to_json(
++                        bulk_data_element_handler=bulk_data_element_handler,
++                        bulk_data_threshold=bulk_data_threshold,
++                        dump_handler=lambda d: d,
++                    )
++                    for ds in self.value
++                ]
++                json_element["Value"] = value
+         elif self.VR == VR_.PN:
+             if not self.is_empty:
+                 elem_value = []
+diff --git a/tests/test_json.py b/tests/test_json.py
+index 54d42cd..e9d79e3 100644
+--- a/tests/test_json.py
++++ b/tests/test_json.py
+@@ -408,6 +408,26 @@ class TestSequence:
+         ds2 = Dataset.from_json(ds.to_json())
+         assert ds == ds2
+ 
++    def test_empty_sequence_to_json(self):
++        """An empty sequence is present but has no "Value" key."""
++        ds = Dataset()
++        ds.ReferencedImageSequence = []
++        ds.PatientName = ""
++
++        assert json.loads(ds.to_json()) == {
++            "00081140": {"vr": "SQ"},
++            "00100010": {"vr": "PN"},
++        }
++        assert ds == Dataset.from_json(ds.to_json())
++
++    def test_empty_sequence_item_to_json(self):
++        """A sequence with a single empty item keeps its "Value"."""
++        ds = Dataset()
++        ds.ReferencedImageSequence = [Dataset()]
++
++        assert json.loads(ds.to_json()) == {"00081140": {"vr": "SQ", "Value": [{}]}}
++        assert ds == Dataset.from_json(ds.to_json())
++
+ 
+ class TestBinary:
+     @pytest.mark.parametrize("vr", ["OB", "OW"])

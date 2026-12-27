@@ -18,3 +18,10 @@ tests do not notice them. A break counts when b10's run says FAILED. Caught = b1
 Fewer than 15 counted breaks on tasks that ended early: part 2 is reported, not decided.
 
 **What it cannot show:** what a model does with the shorter answer (separate live run on the free GLM lane), and planted breaks are not real ones.
+
+## Result (run 52120129834, 36 of 37 cases, 1 void: patch does not apply), read 2026-12-27: NOT GO, clause 3 missed
+Clause 1 holds (one difference the other way: nicegui-5946, a flaky test failed b10 only). Clause 2 holds: 21 slow tasks 1936 s against 3190 (0.61),
+fast 1.03. Clause 3: all 63 of 66 (95.5%), but 16 of 18 (89%, bar 90%) where b11 ended early. The three: nicegui-5946 m4 is that flaky test;
+graphistry-2386 m3 is a true miss (1 failing test of 18976); a2a-1317 m3 is a hang: b10 lost all results and said FAILED, b11 kept them and said "passed as
+far as it ran" - a fault of b11. Repaired in dev2: a test running at the time limit is asked on the original code and alone; test files in a directory
+named as the changed file's come early (general convention, but found on this miss: so it is judged on new breaks, verify13).

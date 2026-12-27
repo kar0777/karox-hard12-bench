@@ -1,0 +1,192 @@
+diff --git a/nicegui/event.py b/nicegui/event.py
+index 6c0574a..418cc31 100644
+--- a/nicegui/event.py
++++ b/nicegui/event.py
+@@ -4,7 +4,7 @@ import asyncio
+ import inspect
+ import weakref
+ from collections.abc import Awaitable, Callable
+-from contextlib import nullcontext
++from contextlib import AbstractContextManager, nullcontext
+ from dataclasses import dataclass
+ from typing import Any, ClassVar, Generic
+ from weakref import WeakSet
+@@ -27,14 +27,19 @@ class Callback(Generic[P]):
+     line: int
+     slot: weakref.ref[Slot] | None = None
+ 
++    @property
++    def slot_context(self) -> AbstractContextManager:
++        """Return the context manager of the slot the callback was subscribed in."""
++        return (self.slot and self.slot()) or nullcontext()
++
+     def run(self, *args: P.args, **kwargs: P.kwargs) -> Any:
+         """Run the callback."""
+-        with (self.slot and self.slot()) or nullcontext():
++        with self.slot_context:
+             return self.func(*args, **kwargs) if self.expect_args else self.func()  # type: ignore[call-arg]
+ 
+     async def await_result(self, result: Awaitable) -> Any:
+         """Await the result of the callback."""
+-        with (self.slot and self.slot()) or nullcontext():
++        with self.slot_context:
+             return await result
+ 
+ 
+@@ -135,7 +140,11 @@ def _invoke_and_forget(callback: Callback[P], *args: P.args, **kwargs: P.kwargs)
+     try:
+         result = callback.run(*args, **kwargs)
+         if helpers.should_await(result):
+-            background_tasks.create_or_defer(callback.await_result(result), name=f'{callback.filepath}:{callback.line}')
++            # NOTE: exceptions of async callbacks need to be handled while the slot is still entered,
++            #   otherwise the client cannot be resolved in the task's done callback
++            background_tasks.create_or_defer(
++                helpers.await_with_context_and_handle_exceptions(result, callback.slot_context),
++                name=f'{callback.filepath}:{callback.line}')
+     except Exception as e:
+         core.app.handle_exception(e)
+ 
+diff --git a/nicegui/events.py b/nicegui/events.py
+index 12627fc..c463485 100644
+--- a/nicegui/events.py
++++ b/nicegui/events.py
+@@ -439,7 +439,7 @@ def handle_event(handler: Handler[EventT] | None, arguments: EventT) -> None:
+     The handler is called within the context of the parent slot of the sender.
+     If the handler returns an awaitable, it is scheduled as a background task.
+     If the handler expects arguments, the arguments are passed to the handler.
+-    Exceptions are caught and handled globally.
++    Exceptions are caught and passed to the exception handlers of the sender's client and the app.
+ 
+     :param handler: the event handler
+     :param arguments: the event arguments
+@@ -459,6 +459,9 @@ def handle_event(handler: Handler[EventT] | None, arguments: EventT) -> None:
+             else:
+                 result = cast(Callable[[], Any], handler)()
+         if helpers.should_await(result):
+-            background_tasks.create_or_defer(helpers.await_with_context(result, parent_slot), name=str(handler))
++            # NOTE: exceptions of async handlers need to be handled while the slot is still entered,
++            #   otherwise the client cannot be resolved in the task's done callback
++            background_tasks.create_or_defer(
++                helpers.await_with_context_and_handle_exceptions(result, parent_slot), name=str(handler))
+     except Exception as e:
+         core.app.handle_exception(e)
+diff --git a/nicegui/helpers/__init__.py b/nicegui/helpers/__init__.py
+index 21a50a4..cd8b482 100644
+--- a/nicegui/helpers/__init__.py
++++ b/nicegui/helpers/__init__.py
+@@ -4,6 +4,7 @@ from .elements import require_top_level_layout
+ from .files import hash_file_path, is_file
+ from .functions import (
+     await_with_context,
++    await_with_context_and_handle_exceptions,
+     expects_arguments,
+     is_coroutine_function,
+     normalize_lifecycle_handler,
+@@ -15,6 +16,7 @@ from .warnings import warn_once
+ 
+ __all__ = [
+     'await_with_context',
++    'await_with_context_and_handle_exceptions',
+     'event_type_to_camel_case',
+     'expects_arguments',
+     'hash_file_path',
+diff --git a/nicegui/helpers/functions.py b/nicegui/helpers/functions.py
+index b1110fd..200e87c 100644
+--- a/nicegui/helpers/functions.py
++++ b/nicegui/helpers/functions.py
+@@ -6,6 +6,7 @@ from contextlib import AbstractContextManager
+ from inspect import Parameter, signature
+ from typing import Any, TypeGuard, TypeVar
+ 
++from .. import core
+ from ..awaitable_response import AwaitableResponse
+ from .warnings import warn_once
+ 
+@@ -53,6 +54,24 @@ async def await_with_context(awaitable: Awaitable[_T], context: AbstractContextM
+         return await awaitable
+ 
+ 
++async def await_with_context_and_handle_exceptions(awaitable: Awaitable[_T],
++                                                   context: AbstractContextManager) -> None:
++    """Await an awaitable within a context manager and handle exceptions via ``app.handle_exception``.
++
++    In contrast to ``await_with_context``, exceptions are not propagated to the surrounding task,
++    but handled while the context is still entered. This is necessary because task done callbacks
++    run outside of the task's slot stack, where the client cannot be resolved anymore.
++
++    :param awaitable: the awaitable to await
++    :param context: the context manager to enter while awaiting
++    """
++    with context:
++        try:
++            await awaitable
++        except Exception as e:
++            core.app.handle_exception(e)
++
++
+ def normalize_lifecycle_handler(handler: Callable[..., Any] | Awaitable[Any], registration: str) -> Callable[..., Any]:
+     """Normalize lifecycle handler registration for callable-only and deprecated-awaitable paths."""
+     if callable(handler):
+diff --git a/tests/test_event.py b/tests/test_event.py
+index cef2222..2a81ef8 100644
+--- a/tests/test_event.py
++++ b/tests/test_event.py
+@@ -86,6 +86,25 @@ async def test_exception_during_emit(user: User, caplog: pytest.LogCaptureFixtur
+     caplog.records.pop(0)
+ 
+ 
++async def test_exception_in_async_handler_during_emit(user: User, caplog: pytest.LogCaptureFixture):
++    event = Event()
++
++    @ui.page('/')
++    def page():
++        @event.subscribe
++        async def handler():
++            raise RuntimeError('exception in async handler')
++
++        ui.button('Click me', on_click=event.emit)
++        ui.on_exception(lambda e: ui.notify(f'An error occurred: {e}'))
++
++    await user.open('/')
++    user.find('Click me').click()
++    await user.should_see('An error occurred: exception in async handler')
++    assert len(caplog.records) == 1 and 'exception in async handler' in caplog.records[0].message
++    caplog.records.clear()
++
++
+ async def test_exception_during_call(user: User):
+     event = Event()
+     event.subscribe(lambda: print(1 / 0))
+diff --git a/tests/test_page.py b/tests/test_page.py
+index f18cc3a..8007b7d 100644
+--- a/tests/test_page.py
++++ b/tests/test_page.py
+@@ -166,6 +166,28 @@ def test_exception_after_connected(screen: Screen):
+     assert exceptions, 'in-page exception should be caught by ui.on_exception'
+ 
+ 
++async def test_exception_from_async_event_handler(user: User, caplog: pytest.LogCaptureFixture):
++    @ui.page('/')
++    def page():
++        async def raise_async():
++            raise RuntimeError('exception in async handler')
++
++        def raise_sync():
++            raise RuntimeError('exception in sync handler')
++
++        ui.button('raise error in async handler', on_click=raise_async)
++        ui.button('raise error in sync handler', on_click=raise_sync)
++        ui.on_exception(lambda e: ui.notify(f'An error occurred: {e}'))
++
++    await user.open('/')
++    user.find('raise error in async handler').click()
++    await user.should_see('An error occurred: exception in async handler')
++    user.find('raise error in sync handler').click()
++    await user.should_see('An error occurred: exception in sync handler')
++    assert len(caplog.records) == 2
++    caplog.records.clear()
++
++
+ def test_api_exception(screen: Screen):
+     @app.get('/')
+     def api_exception():

@@ -1,0 +1,14 @@
+{
+ "args": {
+  "new_tests": [
+   "tests/test_union_drawer_dedup.py"
+  ],
+  "related_tests": [
+   "tests"
+  ],
+  "timeout": 1500
+ },
+ "recorded_s": 54.2,
+ "slow": true,
+ "wide": true
+}

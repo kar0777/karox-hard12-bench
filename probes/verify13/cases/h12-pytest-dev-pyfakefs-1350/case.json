@@ -1,0 +1,14 @@
+{
+ "args": {
+  "new_tests": [
+   "pyfakefs/tests/fake_filesystem_test.py::WindowsSimulatedPathFunctionsTest"
+  ],
+  "related_tests": [
+   "pyfakefs/tests"
+  ],
+  "timeout": 1500
+ },
+ "recorded_s": 4.5,
+ "slow": false,
+ "wide": true
+}

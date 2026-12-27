@@ -1,0 +1,232 @@
+diff --git a/toqito/rand/__init__.py b/toqito/rand/__init__.py
+index f3d40e1..4a3896f 100644
+--- a/toqito/rand/__init__.py
++++ b/toqito/rand/__init__.py
+@@ -9,3 +9,4 @@ from toqito.rand.random_states import random_states
+ from toqito.rand.random_circulant_gram_matrix import random_circulant_gram_matrix
+ from toqito.rand.random_orthonormal_basis import random_orthonormal_basis
+ from toqito.rand.random_psd_operator import random_psd_operator
++from toqito.rand.generate_random_independent_vectors import generate_random_independent_vectors
+diff --git a/toqito/rand/generate_random_independent_vectors.py b/toqito/rand/generate_random_independent_vectors.py
+new file mode 100644
+index 0000000..e729c27
+--- /dev/null
++++ b/toqito/rand/generate_random_independent_vectors.py
+@@ -0,0 +1,99 @@
++"""Generates a set of linearly independent random vectors."""
++
++import numpy as np
++
++
++def generate_random_independent_vectors(
++    num_vectors: int, dim: int, is_real: bool = True, seed: int | None = None
++) -> list[np.ndarray]:
++    r"""Generate a set of linearly independent random vectors.
++
++    This function generates a random collection of linearly independent (possibly complex) vectors.
++
++    The entries of the vectors are sampled independently from the standard normal distribution
++    using ``numpy``'s ``default_rng``. If ``is_real`` is `False`, an imaginary part is sampled in
++    the same way and added with the factor \(i\); otherwise the vectors are real.
++
++    A collection of \(n\) vectors can only be linearly independent in a vector space of dimension
++    \(d\) when \(n \leq d\). As the entries are drawn from a continuous distribution, a randomly
++    drawn collection is linearly independent with probability one, but a rank check is performed
++    nonetheless to guarantee that the returned vectors are indeed linearly independent.
++
++    Args:
++        num_vectors: The number of vectors to generate.
++        dim: The dimension of the vector space.
++        is_real: Boolean denoting whether the returned vectors will have all real entries or not.
++            Default is `True`.
++        seed: A seed used to instantiate numpy's random number generator.
++
++    Returns:
++        A list of `num_vectors` column vectors, each of dimension `dim`, that are linearly
++        independent.
++
++    Raises:
++        ValueError: If `num_vectors` is greater than `dim`.
++
++    Examples:
++        We may generate a set of linearly independent random vectors. For instance, here is an
++        example where we generate \(3\) linearly independent vectors in \(\mathbb{R}^4\).
++
++        ```python exec="1" source="above" result="text"
++        from toqito.rand import generate_random_independent_vectors
++
++        vectors = generate_random_independent_vectors(3, 4)
++
++        print(f"Number of vectors: {len(vectors)}")
++        print(f"Shape of each vector: {vectors[0].shape}")
++        ```
++
++        We can verify that the generated vectors are indeed linearly independent using the
++        `is_linearly_independent` function from `|toqito⟩` as follows.
++
++        ```python exec="1" source="above" result="text"
++        from toqito.matrix_props import is_linearly_independent
++        from toqito.rand import generate_random_independent_vectors
++
++        vectors = generate_random_independent_vectors(3, 4)
++
++        print(is_linearly_independent(vectors))
++        ```
++
++        It is also possible to generate vectors with complex entries by setting `is_real` to
++        `False`.
++
++        ```python exec="1" source="above" result="text"
++        from toqito.rand import generate_random_independent_vectors
++
++        vectors = generate_random_independent_vectors(2, 4, is_real=False)
++
++        print(vectors)
++        ```
++
++        We can also pass a seed to this function for reproducibility.
++
++        ```python exec="1" source="above" result="text"
++        from toqito.rand import generate_random_independent_vectors
++
++        vectors = generate_random_independent_vectors(2, 4, seed=42)
++
++        print(vectors)
++        ```
++
++    """
++    if num_vectors > dim:
++        raise ValueError("Cannot have more independent vectors than the dimension of the space.")
++
++    gen = np.random.default_rng(seed=seed)
++
++    # Keep generating until we get a matrix with independent columns.
++    while True:
++        if is_real:
++            # Generate a random real matrix.
++            mat = gen.standard_normal((dim, num_vectors))
++        else:
++            # Generate a random complex matrix: real + i*imag.
++            mat = gen.standard_normal((dim, num_vectors)) + 1j * gen.standard_normal((dim, num_vectors))
++
++        # Check that the rank equals num_vectors.
++        if np.linalg.matrix_rank(mat) == num_vectors:
++            return [mat[:, i].reshape(-1, 1) for i in range(num_vectors)]
+diff --git a/toqito/rand/tests/test_generate_random_independent_vectors.py b/toqito/rand/tests/test_generate_random_independent_vectors.py
+new file mode 100644
+index 0000000..1289349
+--- /dev/null
++++ b/toqito/rand/tests/test_generate_random_independent_vectors.py
+@@ -0,0 +1,112 @@
++"""Test generate_random_independent_vectors."""
++
++import numpy as np
++import pytest
++from numpy.testing import assert_allclose
++
++from toqito.matrix_props import is_linearly_independent
++from toqito.rand import generate_random_independent_vectors
++
++
++@pytest.mark.parametrize("is_real", [False, True])
++@pytest.mark.parametrize(
++    "num_vectors, dim",
++    [
++        # Test with a single vector in a one-dimensional space.
++        (1, 1),
++        # Test with a single vector of higher dimension.
++        (1, 4),
++        # Test with multiple vectors of the same dimension.
++        (2, 2),
++        # Test with multiple vectors of higher dimension.
++        (2, 5),
++        # Test with as many vectors as the dimension of the space allows.
++        (4, 4),
++    ],
++)
++def test_generate_random_independent_vectors(num_vectors, dim, is_real):
++    """Test that the generated vectors form a linearly independent set."""
++    vectors = generate_random_independent_vectors(num_vectors, dim, is_real=is_real)
++
++    # Ensure the number of vectors generated is as expected.
++    assert len(vectors) == num_vectors
++
++    # Ensure each vector has the expected dimension.
++    for vector in vectors:
++        assert vector.shape == (dim, 1)
++
++    # Ensure the generated vectors are indeed linearly independent.
++    assert is_linearly_independent(vectors)
++
++
++@pytest.mark.parametrize(
++    "num_vectors, dim, is_real, expected",
++    [
++        (1, 2, True, np.array([[-0.98912135], [-0.36778665]])),
++        (2, 2, True, np.array([[-0.98912135], [1.28792526]])),
++        (1, 2, False, np.array([[-0.98912135 + 1.28792526j], [-0.36778665 + 0.19397442j]])),
++    ],
++)
++def test_seed(num_vectors, dim, is_real, expected):
++    """Test that the function returns the expected output when seeded."""
++    vectors = generate_random_independent_vectors(num_vectors, dim, is_real=is_real, seed=123)
++    assert_allclose(vectors[0], expected)
++
++
++def test_generate_random_independent_vectors_real_entries():
++    """Test that the returned vectors have real entries when is_real=True."""
++    vectors = generate_random_independent_vectors(3, 4, is_real=True)
++    for vector in vectors:
++        assert not np.iscomplexobj(vector)
++
++
++def test_generate_random_independent_vectors_complex_entries():
++    """Test that the returned vectors have complex entries when is_real=False."""
++    vectors = generate_random_independent_vectors(3, 4, is_real=False)
++    for vector in vectors:
++        assert np.iscomplexobj(vector)
++        assert np.any(vector.imag != 0)
++
++
++def test_generate_random_independent_vectors_reproducible():
++    """Test that seeding the function yields reproducible output."""
++    vectors_1 = generate_random_independent_vectors(3, 5, seed=42)
++    vectors_2 = generate_random_independent_vectors(3, 5, seed=42)
++    for vector_1, vector_2 in zip(vectors_1, vectors_2):
++        assert_allclose(vector_1, vector_2)
++
++    # Seeding with a different value should (almost surely) yield different vectors.
++    vectors_3 = generate_random_independent_vectors(3, 5, seed=7)
++    assert not np.array_equal(vectors_1[0], vectors_3[0])
++
++
++def test_num_vectors_greater_than_dim():
++    """Test that an error is raised when the number of vectors exceeds the dimension."""
++    with pytest.raises(ValueError, match="Cannot have more independent vectors than the dimension"):
++        generate_random_independent_vectors(4, 3)
++
++
++def test_rank_deficient_matrix_is_regenerated(monkeypatch):
++    """Test that a rank-deficient draw is regenerated until the columns are independent."""
++
++    class FakeRng:
++        """Fake random number generator that first returns a rank-deficient matrix."""
++
++        def __init__(self):
++            self.calls = 0
++
++        def standard_normal(self, size):
++            """Return a rank-deficient matrix on the first call and an identity matrix afterwards."""
++            self.calls += 1
++            if self.calls == 1:
++                return np.array([[1.0, 2.0], [2.0, 4.0]])
++            return np.array([[1.0, 0.0], [0.0, 1.0]])
++
++    fake_rng = FakeRng()
++    monkeypatch.setattr(np.random, "default_rng", lambda seed=None: fake_rng)
++
++    vectors = generate_random_independent_vectors(2, 2, is_real=True)
++
++    # The first draw was rank-deficient, so a second draw was required.
++    assert fake_rng.calls == 2
++    assert is_linearly_independent(vectors)

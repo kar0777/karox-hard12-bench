@@ -1,0 +1,115 @@
+diff --git a/pypsa/optimization/piecewise.py b/pypsa/optimization/piecewise.py
+index 245440a..b40ec83 100644
+--- a/pypsa/optimization/piecewise.py
++++ b/pypsa/optimization/piecewise.py
+@@ -11,6 +11,7 @@ import warnings
+ from dataclasses import dataclass, field
+ from typing import TYPE_CHECKING, Any, Literal
+ 
++import numpy as np
+ import pandas as pd
+ import xarray as xr
+ from linopy import Model, Slopes, Variable, breakpoints
+@@ -205,11 +206,20 @@ def define_piecewise(
+         mask_kwargs = (
+             {"mask": valid.sel(name=names)} if SUPPORTS_BREAKPOINT_MASK else {}
+         )
++        y_expr = y_var.sel(name=names)
++        x_expr = x_var.sel(name=names)
+         with warnings.catch_warnings():
+             warnings.filterwarnings("ignore", category=EvolvingAPIWarning)
+             formulation = m.add_piecewise_formulation(
+-                (y_var.sel(name=names), y_breakpoints.sel(name=names), opt_sign),
+-                (x_var.sel(name=names), x_breakpoints.sel(name=names)),
++                (
++                    y_expr,
++                    _broadcast_tuple_dims(y_breakpoints.sel(name=names), y_expr),
++                    opt_sign,
++                ),
++                (
++                    x_expr,
++                    _broadcast_tuple_dims(x_breakpoints.sel(name=names), x_expr),
++                ),
+                 **mask_kwargs,
+                 method=opt_method,
+                 name=aux,
+@@ -365,6 +375,37 @@ def _scale_rows(
+             con.scaling = row
+ 
+ 
++def _is_tuple_index(index: pd.Index | None) -> bool:
++    """Whether the labels of ``index`` are tuples."""
++    if index is None:
++        return False
++    return isinstance(index, pd.MultiIndex) or (
++        len(index) > 0 and isinstance(index[0], tuple)
++    )
++
++
++def _broadcast_tuple_dims(points: xr.DataArray, var: Any) -> xr.DataArray:
++    """Broadcast breakpoints over the tuple-labelled dims of a linopy variable.
++
++    linopy cannot expand breakpoints over a dimension labelled by tuples, such
++    as a multi-period ``snapshot`` (a MultiIndex, or flat ``(period, timestep)``
++    tuples): it reads the coordinate as a 2-d array and fails. The breakpoints
++    are therefore labelled with the same tuples as a flat index, which linopy
++    matches against the variable's coordinates.
++    """
++    for dim in var.dims:
++        index = var.indexes.get(dim)
++        if dim in points.dims or not _is_tuple_index(index):
++            continue
++        template = xr.DataArray(
++            np.zeros(len(index)),
++            coords={dim: index.to_flat_index()},
++            dims=dim,
++        )
++        points, _ = xr.broadcast(points, template)
++    return points
++
++
+ def _to_da(piecewise_df: pd.DataFrame, attr: str) -> xr.DataArray:
+     """Convert input to DataArray with given coords and dims."""
+     da = xr.DataArray(piecewise_df.xs(attr, level="attribute", axis=1)).rename(
+diff --git a/test/test_lopf_piecewise_costs.py b/test/test_lopf_piecewise_costs.py
+index f867f27..942b85d 100644
+--- a/test/test_lopf_piecewise_costs.py
++++ b/test/test_lopf_piecewise_costs.py
+@@ -304,6 +304,37 @@ class TestPiecewiseCostsResults:
+             n_lin.c.generators.static.p_nom_opt.item()
+         )
+ 
++    def test_multi_invest_piecewise_marginal_cost_matches_plain(self) -> None:
++        """A piecewise marginal cost solves over a multi-period snapshot MultiIndex."""
++
++        def build(multi: bool) -> pypsa.Network:
++            if multi:
++                snapshots = pd.MultiIndex.from_product([[2030, 2040], [0, 1]])
++            else:
++                snapshots = pd.RangeIndex(4)
++            n = pypsa.Network(snapshots=snapshots)
++            if multi:
++                n.investment_periods = [2030, 2040]
++            n.add("Bus", "bus0")
++            n.add("Load", "load", bus="bus0", p_set=50)
++            n.add(
++                "Generator",
++                "gen0",
++                bus="bus0",
++                p_nom=100,
++                marginal_cost={0.0: 0, 0.5: 10, 1.0: 30},
++            )
++            n.optimize(multi_investment_periods=multi)
++            return n
++
++        n_multi = build(multi=True)
++        n_plain = build(multi=False)
++        assert n_multi.objective == pytest.approx(n_plain.objective)
++        assert n_multi.objective == pytest.approx(2000)
++        assert n_multi.c.generators.dynamic.p["gen0"].to_numpy() == pytest.approx(
++            50 * 1.0
++        )
++
+ 
+ # TODO: update to a non-zero starting x point on the piecewise curve once we handle non-zero intercepts on cumulative curves
+ class TestPiecewiseCostsStatus:

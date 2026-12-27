@@ -1,0 +1,24 @@
+{
+ "args": {
+  "new_tests": [
+   "tests/test_page.py::test_exception_from_async_event_handler",
+   "tests/test_event.py::test_exception_in_async_handler_during_emit"
+  ],
+  "related_tests": [
+   "tests/test_event.py",
+   "tests/test_page.py",
+   "tests/test_timer.py",
+   "tests/test_background_tasks.py",
+   "tests/test_lifecycle.py",
+   "tests/test_binding.py",
+   "tests/test_refreshable.py",
+   "tests/test_element.py"
+  ],
+  "python": "python",
+  "timeout": 1500,
+  "workdir": "/testbed"
+ },
+ "recorded_s": 141.0,
+ "slow": true,
+ "wide": false
+}

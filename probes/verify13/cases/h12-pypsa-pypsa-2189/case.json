@@ -1,0 +1,15 @@
+{
+ "args": {
+  "new_tests": [
+   "test/test_lopf_mga.py::test_weights_across_components_with_different_names"
+  ],
+  "related_tests": [
+   "test/test_lopf_mga.py",
+   "test/test_optimization_scaling.py"
+  ],
+  "timeout": 1500
+ },
+ "recorded_s": 200.7,
+ "slow": true,
+ "wide": false
+}

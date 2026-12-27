@@ -1,0 +1,20 @@
+{
+ "args": {
+  "new_tests": [
+   "test/integration/graph/test_replace_requires.py::test_replace_requires_range_pattern",
+   "test/integration/graph/test_replace_requires.py::test_replace_requires_range_pattern_not_matching",
+   "test/integration/graph/test_replace_requires.py::TestReplaceRequires"
+  ],
+  "pytest_args": [
+   "-p",
+   "no:randomly"
+  ],
+  "related_tests": [
+   "test"
+  ],
+  "timeout": 1500
+ },
+ "recorded_s": 69.3,
+ "slow": true,
+ "wide": true
+}

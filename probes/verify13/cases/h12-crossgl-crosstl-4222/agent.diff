@@ -1,0 +1,106 @@
+diff --git a/crosstl/translator/codegen/generic_struct_utils.py b/crosstl/translator/codegen/generic_struct_utils.py
+index 6ef09f3..2753e46 100644
+--- a/crosstl/translator/codegen/generic_struct_utils.py
++++ b/crosstl/translator/codegen/generic_struct_utils.py
+@@ -20,6 +20,7 @@ from .enum_utils import (
+     substitute_generic_value_names,
+     type_node_contains_generic_parameter,
+ )
++from .generic_vector_deduction import concrete_generic_vector_type
+ 
+ 
+ class GenericStructAttributeError(TranslationDiagnostic):
+@@ -633,16 +634,26 @@ def format_struct_constructor_expression(generator, type_name, rendered_args):
+ 
+ def generic_struct_specialized_fields(type_name_string, specialization):
+     fields = []
++    substitutions = specialization["substitutions"]
+     for member in specialization["definition"]["members"]:
+         field_name = member.name
+-        field_type = generic_struct_member_type_name(member, type_name_string)
++        concrete_vector = concrete_generic_vector_type(
++            getattr(member, "member_type", None), substitutions
++        )
++        if concrete_vector is not None:
++            # ``vec2<T>`` is spelled ``T2`` by the generator, which no substitution can repair; the vector
++            # is substituted as a node instead.
++            field_type = (
++                concrete_vector
++                if isinstance(concrete_vector, str)
++                else type_name_string(concrete_vector)
++            )
++        else:
++            field_type = generic_struct_member_type_name(member, type_name_string)
+         fields.append(
+             (
+                 field_name,
+-                substitute_generic_type_name_with_arrays(
+-                    field_type,
+-                    specialization["substitutions"],
+-                ),
++                substitute_generic_type_name_with_arrays(field_type, substitutions),
+             )
+         )
+     return fields
+diff --git a/tests/test_translator/test_generic_struct_vector_members.py b/tests/test_translator/test_generic_struct_vector_members.py
+new file mode 100644
+index 0000000..ae1b3b9
+--- /dev/null
++++ b/tests/test_translator/test_generic_struct_vector_members.py
+@@ -0,0 +1,56 @@
++"""Vector members of specialized generic structs take the concrete element.
++
++``struct VBox<T> { vec2<T> v; T s; }`` specialized for ``float`` declared ``T2 v;`` on HIP, Metal, HLSL and GLSL:
++the generators spelled the vector member ``T2`` before substituting ``T``, so the named type was undeclared and GLSL
++refused the program. Each case below fails on that code.
++"""
++
++import textwrap
++
++import pytest
++
++import crosstl
++
++PROGRAM = textwrap.dedent("""
++    shader main {
++        struct VBox<T> { vec2<T> v; vec3<T> w; T s; };
++        buffer float* results;
++        compute {
++        @ numthreads(1, 1, 1)
++        void main() {
++            VBox<float> b;
++            VBox<int> c;
++            b.v = vec2(1.0, 2.0);
++            b.w = vec3(1.0, 2.0, 3.0);
++            b.s = 3.0;
++            c.v = vec2(1, 2);
++            results[0] = b.v.x + b.v.y + b.s + float(c.v.x);
++        }
++        }
++    }
++""").strip()
++
++
++def translate(tmp_path, backend):
++    path = tmp_path / "vbox.cgl"
++    path.write_text(PROGRAM)
++    return crosstl.translate(str(path), backend=backend)
++
++
++@pytest.mark.parametrize(
++    ("backend", "members"),
++    [
++        ("hip", ("float2 v;", "float3 w;", "float s;", "int2 v;", "int3 w;")),
++        ("metal", ("float2 v;", "float3 w;", "float s;", "int2 v;", "int3 w;")),
++        ("directx", ("float2 v;", "float3 w;", "float s;", "int2 v;", "int3 w;")),
++        ("opengl", ("vec2 v;", "vec3 w;", "float s;", "ivec2 v;", "ivec3 w;")),
++    ],
++)
++def test_specialized_generic_struct_vector_members_are_concrete(
++    tmp_path, backend, members
++):
++    output = translate(tmp_path, backend)
++
++    for member in members:
++        assert member in output, member
++    assert "T2" not in output and "T3" not in output
