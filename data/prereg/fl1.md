@@ -15,3 +15,10 @@ Rule
   Not used at all: the hint does not work, it goes out again or is changed and tried again for free. One wrong reply: out until the cause is fixed.
 - The browser repairs stay unless a new kind of failure shows up that the old build does not have.
 - Total time is reported, not judged: three pages differ by up to 2.5 times. Nothing here says anything about Claude Code.
+
+## Stopped after the first page (2026-12-27, run 52077206094), the hint is to be moved
+aquarium karox-1: 981 s, 10 browser and 10 page_screenshot calls, no error, one page loaded again after an edit; the line was not used, the page was written out once more (12,654 tokens). The hint stood in message 7 of 86 and is
+never mentioned in the model's thinking. The other pages would show the same hint again, so the run was cancelled. Before a new one, a probe on the last step of recorded sessions (`desktop/lineprobe`, free lane, 20 short requests):
+the hint in the result of `write` only (as built), also in the system prompt, also in the result of the last edit, all three. GLM session three times each, two Haiku sessions (short, no edits) twice each.
+Rule: the cheapest place that gets the line in at least 4 of 5 tries over all sessions it was tried on goes in; between equal ones the one without a line in the system prompt, which every session would pay for.
+None does: the feature goes out.
