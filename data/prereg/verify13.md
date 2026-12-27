@@ -20,3 +20,8 @@ the order of the tests is not touched, that would be fitting to these misses. Th
 seeded breaks, b10's side from verify13. **Same three bars, over all 22 tasks** (the tasks without an early end keep their verify13 result). Passes: the limit
 becomes 240 s. Does not: the early end goes out; what stays is reporting what ran at the time limit and naming a hanging test.
 On the 135 recorded checks 240 s saves 798 s of 5006, 120 s would have saved 1562 s.
+
+**Result of verify13b 2026-12-27 (run 52152456308, 12 of 13 tasks): NOT GO at 240 s either, by (3).** mempalace-3087: the same four breaks missed again (3900 of
+8922 tests in time). Conan got other breaks than in verify13 (the planting has a time limit) and is left out. Without it 4 breaks were missed where the check ended
+early; even with every break of faststream found at most 86% there (needed 90%). (1) holds, (2) 0.42. The early end is out of KaroX (its D-031; code in the
+local branch `early-end`). Kept: results of a run killed at the time limit, and a test hung by the change fails the check.
