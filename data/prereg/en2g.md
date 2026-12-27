@@ -9,3 +9,8 @@ that are not whole-suite calls of sqlglot. They are burned for claims about solv
 **Read:** B's checks that ended early; broad test runs by shell after them; agent time and time in final_check per pair; solves.
 **Rule.** GO when, of the B trials with a passed check that ended early, at least 75% run no whole directory or suite afterwards with the code
 unchanged, and B solves at least as many as A minus 1. Fewer than 3 such trials: reported, not decided. Time is reported only: 8 pairs prove nothing.
+
+**Stopped 2026-12-27 after 2 of 8 pairs, no verdict.** The one B trial with a check that ended early (graphistry-2380) went straight on to run the rest by
+shell: it read "ended after 4116 of 6685 tests, the others are for CI", computed 2569 missing tests and ran two suites in the background (agent time 1699 s
+against 1716 s). The lane takes one request at a time, so the wording is tried first on recorded sessions (data/prereg/enw1.md), then this run starts anew
+as en3g with the same tasks and rule. pypsa-2189: A solved, B not; B's check did not end early there (109 s), so the feature had no part in it.
