@@ -12,3 +12,8 @@ run had ended at about 120 s after 30-70% of its tests. GLM goes on for up to 4 
 **Rule.** A wording is taken when a broad run by shell (directory, suite, 3 or more files, also in the background) or another final_check follows in at most 25% of its
 continuations and in at most 10 points more than Z. Of two that pass, the lower one; a tie goes to W2 (the user hears of it). If none passes, words are
 not the way: the result then has to come from the harness.
+
+## Result (13 points, 2 samples, 104 continuations, read 2026-12-27)
+Broad run or another check next: Z 1 of 26 (4%), W0 3 (12%), W1 4 (15%), W2 2 (8%). By the rule W1 fails, W2 is taken. The numbers are a few events each: they
+do not prove W2 better than W0. W2's two were a re-run of three narrow files for one xpass and nicegui-6104, where every wording and the control did the same;
+none went after "the rest", as in en2g. Built with one change: "say in your summary that the other related tests were left to CI" (a project may have no CI run).
