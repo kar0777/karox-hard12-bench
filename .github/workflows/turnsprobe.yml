@@ -1,0 +1,31 @@
+name: turnsprobe
+on:
+  push:
+    branches: [devin/bench]
+    paths: ["scripts/turns_probe.py", ".github/workflows/turnsprobe.yml"]
+permissions:
+  contents: read
+jobs:
+  glm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    concurrency: {group: desktop-freeinference}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -q wheels/karox6-6.0.0b11.dev7-py3-none-any.whl
+      - env: {K: "${{ secrets.FREEINFERENCE_API_KEY }}"}
+        run: python -X utf8 scripts/turns_probe.py https://freeinference.org/v1 glm-5.3-flash K 2
+  router:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -q wheels/karox6-6.0.0b11.dev7-py3-none-any.whl
+      - env: {K: "${{ secrets.OPENROUTER_API_KEY }}"}
+        run: |
+          python -X utf8 scripts/turns_probe.py https://openrouter.ai/api/v1 deepseek/deepseek-v4.1-flash K 2
+          python -X utf8 scripts/turns_probe.py https://openrouter.ai/api/v1 z-ai/glm-5.3-flash K 1
