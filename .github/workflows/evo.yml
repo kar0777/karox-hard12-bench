@@ -1,0 +1,52 @@
+name: evo
+# Conversations of 5-15 user messages with cumulative tests (EvoCode-Bench, MIT), free lane. Plan: evo/plan.json
+on:
+  push:
+    branches: [devin/bench]
+    paths: ["evo/plan.json"]
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs: {n: "${{ steps.p.outputs.n }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: python3 -c "import json;print('n='+json.dumps(json.load(open('evo/plan.json'))['jobs']))" >> "$GITHUB_OUTPUT"
+  evo:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 18
+      matrix:
+        j: ${{ fromJson(needs.plan.outputs.n) }}
+    name: ${{ matrix.j.arm }} ${{ matrix.j.task }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@v6
+      - name: tasks and KaroX
+        env: {WHEEL: "${{ matrix.j.wheel }}"}
+        run: |
+          set -e
+          sudo mkdir -p /opt/kx && sudo chown "$USER" /opt/kx
+          uv python install -q 3.12 --install-dir /opt/kx/py
+          uv venv -q --python "$(ls -d /opt/kx/py/cpython-3.12*/bin/python3.12 | head -1)" /opt/kx/venv
+          uv pip install -q --python /opt/kx/venv/bin/python "wheels/$WHEEL"
+          for i in 1 2 3; do curl -sfL -o "$RUNNER_TEMP/t.zst" https://huggingface.co/datasets/UnipatAI/EvoCodeBench/resolve/9fcae3e5539d1c0e85e2481fe06bd6af42cc4bc6/archives/evocodebench_wotraj.tar.zst && break; sleep 10; done
+          echo "a13d0cb47574282372c59366217ac68d895ff49d1387c81098b058f739906184  $RUNNER_TEMP/t.zst" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/tasks" && tar --zstd -xf "$RUNNER_TEMP/t.zst" -C "$RUNNER_TEMP/tasks"
+      - name: conversation
+        env:
+          K: ${{ secrets[matrix.j.secret] }}
+          URL: ${{ matrix.j.url }}
+          MODEL: ${{ matrix.j.model }}
+          TASK: ${{ matrix.j.task }}
+          CONFIG: ${{ toJson(matrix.j.config) }}
+        run: python3 -X utf8 evo/run.py "$RUNNER_TEMP/tasks/evocodebench_wotraj" "$TASK" "$CONFIG" out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: "evo-${{ matrix.j.arm }}-${{ matrix.j.task }}", path: out, retention-days: 30}

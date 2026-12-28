@@ -1,0 +1,31 @@
+{
+ "jobs": [
+  {
+   "task": "theme_d10_w2_ml_ai_mlops_brownfield_modification",
+   "arm": "base",
+   "wheel": "karox6-6.0.0b11.dev9-py3-none-any.whl",
+   "config": {},
+   "secret": "DAHL_API_KEY",
+   "url": "https://inference.dahl.global/v1",
+   "model": "deepseek-ai/DeepSeek-V4-Flash-0731"
+  },
+  {
+   "task": "theme_d3_w9_testing_quality_reproducibility_verification",
+   "arm": "base",
+   "wheel": "karox6-6.0.0b11.dev9-py3-none-any.whl",
+   "config": {},
+   "secret": "DAHL_API_KEY_2",
+   "url": "https://inference.dahl.global/v1",
+   "model": "deepseek-ai/DeepSeek-V4-Flash-0731"
+  },
+  {
+   "task": "theme_d6_w1_database_storage_greenfield_implementation",
+   "arm": "base",
+   "wheel": "karox6-6.0.0b11.dev9-py3-none-any.whl",
+   "config": {},
+   "secret": "DAHL_API_KEY_3",
+   "url": "https://inference.dahl.global/v1",
+   "model": "deepseek-ai/DeepSeek-V4-Flash-0731"
+  }
+ ]
+}
