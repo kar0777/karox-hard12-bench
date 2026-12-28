@@ -41,3 +41,14 @@ CLI sends (system, tools); errors and retries; blind Gemini Neon review of the d
 - langchain-request-coalescing: the public image registry refused both arms (429 "Data limit exceeded"), no model call; it is repeated with wave B.
   From commit bf1de590 on, all images of a task are fetched first, with retries.
 - The real/estimated price is 0.60 (trial: 0.43), so about 30-34 of the 51 tasks will fit into the $40, not all.
+
+## Result (2026-12-28, 37 pairs: lines 1-37; runs 52269504678, 52272594095, 52275131067, 52275806676, 52277537675, 52281034631)
+- **Primary: KaroX 26, Claude Code 23 of 37, +3, sign test p = 0.51 -> LEVEL (not shown).** DeepSWE 21:17 of 27, Terminal-Bench 5:6 of 10. No provider fault, no edited
+  history, no timing-gate-only failure, no void pair left (image limits: tasks 20, 23, 26, 28 repeated, no model call had been made).
+- Ratios KaroX / Claude Code on 36 pairs: price 1.01 [0.96, 1.06], time 0.98 [0.87, 1.10] (both open), **CPU 0.70 [0.52, 0.96] and peak memory 0.38 [0.31, 0.48] lower**,
+  calls 1.02, output tokens 1.03, input tokens 0.78. Price per solve $0.70 / $0.80. Spend $38.24 with the trials and one uncounted check.
+- Only Claude Code solved: atrx (the refusal; KaroX had no fallback), wal-recovery (the structure gate allows a fixed list of imports; KaroX's own regression test in /app
+  imports `unittest`; the rest was not graded), hof-topology (one of seven nets wrong). Where both failed, mostly the same hidden tests failed.
+- Fix f1d2ab5 (stand-in model after a refusal), tried live once, uncounted: refused, went on with sonnet-5-5 at medium, finished, not solved.
+- **Blind review (Gemini Neon, 17 DeepSWE tasks both solved, two passes with the sides swapped): KaroX is worse, 6.6 against 7.4 of 10, mean -0.88 [-1.68, -0.03]**, worse on
+  13 of 17; 16 of 17 kept the side in both passes. One judge; not a prereg claim. KaroX wrote 11 % fewer source and 18 % fewer test lines. Named defects: cases the task lists not covered.
