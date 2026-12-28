@@ -154,6 +154,13 @@ for i in "${!DIRS[@]}"; do
   if [ -n "${TAP:-}" ]; then  # the Terminal-Bench texts promise 28800 s; say the limit that holds here
     LIMIT=$(python3 -c 'import sys,tomllib; print(int(tomllib.load(open(sys.argv[1],"rb"))["agent"]["timeout_sec"]))' "$WORK/tasks/$TASK/task.toml")
     sed -i "s/28800 seconds/$LIMIT seconds/" "$WORK/tasks/$TASK/instruction.md"
+    # Fetch every image first, with retries: the public registries limit the shared runner addresses (429), and a verifier
+    # image refused after the paid part would void the pair.
+    for IMG in $( { grep -rhE '^FROM ' "$WORK/tasks/$TASK"/*/Dockerfile | awk '{print $2}'; sed -n 's/^docker_image *= *"\(.*\)"/\1/p' "$WORK/tasks/$TASK/task.toml"; } | grep / | sort -u); do
+      OK=
+      for S in 0 20 40 60 120 180 240 300; do sleep "$S"; docker pull -q "$IMG" && { OK=1; break; }; done
+      [ -n "$OK" ] || { echo "IMAGE_FAIL: $IMG not served, no trial started"; exit 1; }
+    done
   fi
   HARD12_ARMS="$ARMS" HARD12_ATTEMPTS="$ATT" \
     HARD12_KARO_WHEEL="$ROOT/wheels/karox_runtime-5.0.0-py3-none-any.whl" \
