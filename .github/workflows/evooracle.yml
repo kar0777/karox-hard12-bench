@@ -1,0 +1,24 @@
+name: evooracle
+on:
+  push:
+    branches: [devin/bench]
+    paths: ["evo/oracle.py", ".github/workflows/evooracle.yml"]
+permissions:
+  contents: read
+jobs:
+  oracle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 13
+      matrix:
+        task: ["theme_d10_w10_ml_ai_mlops_forensics_analysis", "theme_d10_w11_ml_ai_mlops_automation_scripting", "theme_d10_w12_ml_ai_mlops_explanation_reporting", "theme_d10_w2_ml_ai_mlops_brownfield_modification", "theme_d10_w4_ml_ai_mlops_migration_upgrade", "theme_d10_w4_ml_ai_mlops_migration_upgrade__not_1234", "theme_d10_w5_ml_ai_mlops_integration_e2e_wiring", "theme_d10_w8_ml_ai_mlops_security_patch_hardening", "theme_d10_w9_ml_ai_mlops_reproducibility_verification", "theme_d11_w2_scientific_numerical_brownfield_modification", "theme_d11_w2_scientific_numerical_brownfield_modification__not_1234", "theme_d11_w9_scientific_numerical_reproducibility_verification", "theme_d12_w1_automation_productivity_greenfield_implementation", "theme_d1_w11_code_build_automation_scripting", "theme_d1_w1_code_build_greenfield_implementation", "theme_d1_w2_code_build_brownfield_modification", "theme_d1_w5_code_build_integration_e2e_wiring", "theme_d1_w9_code_build_reproducibility_verification", "theme_d3_w9_testing_quality_reproducibility_verification", "theme_d5_w1_data_engineering_greenfield_implementation", "theme_d5_w5_data_engineering_integration_e2e_wiring", "theme_d5_w9_data_engineering_reproducibility_verification", "theme_d6_w1_database_storage_greenfield_implementation", "theme_d7_w5_systems_networking_integration_e2e_wiring", "theme_d8_w5_cloud_devops_integration_e2e_wiring", "theme_d9_w11_security_automation_scripting"]
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: |
+          for i in 1 2 3; do curl -sfL -o "$RUNNER_TEMP/t.zst" https://huggingface.co/datasets/UnipatAI/EvoCodeBench/resolve/9fcae3e5539d1c0e85e2481fe06bd6af42cc4bc6/archives/evocodebench_wotraj.tar.zst && break; sleep 10; done
+          echo "a13d0cb47574282372c59366217ac68d895ff49d1387c81098b058f739906184  $RUNNER_TEMP/t.zst" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/tasks" && tar --zstd -xf "$RUNNER_TEMP/t.zst" -C "$RUNNER_TEMP/tasks"
+      - run: python3 -X utf8 evo/oracle.py "$RUNNER_TEMP/tasks/evocodebench_wotraj" ${{ matrix.task }}
