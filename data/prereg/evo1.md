@@ -1,4 +1,4 @@
-# Pre-registration: evo1 - conversations of many requests (written 2026-12-28, 23:30, before any result was seen)
+# Pre-registration: evo1 - conversations of many requests (written 2026-12-28, 22:20, before any result was seen)
 
 **Why.** On single tasks KaroX and Claude Code spend and solve the same with a strong model. People work in conversations. EvoCode-Bench (MIT, UniPat-AI): 26 tasks, 227 user messages, the same workspace and conversation, after each message all tests so far. Its authors find that strong agents break what worked before and suggest "regression checks between rounds".
 **Hypothesis.** KaroX's own prompt says to try inputs "in one throwaway command" and to "delete temporary scripts before finishing". Good for one task; in a conversation nothing is left that would catch the breaking of an earlier request.
