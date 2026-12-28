@@ -13,3 +13,8 @@ Go on to step 2 only if "broken now" plus "new missed" are worth it: at least 10
 The same tasks and then others until 07:00, both arms in turn.
 **Read.** Main: the share of passed test cases per round (mean over rounds, then over tasks), and rounds passed whole. Also requirements broken by a later round, time and tokens.
 **Rule.** GO (built into the chat prompt) if the mean case share rises by at least 3 points or whole rounds by at least 10 % of the rounds, tasks better more often than worse, and time at most 1.25 times. NO-GO if it does not rise. Between: said as it is, not taken.
+
+## Result of step 1 (2026-12-29, run 52386834989, all four tasks valid): `keep` is not run
+18 of 31 rounds whole, 3104 of 3118 test cases (99.6 %). Three requirements were missed when they were new (`audit-sanitization`, `audit-batch`, `imports-circular`) and stayed wrong, which costs 10 more rounds. **None was broken by a later round.** Both bars are missed (0.4 % of the cases fail, 10 % asked; 0 broken, 5 asked). The hypothesis is wrong for this model and KaroX: throwing its checks away does not make it break earlier work.
+7,972 s, 1,117 steps, 124.7M input tokens (99.0 % from the cache), 1.0M output, 5 compactions; no round ended in an error.
+The score per round punishes one early miss in all later rounds; the share of cases is the fairer number.
