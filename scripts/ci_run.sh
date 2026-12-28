@@ -150,6 +150,10 @@ for i in "${!DIRS[@]}"; do
     printf '{"run_id": "%s-%s", "task_id": "%s"}\n' "$LABEL" "$A" "$TASK" > "$WORK/audit/context/$A.json"
   done
   cp -r "$ROOT/$TASKDIR" "$WORK/tasks/$TASK"
+  if [ -n "${TAP:-}" ]; then  # the Terminal-Bench texts promise 28800 s; say the limit that holds here
+    LIMIT=$(python3 -c 'import sys,tomllib; print(int(tomllib.load(open(sys.argv[1],"rb"))["agent"]["timeout_sec"]))' "$WORK/tasks/$TASK/task.toml")
+    sed -i "s/28800 seconds/$LIMIT seconds/" "$WORK/tasks/$TASK/instruction.md"
+  fi
   HARD12_ARMS="$ARMS" HARD12_ATTEMPTS="$ATT" \
     HARD12_KARO_WHEEL="$ROOT/wheels/karox_runtime-5.0.0-py3-none-any.whl" \
     python3 "$ROOT/scripts/hard12_render_job.py" "$TASKDIR" "$WORK/tasks/$TASK" "$WORK/job.json"

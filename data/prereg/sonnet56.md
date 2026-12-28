@@ -1,0 +1,27 @@
+# Pre-registration: sonnet56 — KaroX vs Claude Code on Sonnet 5.6, hard tasks (written 2026-12-28 before any paid request)
+
+**Why.** Every KaroX / Claude Code duel so far ran on Haiku or on free models. The user agreed to one paid comparison on a large model (ceiling $40 of
+credits that expire today at 18:31 Polish time), on hard tasks, with everything recorded, because such a run will not be repeated soon.
+**Arms (same job, side by side):** karox6 = 6.0.0b11.dev5: release b10 + the final_check fix 49f2cc2 + a fix without which KaroX cannot finish long
+tasks on this model (after a compaction Sonnet 5.6 answered HTTP 400; a9f5c71). No flags. claude_code = 2.1.358 (newest), no limits set by us.
+**Lane:** `gateway/anthropic_tap.py`, a recording gateway that changes nothing in a request. Dry run ($0, scripted model): both send claude-sonnet-5-6 and
+adaptive thinking. Effort: Claude Code sends medium, KaroX sends none = the model's default = medium. Output limit: Claude Code 128,000, KaroX 64,000 (its
+own default; it can only hurt KaroX). Claude Code may use other models for helpers, as it does for any user; each call is priced by its own model.
+**Known differences that stay:** KaroX refuses commands it calls dangerous (`--approve-dangerous deny`, as in all runs), Claude Code runs with
+`--dangerously-skip-permissions`. Neither gets a time or money hint from us; both are stopped after 3,600 s and graded as they are. The
+Terminal-Bench texts said 28,800 s; the sentence now names the limit that holds (both arms alike).
+**Tasks (`data/sets/sonnet56.txt`, lines 1-20):** 10 from Terminal-Bench 4 / 4.1 and 10 DeepSWE (features in real GitHub projects). Rule: over all earlier
+recorded runs (KaroX, Claude Code, OpenCode pooled, other models) solved at least twice and in 15-85 % of the attempts; of those the 10 per family with the
+lowest expected price. Left out before ranking: html-js-filter (solved once only). Which CLI solved them did not enter the rule; for the record, on these 20
+KaroX had 51 solves and Claude Code 45. KaroX was run on them in December: hard, not virgin. A helper's fairness check found nothing unfair.
+**Trial (not counted):** lines 21, 22. It gives the real price per attempt and is audited for equal conditions.
+**Money.** Wave A = lines 1-10, wave B = lines 11-20 (each half of both families). Wave B starts only if spend so far + 1.3 x (spend of wave A) <= $40; else as
+many of its lines, in order, as fit. Spend is the only thing read between the waves, besides the audit for faults. A job is cut off at $6.
+**Validity.** A pair counts if both trials reached the model and have a verifier result, and neither ended on a fault of the provider or the bench. A trial that
+fails only a timing gate of its verifier is graded again alone from its saved files, for both arms alike. Void pairs may be repeated if money is left.
+**Primary:** solves KaroX - Claude Code over valid pairs, with the exact sign test on the pairs that differ. About 20 pairs can only show a large lead:
+- LEAD: at least +5 with p < 0.10; BEHIND: the mirror image; otherwise LEVEL (= not shown, not proven equal).
+**Secondary (geometric means of paired ratios, bootstrap 10,000, seed 12):** price (list, cache writes included, every model), agent time, CPU, peak memory, model
+calls, output tokens. FASTER / CHEAPER / LIGHTER only if the 95 % interval lies below 1.
+**Afterwards, descriptive:** every lost KaroX task is read to its cause; time by phase (model, tools, final_check); refused commands; tokens by source; what each
+CLI sends (system, tools); errors and retries; blind Gemini Neon review of the diffs both solve.
