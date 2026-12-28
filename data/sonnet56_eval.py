@@ -100,9 +100,12 @@ def ratio(key, floor, sel, name):
     print(f"  {name:22} n={len(v):2} KaroX/Claude Code {g:.2f} [{l:.2f}, {h:.2f}] {'LOWER' if h < 1 else 'HIGHER' if l > 1 else 'open'}   totals {x:.5g} vs {y:.5g}")
 
 
-print('\nSECONDARY')
-stats = [t for t in valid if all(T[(t, a)]['mem'] for a in ARMS)]
-for key, fl, name, sel in (('cost', 1e-3, 'price', valid), ('sec', 10, 'agent time', valid), ('cpu', 1, 'CPU s', stats), ('mem', 1, 'peak memory MiB', stats), ('calls', 1, 'model calls', valid), ('out', 100, 'output tokens', valid), ('model_s', 1, 'model time (descr.)', valid), ('in', 100, 'input tokens (descr.)', valid)):
+# prereg note 2026-12-28: a pair where an arm was refused by the model and did no work counts for the solves, not for the ratios
+refused = [t for t in valid if any(T[(t, a)].get('calls', 0) <= 1 and 'content_filter' in T[(t, a)]['why'] for a in ARMS)]
+work = [t for t in valid if t not in refused]
+print('\nSECONDARY', f'(without the refused {refused})' if refused else '')
+stats = [t for t in work if all(T[(t, a)]['mem'] for a in ARMS)]
+for key, fl, name, sel in (('cost', 1e-3, 'price', work), ('sec', 10, 'agent time', work), ('cpu', 1, 'CPU s', stats), ('mem', 1, 'peak memory MiB', stats), ('calls', 1, 'model calls', work), ('out', 100, 'output tokens', work), ('model_s', 1, 'model time (descr.)', work), ('in', 100, 'input tokens (descr.)', work)):
     ratio(key, fl, sel, name)
 both = [t for t in valid if all(T[(t, a)]['solved'] for a in ARMS)]; print('  on tasks both solved:'); ratio('sec', 10, both, 'time, both solved'); ratio('cost', 1e-3, both, 'price, both solved')
 for a in ARMS: print(f"  {a}: price per solve ${sum(T[(t, a)].get('cost', 0) for t in valid) / max(S[a], 1):.3f}")

@@ -33,3 +33,11 @@ CLI sends (system, tools); errors and retries; blind Gemini Neon review of the d
 - **Tasks: all 51 that fit the rule**, not only 20 (the cap was the price). Wave A = lines 1-20 as chosen before. Wave B = the other 31, cheapest first by the old
   estimate, in parts, as far as the $40 reach. For the record, over all 51 KaroX had 164 and Claude Code 135 of the earlier solves.
 - Primary, thresholds and validity stay. A part of wave B starts only if spend so far + 1.3 x its forecast (real/estimated price of what ran) <= $40.
+
+## Notes during wave A (2026-12-28 11:10, no solves read yet)
+- **atrx-vep-crispr: Sonnet 5.6 refused the task to both CLIs** (stop_reason `refusal`, category bio). Claude Code asked twice, then went on by itself with
+  claude-sonnet-5-5; KaroX has no such fallback and ended after one call. This is a real difference between the products, not a fault of the lane: **the pair counts**
+  for the primary. For the ratios (price, time, CPU, memory, calls, tokens) it is left out, because an arm that did not work is neither cheap nor fast.
+- langchain-request-coalescing: the public image registry refused both arms (429 "Data limit exceeded"), no model call; it is repeated with wave B.
+  From commit bf1de590 on, all images of a task are fetched first, with retries.
+- The real/estimated price is 0.60 (trial: 0.43), so about 30-34 of the 51 tasks will fit into the $40, not all.
