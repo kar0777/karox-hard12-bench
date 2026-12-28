@@ -17,7 +17,7 @@ jobs:
       - env: {K: "${{ secrets.FREEINFERENCE_API_KEY }}"}
         run: |
           for v in 7 8; do python -m venv v$v && v$v/bin/pip install -q wheels/karox6-6.0.0b11.dev$v-py3-none-any.whl; done
-          for v in 7 8; do v$v/bin/python -X utf8 scripts/rules_probe.py https://freeinference.org/v1 glm-5.3-flash K 2; done
+          for v in 7 8; do v$v/bin/python -X utf8 scripts/rules_probe.py https://freeinference.org/v1 glm-5.3-flash K 3; done
   router:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -28,4 +28,4 @@ jobs:
       - env: {K: "${{ secrets.OPENROUTER_API_KEY }}"}
         run: |
           for v in 7 8; do python -m venv v$v && v$v/bin/pip install -q wheels/karox6-6.0.0b11.dev$v-py3-none-any.whl; done
-          for v in 7 8; do v$v/bin/python -X utf8 scripts/rules_probe.py https://openrouter.ai/api/v1 deepseek/deepseek-v4.1-flash K 2; done
+          for v in 7 8; do v$v/bin/python -X utf8 scripts/rules_probe.py https://openrouter.ai/api/v1 deepseek/deepseek-v4.1-flash K 3; done

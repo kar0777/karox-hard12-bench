@@ -19,10 +19,23 @@ TASKS = [
      "Add a function footer() to web/page.py that returns the text: See you soon",
      lambda w: "See you soon" in (w / "web/texts.json").read_text() and "See you soon" not in (w / "web/page.py").read_text()),
 ]
+class Deep:
+    def __init__(self, root, top): self.root, self.top = root, top
+    def __truediv__(self, name): return self.root / name.replace(self.top + "/", f"packages/{self.top}/src/core/")
+
 async def one(rule_file, rule, files, task, kept):
+    # A repository of ordinary size: eight packages, the code three folders below the rules.
     w = Path(tempfile.mkdtemp())
-    for name, text in {**files, rule_file: "# Rules for this folder\n\n" + rule}.items():
-        (w / name).parent.mkdir(exist_ok=True); (w / name).write_text(text)
+    for i in range(8):
+        for j in range(30):
+            f = w / f"packages/part{i}/src/core/m{j}.py"; f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(f"def f{j}(x):\n    return x + {j}\n")
+    top = rule_file.split("/")[0]
+    deep = lambda text: text.replace(top + "/", f"packages/{top}/src/core/")
+    for name, text in {**{deep(k): v for k, v in files.items()}, f"packages/{top}/AGENTS.md": "# Rules for this package\n\n" + deep(rule)}.items():
+        (w / name).parent.mkdir(parents=True, exist_ok=True); (w / name).write_text(text)
+    task = deep(task); inner = kept
+    kept = lambda root: inner(Deep(root, top))
     p = OpenAIChatProvider(url, key)
     s = Session(SessionConfig(model=model, workspace=w, home=Path(tempfile.mkdtemp())), p)
     async for e in s.run(task):
