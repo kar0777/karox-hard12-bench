@@ -158,7 +158,7 @@ for i in "${!DIRS[@]}"; do
     # image refused after the paid part would void the pair.
     for IMG in $( { grep -rhE '^FROM ' "$WORK/tasks/$TASK"/*/Dockerfile | awk '{print $2}'; sed -n 's/^docker_image *= *"\(.*\)"/\1/p' "$WORK/tasks/$TASK/task.toml"; } | grep / | sort -u); do
       OK=
-      for S in 0 20 40 60 120 180 240 300; do sleep "$S"; docker pull -q "$IMG" && { OK=1; break; }; done
+      for S in 0 15 45; do sleep "$S"; docker pull -q "$IMG" && { OK=1; break; }; done
       [ -n "$OK" ] || { echo "IMAGE_FAIL: $IMG not served, no trial started"; exit 1; }
     done
   fi
