@@ -20,5 +20,8 @@ jobs:
         with: {python-version: "3.12"}
       - env: {K: "${{ secrets.OPENROUTER_API_KEY }}"}
         run: |
+          python -X utf8 -c "
+          import urllib.request as u,os,json
+          for x in ('credits','key'): print(x,{k:v for k,v in json.load(u.urlopen(u.Request('https://openrouter.ai/api/v1/'+x,headers={'Authorization':'Bearer '+os.environ['K']})))['data'].items() if k in ('total_credits','total_usage','limit','limit_remaining','limit_reset','usage','usage_daily','is_free_tier')})"
           pip install -q wheels/karox6-6.0.0b11.dev${{ matrix.v }}-py3-none-any.whl
           python -X utf8 scripts/mcp_probe.py https://openrouter.ai/api/v1 ${{ matrix.model }} K 2

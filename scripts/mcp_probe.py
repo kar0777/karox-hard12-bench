@@ -70,7 +70,7 @@ async def one(i, prompt, ok):
     text, calls, status = "", [], ""
     async for e in s.run(prompt):
         if e.type == "tool_started": calls.append(e.name.replace("mcp__", ""))
-        if e.type == "run_finished": text, status = e.final_text, e.status
+        if e.type == "run_finished": text, status = e.final_text, e.status + (f" ({e.reason[:300]})" if e.status == "error" else "")
     await provider.aclose()
     u = s.usage
     print(f"{md.version('karox6') if 0 else VERSION} task {i} {'ok ' if ok(text, w) else 'BAD'} {status} requests={u.requests} in={u.input_tokens} cached={u.cached_tokens} out={u.output_tokens} {' '.join(calls)}", flush=True)
