@@ -25,3 +25,11 @@ fails only a timing gate of its verifier is graded again alone from its saved fi
 calls, output tokens. FASTER / CHEAPER / LIGHTER only if the 95 % interval lies below 1.
 **Afterwards, descriptive:** every lost KaroX task is read to its cause; time by phase (model, tools, final_check); refused commands; tokens by source; what each
 CLI sends (system, tools); errors and retries; blind Gemini Neon review of the diffs both solve.
+
+## Change before the main run (2026-12-28 10:50, after the trial, before any counted request)
+- **Trial** (run 52267925603, now lines 52, 53): no fault, no edited history, both on claude-sonnet-5-6 at medium, our price for Claude Code equals its own ($0.250).
+  A live probe confirmed the KaroX fix: an edited history gets HTTP 400 without the field and goes through with it. Spend $1.43, about $0.70 per pair, a third of the
+  estimate. Seen: music-harmony failed by both, clack-async-autocomplete-options solved by KaroX only. Not counted.
+- **Tasks: all 51 that fit the rule**, not only 20 (the cap was the price). Wave A = lines 1-20 as chosen before. Wave B = the other 31, cheapest first by the old
+  estimate, in parts, as far as the $40 reach. For the record, over all 51 KaroX had 164 and Claude Code 135 of the earlier solves.
+- Primary, thresholds and validity stay. A part of wave B starts only if spend so far + 1.3 x its forecast (real/estimated price of what ran) <= $40.
