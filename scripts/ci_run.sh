@@ -129,6 +129,7 @@ ARMS=${ARM//+/,}; [ "$ARM" = trio ] && ARMS=karox6,opencode_v2,deepseek_harness
 export PYTHONPATH="$ROOT/harbor_agents"
 # Live preflight: one tool-call request per arm. A lane that cannot serve the run (quota
 # exhausted, model name missing, key refused, broken tool calls) fails here in minutes.
+case "$TAG" in trial*) export TAP_PROBE=1;; esac
 PREFLIGHT=lane_preflight.py; [ -n "${TAP:-}" ] && PREFLIGHT=tap_preflight.py
 H12_AUDIT_DIR="$WORK/audit" python3 "$ROOT/scripts/$PREFLIGHT" "$ARMS" RACE_GATEWAY_KEY   || { echo "PREFLIGHT_FAIL: the lane cannot serve these arms; no trial started"; tail -30 "$WORK/logs/litellm.log"; exit 1; }
 # Watchdog: stops the job if the lane breaks mid-run (scripts/run_watchdog.py).
