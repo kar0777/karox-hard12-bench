@@ -1,0 +1,14 @@
+name: cacheprobe
+on:
+  push:
+    branches: [devin/bench]
+    paths: [".github/workflows/cacheprobe.yml", "probes/cache1.json"]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: python3 scripts/cache_probe.py probes/cache1.json
