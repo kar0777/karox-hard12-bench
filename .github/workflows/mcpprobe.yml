@@ -1,0 +1,24 @@
+name: mcpprobe
+on:
+  push:
+    branches: [devin/bench]
+    paths: ["scripts/mcp_probe.py", ".github/workflows/mcpprobe.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [anthropic/claude-haiku-5.5, deepseek/deepseek-v4.1-flash]
+        v: ["9", "10"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - env: {K: "${{ secrets.OPENROUTER_API_KEY }}"}
+        run: |
+          pip install -q wheels/karox6-6.0.0b11.dev${{ matrix.v }}-py3-none-any.whl
+          python -X utf8 scripts/mcp_probe.py https://openrouter.ai/api/v1 ${{ matrix.model }} K 2
