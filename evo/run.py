@@ -12,7 +12,8 @@ sh("docker", "rm", "-f", name)
 r = sh("docker", "run", "-d", "--name", name, "--cpus", "2", "--memory", "6g", "-v", "/opt/kx:/opt/kx:ro", name, "sleep", "infinity")
 if r.returncode: sys.exit("start failed: " + r.stderr[-2000:])
 sh("docker", "exec", name, "mkdir", "-p", "/app", "/logs/verifier")
-drive = Path(__file__).with_name("drive.py").read_text(encoding="utf-8")
+cli = config.pop("cli", "")  # "": KaroX, "cc": Claude Code
+drive = Path(__file__).with_name("drive_cc.py" if cli == "cc" else "drive.py").read_text(encoding="utf-8")
 log = open(out / "drive.err", "w")
 p = subprocess.Popen(["docker", "exec", "-i", "-w", "/app", name, "/opt/kx/venv/bin/python", "-X", "utf8", "-c", drive],
                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True, encoding="utf-8")

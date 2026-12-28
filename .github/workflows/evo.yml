@@ -6,6 +6,7 @@ on:
     paths: ["evo/plan.json"]
 permissions:
   contents: read
+concurrency: {group: evo, cancel-in-progress: false}
 jobs:
   plan:
     runs-on: ubuntu-24.04
@@ -36,6 +37,8 @@ jobs:
           uv python install -q 3.12 --install-dir /opt/kx/py
           uv venv -q --python "$(ls -d /opt/kx/py/cpython-3.12*/bin/python3.12 | head -1)" /opt/kx/venv
           uv pip install -q --python /opt/kx/venv/bin/python "wheels/$WHEEL"
+          curl -sfL https://nodejs.org/dist/v22.21.1/node-v22.21.1-linux-x64.tar.xz | tar xJ -C /opt/kx && mv /opt/kx/node-v22.21.1-linux-x64 /opt/kx/node
+          PATH="/opt/kx/node/bin:$PATH" npm i -g --silent --prefix /opt/kx/node @anthropic-ai/claude-code@2.1.358 && PATH="/opt/kx/node/bin:$PATH" claude --version
           for i in 1 2 3; do curl -sfL -o "$RUNNER_TEMP/t.zst" https://huggingface.co/datasets/UnipatAI/EvoCodeBench/resolve/9fcae3e5539d1c0e85e2481fe06bd6af42cc4bc6/archives/evocodebench_wotraj.tar.zst && break; sleep 10; done
           echo "a13d0cb47574282372c59366217ac68d895ff49d1387c81098b058f739906184  $RUNNER_TEMP/t.zst" | sha256sum -c
           mkdir -p "$RUNNER_TEMP/tasks" && tar --zstd -xf "$RUNNER_TEMP/t.zst" -C "$RUNNER_TEMP/tasks"
