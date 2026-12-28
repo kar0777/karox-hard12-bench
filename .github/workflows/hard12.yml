@@ -35,6 +35,12 @@ on:
       karox6b_wheel:
         description: "wheel for the karox6b arm (empty = the karox6 one)"
         default: ""
+      job_budget_usd:
+        description: "sonnet lane: spend at which a job stops being served"
+        default: "6"
+      claude_flags:
+        description: "sonnet lane: extra `claude -p` flags"
+        default: ""
       chunk:
         description: "tasks per job, run one after another on one runner (one IP); 1 = a job per task"
         default: "1"
@@ -133,6 +139,8 @@ jobs:
           DAHL_API_KEY_39: ${{ secrets.DAHL_API_KEY_39 }}
           DAHL_API_KEY_40: ${{ secrets.DAHL_API_KEY_40 }}
           UPSTREAM: ${{ inputs.upstream }}
+          TAP_BUDGET_USD: ${{ inputs.job_budget_usd }}
+          HARD12_CLAUDE_FLAGS: ${{ inputs.claude_flags }}
           TASK: ${{ matrix.task }}
           N: ${{ matrix.nums }}
           DAHL_SLOT: ${{ matrix.slot }}
@@ -151,11 +159,14 @@ jobs:
           W="$RUNNER_TEMP/h12"; mkdir -p out
           # Files a container left readable by root only would fail the whole upload.
           sudo chmod -R a+rX "$W/jobs" 2>/dev/null || true
-          find "$W/jobs" -name '*.log' -size +20M -delete 2>/dev/null || true
+          find "$W/jobs" -name '*.log' -size +20M -exec zstd -q --rm {} + 2>/dev/null || true
           cp -r "$W/jobs" out/ 2>/dev/null || true
           cp "$W/audit/audit.jsonl" "out/audit-${{ matrix.n }}-${{ matrix.armname }}.jsonl" 2>/dev/null || true
           cp "$W/harbor_failures.txt" "out/harbor_failures-${{ matrix.n }}-${{ matrix.armname }}.txt" 2>/dev/null || true
           mkdir -p out/gw && tail -200 "$W/logs/litellm.log" > out/gw/litellm-tail.log 2>/dev/null || true
+          # Sonnet lane: every request and reply in full (history repeats: long-window zstd).
+          for f in "$W"/audit/raw/*.jsonl; do [ -f "$f" ] && mkdir -p out/raw && zstd -q -T0 -10 --long=27 "$f" -o "out/raw/$(basename "$f").zst"; done
+          cp "$W/logs/proc.log" "$W/logs/unwrap.log" out/gw/ 2>/dev/null || true
           cp "$W/logs/vmstat.log" out/gw/ 2>/dev/null || true
           cp "$W/logs/cstats.log" out/gw/ 2>/dev/null || true
           cp "$W/logs/watchdog.log" "$W/logs/ABORT" out/gw/ 2>/dev/null || true
@@ -165,7 +176,7 @@ jobs:
         with:
           name: trial-${{ matrix.n }}-${{ matrix.armname }}
           path: out
-          retention-days: 30
+          retention-days: 90
   report:
     needs: run
     if: always() && inputs.arms != 'oraclegrade'

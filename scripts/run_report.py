@@ -42,6 +42,8 @@ def _is_number(val):
 
 
 def _cost_usd(counters, price):
+    if counters.get("usd"):  # priced per call by the gateway (cache writes, each model)
+        return counters["usd"]
     if price is None:
         return None
     return ((counters["in"] - counters["cached"]) * price[0]
@@ -138,6 +140,8 @@ def load_audit(audit: Path):
             r = json.loads(line)
         except ValueError:
             continue
+        if r.get("event"):  # gateway notes (anthropic_tap), no model call
+            continue
         rid = r.get("run_id") or "?"
         if r.get("task_id") == "preflight" or str(rid).startswith("preflight-"):
             continue
@@ -149,6 +153,7 @@ def load_audit(audit: Path):
         c["calls"] += 1
         if r.get("status") == "success":
             c["ok"] += 1
+            c["usd"] += r.get("cost_usd") or 0
             c["in"] += r.get("input_tokens") or 0
             c["cached"] += r.get("cached_input_tokens") or 0
             c["out"] += r.get("output_tokens") or 0
@@ -262,6 +267,7 @@ def build_report(jobs: Path, audit: Path, upstream: str = ""):
             "tok_cached": c["cached"],
             "tok_out": c["out"],
             "cost_usd": _cost_usd(c, price),
+            "usd": c["usd"],
         })
 
     arm_rows = []
@@ -275,7 +281,7 @@ def build_report(jobs: Path, audit: Path, upstream: str = ""):
         tok = sum(j["calls_ok"] for j in js)
         tfailed = sum(j["calls_failed"] for j in js)
         tr429 = sum(j["r429"] for j in js)
-        cost = _cost_usd({"in": tin, "cached": tca, "out": tout}, price)
+        cost = _cost_usd({"in": tin, "cached": tca, "out": tout, "usd": sum(j["usd"] for j in js)}, price)
         arm_rows.append({
             "arm": a,
             "trials": len(rs),

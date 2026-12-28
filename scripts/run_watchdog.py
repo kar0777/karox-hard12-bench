@@ -41,6 +41,8 @@ def main() -> None:
                 r = json.loads(line)
             except ValueError:
                 continue
+            if r.get("event"):
+                continue
             if r.get("status") == "success":
                 streak = 0
                 continue

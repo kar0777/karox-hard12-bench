@@ -11,6 +11,7 @@ CLI versions, and each CLI driven with the same flags the HARD20 1017 arena used
 from __future__ import annotations
 
 import json
+import os
 import shlex
 from typing import override
 
@@ -34,7 +35,7 @@ KEY_ENV = "RACE_GATEWAY_KEY"
 OPENCODE_VERSION = "2.4.5"
 DSH_VERSION = "0.2.2-rc.5"
 CODEX_VERSION = "0.177.4"
-CLAUDE_CODE_VERSION = "2.1.353"
+CLAUDE_CODE_VERSION = "2.1.358"
 PLAYWRIGHT_MCP_VERSION = "0.0.41"  # official Microsoft browser MCP, used on web-task images only
 NVM = "[ -f ~/.nvm/nvm.sh ] && . ~/.nvm/nvm.sh; "
 
@@ -295,9 +296,18 @@ class ClaudeCode(BaseInstalledAgent):
             "IS_SANDBOX": "1",
             "CLAUDE_CONFIG_DIR": "/logs/agent/claude-home",
         }
+        model, more = self.ALIAS, ""
+        if os.environ.get("UPSTREAM") in ("sonnet", "sonnetfake"):
+            # The recording gateway passes every request on as it is, so Claude Code keeps its
+            # own choice of models for helpers and tool search, as at api.anthropic.com.
+            model = "claude-sonnet-5-6"
+            env = {k: v for k, v in env.items() if not k.endswith("_MODEL")}
+            env.update(ANTHROPIC_BASE_URL=GATEWAY_BASE.removesuffix("/v1") + "/a/claude_code",
+                       ANTHROPIC_MODEL=model, ENABLE_TOOL_SEARCH="true")
+            more = "--debug-file /logs/agent/claude-debug.log " + os.environ.get("HARD12_CLAUDE_FLAGS", "") + " "
         await self.exec_as_agent(environment, env=env, command=(
             "mkdir -p /logs/agent/claude-home && " + NVM +
-            f"claude -p {shlex.quote(instruction)} --model {self.ALIAS} "
+            f"claude -p {shlex.quote(instruction)} --model {model} {more}"
             "--dangerously-skip-permissions --output-format stream-json --verbose "
             "2>&1 </dev/null | stdbuf -oL tee /logs/agent/claude-code.jsonl; "
             "chmod -R a+rX /logs/agent/claude-home /logs/agent/claude-code.jsonl 2>/dev/null; true"))

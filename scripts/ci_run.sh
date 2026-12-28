@@ -93,10 +93,23 @@ elif [ "${UPSTREAM:-wandb}" = reformboss ]; then
   # 4 concurrent requests per key: keep the workflow's parallel <= 3.
   [ -n "${REFORMBOSS_API_KEY:-}" ] || { echo "no REFORMBOSS_API_KEY secret"; exit 1; }
   CFG=litellm.hard12.reformboss.yaml; PROF=inference_profile_hard12_reformboss.json; KEYVAR=REFORMBOSS_API_KEY; KEYVAL=$REFORMBOSS_API_KEY
+elif [ "${UPSTREAM:-wandb}" = sonnet ] || [ "${UPSTREAM:-wandb}" = sonnetfake ]; then
+  # Claude Sonnet 5.6 (and whatever other Claude model a CLI picks itself) straight from the
+  # Anthropic API through a recording gateway that changes nothing (gateway/anthropic_tap.py).
+  # sonnetfake = the same with a scripted model, $0.
+  [ "$UPSTREAM" = sonnetfake ] || [ -n "${ANTHROPIC_API_KEY:-}" ] || { echo "no ANTHROPIC_API_KEY secret"; exit 1; }
+  TAP=1; KEYVAR=ANTHROPIC_API_KEY; KEYVAL=${ANTHROPIC_API_KEY:-none}
 else
   [ -n "${WANDB_API_KEY:-}" ] || { echo "no WANDB_API_KEY secret"; exit 1; }
   CFG=litellm.hard12.yaml; PROF=inference_profile_hard12.json; KEYVAR=WANDB_API_KEY; KEYVAL=$WANDB_API_KEY
 fi
+if [ -n "${TAP:-}" ]; then
+  python3 -m pip install -q --user --break-system-packages aiohttp==3.13.2
+  FAKE=0; [ "$UPSTREAM" = sonnetfake ] && FAKE=1
+  env -i PATH="$PATH" HOME="$HOME" "$KEYVAR=$KEYVAL" TAP_KEY="$RACE_GATEWAY_KEY" TAP_FAKE="$FAKE" \
+    TAP_BUDGET_USD="${TAP_BUDGET_USD:-6}" HARNESS_RACE_AUDIT_DIR="$WORK/audit" \
+    nohup python3 "$ROOT/gateway/anthropic_tap.py" >"$WORK/logs/litellm.log" 2>&1 &
+else
 (
   cd "$ROOT/gateway"
   env -i PATH="$PATH" HOME="$HOME" "$KEYVAR=$KEYVAL" ${EXTRA[@]+"${EXTRA[@]}"} \
@@ -105,6 +118,7 @@ fi
     nohup litellm --config "$CFG" --host 0.0.0.0 --port 4100 --num_workers 1 \
     >"$WORK/logs/litellm.log" 2>&1 &
 )
+fi
 unset HEROGPU_API_KEY META_API_KEY ANTHROPIC_API_KEY TOKENHARBOR_API_KEY WANDB_API_KEY SYNTHETIC_API_KEY RUNCRATE_API_KEY REFORMBOSS_API_KEY FREEINFERENCE_API_KEY OPENROUTER_API_KEY DAHL_API_KEY DAHL_API_KEY_2 DAHL_API_KEY_3 DAHL_API_KEY_4 DAHL_API_KEY_5 DAHL_API_KEY_6 DAHL_API_KEY_7 DAHL_API_KEY_8 DAHL_API_KEY_9 DAHL_API_KEY_10 DAHL_API_KEY_11 DAHL_API_KEY_12 DAHL_API_KEY_13 DAHL_API_KEY_14 DAHL_API_KEY_15 DAHL_API_KEY_16 DAHL_API_KEY_17 DAHL_API_KEY_18 DAHL_API_KEY_19 DAHL_API_KEY_20 DAHL_API_KEY_21 DAHL_API_KEY_22 DAHL_API_KEY_23 DAHL_API_KEY_24 DAHL_API_KEY_25 DAHL_API_KEY_26 DAHL_API_KEY_27 DAHL_API_KEY_28 DAHL_API_KEY_29 DAHL_API_KEY_30 DAHL_API_KEY_31 DAHL_API_KEY_32 DAHL_API_KEY_33 DAHL_API_KEY_34 DAHL_API_KEY_35 DAHL_API_KEY_36 DAHL_API_KEY_37 DAHL_API_KEY_38 DAHL_API_KEY_39 DAHL_API_KEY_40 KEYVAL EXTRA
 (cd "$ROOT" && nohup python3 gateway/race_unwrap.py 4110:127.0.0.1:4100 >"$WORK/logs/unwrap.log" 2>&1 &)
 health() { python3 -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:4100/health/liveliness',timeout=5)" 2>/dev/null; }
@@ -115,7 +129,8 @@ ARMS=${ARM//+/,}; [ "$ARM" = trio ] && ARMS=karox6,opencode_v2,deepseek_harness
 export PYTHONPATH="$ROOT/harbor_agents"
 # Live preflight: one tool-call request per arm. A lane that cannot serve the run (quota
 # exhausted, model name missing, key refused, broken tool calls) fails here in minutes.
-H12_AUDIT_DIR="$WORK/audit" python3 "$ROOT/scripts/lane_preflight.py" "$ARMS" RACE_GATEWAY_KEY   || { echo "PREFLIGHT_FAIL: the lane cannot serve these arms; no trial started"; tail -30 "$WORK/logs/litellm.log"; exit 1; }
+PREFLIGHT=lane_preflight.py; [ -n "${TAP:-}" ] && PREFLIGHT=tap_preflight.py
+H12_AUDIT_DIR="$WORK/audit" python3 "$ROOT/scripts/$PREFLIGHT" "$ARMS" RACE_GATEWAY_KEY   || { echo "PREFLIGHT_FAIL: the lane cannot serve these arms; no trial started"; tail -30 "$WORK/logs/litellm.log"; exit 1; }
 # Watchdog: stops the job if the lane breaks mid-run (scripts/run_watchdog.py).
 ABORT="$WORK/logs/ABORT"
 nohup python3 "$ROOT/scripts/run_watchdog.py" "$WORK/audit/audit.jsonl" "$ABORT" >"$WORK/logs/watchdog.log" 2>&1 &
@@ -124,6 +139,8 @@ nohup python3 "$ROOT/scripts/run_watchdog.py" "$WORK/audit/audit.jsonl" "$ABORT"
 nohup vmstat -t 30 >"$WORK/logs/vmstat.log" 2>&1 &
 # Per trial container: CPU-seconds, memory, processes (scripts/cstats.sh).
 nohup bash "$ROOT/scripts/cstats.sh" "$WORK/logs/cstats.log" >/dev/null 2>&1 &
+# What runs on this machine every 15 s (the 40 processes with the most CPU time).
+(while true; do echo "== $(date +%s)"; ps -eo pid,ppid,etimes,time,rss,args --sort=-time --no-headers | cut -c1-300 | head -40; sleep 15; done) >"$WORK/logs/proc.log" 2>/dev/null &
 read -r -a DIRS <<<"$TASKDIRS"
 read -r -a NS <<<"$NUMS"
 for i in "${!DIRS[@]}"; do

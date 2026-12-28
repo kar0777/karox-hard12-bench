@@ -38,8 +38,22 @@ key_env = {"RACE_GATEWAY_KEY": "${RACE_GATEWAY_KEY}"}
 NATIVE_FLAGS = "--provider anthropic --base-url http://127.0.0.1:14000"
 
 
+# Sonnet lane (gateway/anthropic_tap.py): KaroX as a user runs it. The real model name, its own
+# output limit and window (0 = not passed) and no time limit given, as for Claude Code: Harbor stops both.
+SONNET = os.environ.get("UPSTREAM") in ("sonnet", "sonnetfake")
+
+
+def karox6_limits() -> dict:
+    if SONNET:
+        return {"model_alias": "claude-sonnet-5-6", "max_output_tokens": 0, "context_window": 0}
+    return {"max_seconds": timeout - WRAPUP - (INTERVIEW_S if INTERVIEW else 0)}
+
+
 def karox6_flags(env_name: str) -> str:
     flags = os.environ.get(env_name, "").strip()
+    if SONNET:
+        arm = "karox6b" if env_name == "HARD12_KAROX6B_FLAGS" else "karox6"
+        return f"--provider anthropic --base-url http://127.0.0.1:14000/a/{arm} {flags}".strip()
     if os.environ.get("UPSTREAM") in ("anthropic", "tokenharbor") and "--provider" not in flags:
         flags = f"{NATIVE_FLAGS} {flags}".strip()
     elif "--provider anthropic" in flags and "--base-url" not in flags:
@@ -59,8 +73,7 @@ job = {
                  "KARO_RACE_GATEWAY_KEY": "${RACE_GATEWAY_KEY}"}},
         # KaroX 6 gets only the task directory: no verification command, no hidden checks.
         {"name": "karox6_agent:KaroX6", "model_name": "hard12-karox6",
-         "kwargs": {"wheel_path": WHEEL6, "model_alias": "hard12-karox6",
-                    "max_seconds": timeout - WRAPUP - (INTERVIEW_S if INTERVIEW else 0),
+         "kwargs": {"wheel_path": WHEEL6, "model_alias": "hard12-karox6", **karox6_limits(),
                     "task_dir": opts.get("task_dir", "/app"), "interview": INTERVIEW,
                     **({"extra_flags": karox6_flags("HARD12_KAROX6_FLAGS")}
                        if karox6_flags("HARD12_KAROX6_FLAGS") else {})},
@@ -68,8 +81,7 @@ job = {
         # Second KaroX 6 arm for A/B in the same job: its own wheel and flags, own alias.
         {"name": "karox6_agent:KaroX6B", "model_name": "hard12-karox6b",
          "kwargs": {"wheel_path": os.environ.get("HARD12_KAROX6B_WHEEL") or WHEEL6,
-                    "model_alias": "hard12-karox6b",
-                    "max_seconds": timeout - WRAPUP - (INTERVIEW_S if INTERVIEW else 0),
+                    "model_alias": "hard12-karox6b", **karox6_limits(),
                     "task_dir": opts.get("task_dir", "/app"), "interview": INTERVIEW,
                     **({"extra_flags": karox6_flags("HARD12_KAROX6B_FLAGS")}
                        if karox6_flags("HARD12_KAROX6B_FLAGS") else {})},

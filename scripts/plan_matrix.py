@@ -27,11 +27,16 @@ if bad or not arms:
 UP = os.environ.get("UPSTREAM", "").strip()
 if UP in ("", "wandb"):
     sys.exit("upstream wandb is forbidden (the user's own credit): pass upstream explicitly")
+if UP in ("sonnet", "sonnetfake"):  # anthropic_tap.py: no aliases; native Messages clients only
+    if {p for a in arms for p in a.split("+")} - {"karox6", "karox6b", "claude_code"}:
+        sys.exit("the sonnet lane serves karox6, karox6b and claude_code only")
 LANES = {"dahl2": ("dahlx", "dahl2"), "tokenharbor": ("tokenharbor", "anthropic")}
 cfg_name, prof_name = LANES.get(UP, (UP, UP))
+if UP in ("sonnet", "sonnetfake"):
+    cfg_name, prof_name = "dahlx", "dahl2"  # nothing to look up: skips the alias check
 cfg_path = f"gateway/litellm.hard12.{cfg_name}.yaml"
 if cfg_name == "dahlx":  # generated per job from the dahl2 template
-    cfg_path = "gateway/litellm.hard12.dahl2.yaml"
+    cfg_path, prof_name = "gateway/litellm.hard12.dahl2.yaml", "dahl2"
 try:
     cfg = open(cfg_path, encoding="utf-8").read()
     prof = json.load(open(f"config/inference_profile_hard12_{prof_name}.json", encoding="utf-8"))
