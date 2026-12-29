@@ -32,3 +32,5 @@ seen; what guards the release are the three conditions above, on tasks nobody lo
 "Add a small regression test that fails without your change, beside that code's tests, with a distinctive name that cannot collide. Without a test suite, keep one small test file." and
 "Check each thing once, as cheaply as shows a fault; do not rework what passed. Leave temporary scripts only in the temp directory, for reuse."
 This wording was itself never run before. karox6 = 6.0.0b10 as released.
+Started 10:44 as run 52493815136. A look at the first job (10:52, b10 only, tasks 141 and 159) to see that the lane, the version and the effort are right also showed its two rewards (0 and 0); nothing was changed after it.
+Condition 3, first half: the full test suite of the candidate's commit (KaroX eebe095) ran, see the result section.
