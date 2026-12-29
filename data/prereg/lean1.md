@@ -36,3 +36,15 @@ Started 10:44 as run 52493815136. A look at the first job (10:52, b10 only, task
 Condition 3, first half: the full test suite of the candidate's commit (KaroX eebe095) ran, see the result section.
 **What counts as valid (written 13:50, 7 of 26 parts done; seen so far: the two rewards above, and that the candidate ran into the hour limit on 203 (vera), whose whole suite takes many minutes).** A trial that ends
 at its time limit is a valid result: its reward, tokens and seconds count as they are. Invalid are only trials without a reward, without any answer of the model, or ended by the lane (429, 5xx, a refused key) or the runner.
+
+## Result (run 52493815136, read 2026-12-29 19:31, 22 of 25 pairs): condition 1 is NOT met
+From 18:31 local on GLM-5.3-Flash was not served by FreeInference (503 "No provider is currently available"): 305 lacks b10, 307 and 318 lack both arms. The look at 22 pairs was meant as an interim one; it settles the condition,
+because three more pairs cannot bring the upper end below 1 (each would have to use a small fraction of b10's tokens). They are therefore not repeated. Script: `data/lean1_read.py`.
+| candidate / b10, 22 pairs | geometric mean | 95% interval |
+|---|---|---|
+| output tokens | 1.06 | 0.87 to 1.31 |
+| seconds | 0.89 | 0.67 to 1.18 |
+| calls | 0.98 | 0.80 to 1.20 |
+Solves: b10 10, candidate 11 of 22 (the guard is met). The product of one pair swings between 0.4 and 3.6 with either build: 25 pairs of one attempt cannot see a gain below about 20%.
+**So the candidate is as good as b10 on single tasks, not better, and nothing is released.** The saving of the short text shows only where a project is built up over many requests.
+evo5 runs all the same: it tells whether the gain in conversations is real on unseen tasks. Its result does not change the verdict on condition 1; whether a gain in conversations alone is worth a release is the user's decision.
