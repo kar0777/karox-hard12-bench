@@ -37,3 +37,4 @@ the fault does not touch `kh`. Comparison on d7_w5: `lean` 140, `kh` 131 of 147 
 Claude Code wrote tests in both of these tasks it did (d10_w12, d11_w9). So part of the saving is a project without tests, a loss the hidden checks do not see. A middle way (one small test file) was not tried.
 
 **`lean` on d6_w1 (08:14, `kh` not started):** 596,706 output tokens, 6,158 s, 464 of 464 cases, 8 of 8 rounds.
+Tests, recounted with files written by shell commands (the first count missed them): unchanged for the three pairs above; on d6_w1 `lean` left 9 test files. So on the hardest task it did write tests, on the three smaller ones not.
