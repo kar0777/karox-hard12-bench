@@ -1,0 +1,310 @@
+"""robust.py NAME: the installed `karox` in situations of daily work, with a scripted model that keeps the
+documented rules of the real APIs. No model is asked, nothing is paid. Prints one JSON line per scenario."""
+import hashlib, json, os, shutil, struct, subprocess, sys, tempfile, threading, time, zlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+WIN = sys.platform == "win32"
+KAROX = [sys.executable, "-X", "utf8", "-m", "karox6"]
+
+
+class Model:
+    """answer(body, n) -> dict(text, calls, reasoning, usage, finish) or (status, message) or None (drop)."""
+    def __init__(self, answer, kind="openai"):
+        self.answer, self.kind, self.bodies, self.heads, self.down = answer, kind, [], [], False
+        me = self
+        class H(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.0"
+            def log_message(self, *a): pass
+            def do_GET(self): self.send_error(404)
+            def do_POST(self):
+                raw = self.rfile.read(int(self.headers.get("content-length", 0)))
+                try: body = json.loads(raw)
+                except ValueError: body = {}
+                me.heads.append({k.lower(): v for k, v in self.headers.items()}); me.bodies.append(body)
+                try: out = me.answer(body, len(me.bodies))
+                except Exception as e: out = (500, "mock: " + repr(e))
+                if out is None: self.connection.close(); return
+                if isinstance(out, tuple):
+                    err = {"error": {"message": out[1], "type": "invalid_request_error"}, "type": "error"}
+                    data = json.dumps(err).encode(); self.send_response(out[0]); self.send_header("content-type", "application/json")
+                    self.send_header("content-length", str(len(data))); self.end_headers(); self.wfile.write(data); return
+                self.send_response(200); self.send_header("content-type", "text/event-stream"); self.end_headers()
+                try: (me.openai if me.kind == "openai" else me.claude)(self.wfile, out, len(me.bodies), body)
+                except OSError: pass
+        self.H = H; self.start(0)
+    def start(self, port):
+        self.srv = ThreadingHTTPServer(("127.0.0.1", port), self.H); self.srv.daemon_threads = True; self.port = self.srv.server_address[1]
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+    def stop(self): self.srv.shutdown(); self.srv.server_close()
+    @staticmethod
+    def openai(w, o, n, body):
+        def send(delta, fin=None, **k): w.write(b"data: " + json.dumps({"id": f"r{n}", "model": "m", **k, "choices": [{"index": 0, "delta": delta, "finish_reason": fin}]}).encode() + b"\n\n")
+        if o.get("reasoning"): send({"reasoning_content": o["reasoning"]})
+        if o.get("text"): send({"content": o["text"]})
+        for i, (name, args) in enumerate(o.get("calls", [])):
+            send({"tool_calls": [{"index": i, "id": f"c{n}_{i}", "type": "function", "function": {"name": name, "arguments": args if isinstance(args, str) else json.dumps(args)}}]})
+        send({}, o.get("finish") or ("tool_calls" if o.get("calls") else "stop"))
+        w.write(b"data: " + json.dumps({"id": f"r{n}", "choices": [], "usage": {"prompt_tokens": o.get("tokens", 2000), "completion_tokens": o.get("out", 20)}}).encode() + b"\n\ndata: [DONE]\n\n"); w.flush()
+    @staticmethod
+    def claude(w, o, n, body):
+        def send(t, **k): w.write(f"event: {t}\ndata: {json.dumps({'type': t, **k})}\n\n".encode())
+        send("message_start", message={"id": f"m{n}", "type": "message", "role": "assistant", "content": [], "model": body.get("model"), "usage": {"input_tokens": o.get("tokens", 2000), "output_tokens": 1}})
+        i = 0
+        if o.get("reasoning"):
+            send("content_block_start", index=i, content_block={"type": "thinking", "thinking": "", "signature": ""})
+            send("content_block_delta", index=i, delta={"type": "thinking_delta", "thinking": o["reasoning"]})
+            send("content_block_delta", index=i, delta={"type": "signature_delta", "signature": o["signature"]}); send("content_block_stop", index=i); i += 1
+        if o.get("text"):
+            send("content_block_start", index=i, content_block={"type": "text", "text": ""}); send("content_block_delta", index=i, delta={"type": "text_delta", "text": o["text"]}); send("content_block_stop", index=i); i += 1
+        for j, (name, args) in enumerate(o.get("calls", [])):
+            send("content_block_start", index=i, content_block={"type": "tool_use", "id": f"toolu_{n}_{j}", "name": name, "input": {}})
+            send("content_block_delta", index=i, delta={"type": "input_json_delta", "partial_json": json.dumps(args)}); send("content_block_stop", index=i); i += 1
+        send("message_delta", delta={"stop_reason": o.get("finish") or ("tool_use" if o.get("calls") else "end_turn")}, usage={"output_tokens": o.get("out", 20)}); send("message_stop"); w.flush()
+
+
+class Env:
+    def __init__(self):
+        self.root = Path(tempfile.mkdtemp(prefix="rb")); self.ws = self.root / "ws"; self.home = self.root / "home"; self.ws.mkdir(); self.home.mkdir(); self.models = []
+    def model(self, answer, kind="openai"): m = Model(answer, kind); self.models.append(m); return m
+    def cmd(self, m, task, *args, name="mock-1"):
+        base = f"http://127.0.0.1:{m.port}" + ("/v1" if m.kind == "openai" else "")
+        return [*KAROX, "run", "--json", "--provider", "openai-chat" if m.kind == "openai" else "anthropic", "--base-url", base, "--model", name, "--home", str(self.home), "--cwd", str(self.ws), *args, task]
+    def env(self): return {**os.environ, "KAROX_API_KEY": "none", "KAROX_HOME": str(self.home), "KAROX_MODEL_CATALOG": "0", "KAROX_SKILLS": "0", "KAROX_BROWSER": "0", "KAROX_DESKTOP": "0"}
+    def run(self, m, task, *args, name="mock-1", timeout=120):
+        t = time.time()
+        try: p = subprocess.run(self.cmd(m, task, *args, name=name), env=self.env(), stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
+        except subprocess.TimeoutExpired: return {"status": f"no end in {timeout} s", "s": timeout, "err": "", "text": ""}
+        end = {}
+        for line in p.stdout.decode("utf-8", "replace").splitlines():
+            try: r = json.loads(line)
+            except ValueError: continue
+            r = r.get("event") if isinstance(r.get("event"), dict) else r
+            if "status" in r and "final_text" in r: end = r
+        return {"status": end.get("status", f"exit {p.returncode}"), "reason": str(end.get("reason") or "")[:200], "text": end.get("final_text", ""), "s": round(time.time() - t, 1), "err": p.stderr.decode("utf-8", "replace")[-300:]}
+    def git(self, *a, cwd=None): subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@b.c", *a], cwd=cwd or self.ws, check=True, capture_output=True)
+    def close(self):
+        for m in self.models:
+            try: m.stop()
+            except Exception: pass
+        shutil.rmtree(self.root, ignore_errors=True)
+
+
+def script(*steps):
+    """The steps in order; the last one again and again."""
+    return lambda body, n: steps[min(n, len(steps)) - 1]
+def said(body): return json.dumps(body.get("messages"), ensure_ascii=False)
+def done(r, extra=True): return r["status"] == "completed" and bool(extra), {k: r[k] for k in ("status", "reason", "s") if k in r}
+def png(w=8, h=8):
+    c = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    return b"\x89PNG\r\n\x1a\n" + c(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)) + c(b"IDAT", zlib.compress((b"\0" + b"\x80" * w) * h)) + c(b"IEND", b"")
+S = []
+def scenario(f): S.append(f); return f
+
+
+# ---- controls: both versions must pass
+@scenario
+def control_edit(e):
+    "control: one edit of a plain file"
+    (e.ws / "a.py").write_text("x = 1\n")
+    r = e.run(e.model(script({"calls": [("read", {"file_path": "a.py"})]}, {"calls": [("edit", {"file_path": "a.py", "old_string": "x = 1", "new_string": "x = 2"})]}, {"text": "ok"})), "edit")
+    return done(r, (e.ws / "a.py").read_text() == "x = 2\n")
+@scenario
+def control_server_errors(e):
+    "control: a 500 and a 429 on the way"
+    return done(e.run(e.model(script((500, "oops"), (429, "slow down, try again in 1s"), {"text": "ok"})), "go"))
+@scenario
+def control_shell(e):
+    "control: a command and its exit code"
+    m = e.model(script({"calls": [("bash", {"command": "echo hello; exit 3"})]}, {"text": "ok"})); r = e.run(m, "go")
+    return done(r, "hello" in said(m.bodies[-1]) and "exit code: 3" in said(m.bodies[-1]))
+@scenario
+def control_compaction(e):
+    "control: a long conversation is shortened"
+    def a(b, n):
+        if "compaction engine" in said(b)[-9000:]: return {"text": "## Primary Request and Intent\n- go\n## Next Step\n- finish"}
+        return {"calls": [("bash", {"command": f"echo step {n}"})], "tokens": 230000 if n == 4 else 3000} if n < 7 else {"text": "ok"}
+    return done(e.run(e.model(a), "go", "--compact-at", "100000"))
+
+# ---- the model's side
+@scenario
+def empty_checkpoint(e):
+    "the model answers the checkpoint request of a long conversation with nothing"
+    seen = []
+    def a(b, n):
+        if "compaction engine" in said(b)[-9000:]: seen.append(n); return {"text": ""}
+        return {"calls": [("bash", {"command": f"echo step {n}"})], "tokens": 230000 if n == 4 else 3000} if n < 7 or not seen else {"text": "ok"}
+    ok, d = done(e.run(e.model(a), "go", "--compact-at", "100000")); return ok and bool(seen), {**d, "asked": len(seen)}
+def _claude56(e, name):
+    """Claude 5.6: a thinking block is valid only behind the messages it was made behind; else HTTP 400, or dropped when asked so."""
+    made, dropped = {}, []
+    def bare(b):
+        def cut(x):
+            if isinstance(x, dict): return {k: cut(v) for k, v in x.items() if k != "cache_control"}
+            return [cut(v) for v in x] if isinstance(x, list) else x
+        return cut(b["messages"])
+    def key(ms, upto): return hashlib.sha256(json.dumps(ms[:upto], sort_keys=True).encode()).hexdigest()
+    def a(b, n):
+        ms = bare(b); drop = ((b.get("thinking") or {}).get("block_binding") or {}).get("prefix_mismatch_behavior") == "drop_block"
+        for i, m in enumerate(ms):
+            for c in m["content"] if isinstance(m["content"], list) else []:
+                if c.get("type") == "thinking" and made.get(c.get("signature")) != key(ms, i):
+                    if not drop: return (400, f"messages.{i}.content.0: Invalid `signature` in `thinking` block: the block was created in a different conversation")
+                    dropped.append(n)
+        if "compaction engine" in said(b)[-9000:]: return {"text": "## Primary Request and Intent\n- go\n## Next Step\n- finish"}
+        sig = f"sig{n}"; made[sig] = key(ms, len(ms))
+        return {"reasoning": "I think.", "signature": sig, "calls": [("bash", {"command": f"echo step {n}"})], "tokens": 230000 if n == 6 else 3000} if n < 11 else {"text": "ok"}
+    return a
+@scenario
+def claude_compaction(e):
+    "Claude 5.6 after a long conversation was shortened (thinking tied to the conversation)"
+    return done(e.run(e.model(_claude56(e, "x"), "anthropic"), "go", "--compact-at", "100000", name="claude-sonnet-5-6"))
+@scenario
+def claude_declines(e):
+    "Claude Sonnet 5.6 declines a harmless request (stop_reason refusal)"
+    m = e.model(lambda b, n: {"finish": "refusal"} if b["model"] == "claude-sonnet-5-6" else {"text": "ok"}, "anthropic"); r = e.run(m, "count bases in dna.txt", name="claude-sonnet-5-6")
+    return done(r, r["text"] == "ok")
+@scenario
+def deepseek_next_message(e):
+    "DeepSeek: a second message in the same conversation (it wants its thinking of tool steps back)"
+    def a(b, n):
+        for m in b["messages"]:
+            if m["role"] == "assistant" and m.get("tool_calls") and not m.get("reasoning_content"): return (400, "The `reasoning_content` in the thinking mode must be passed back to the API.")
+        return {"reasoning": "hm", "calls": [("bash", {"command": "echo a"})]} if n in (1, 3) else {"reasoning": "hm", "text": "ok"}
+    m = e.model(a); r = e.run(m, "first"); r2 = e.run(m, "second", "--resume", "last"); return done(r2, r["status"] == "completed")
+@scenario
+def resume_keeps_prompt(e):
+    "a resumed conversation begins with the same prompt after files changed (prompt cache kept)"
+    e.git("init", "-q"); (e.ws / "a.txt").write_text("1"); e.git("add", "-A"); e.git("commit", "-qm", "a")
+    m = e.model(script({"calls": [("bash", {"command": "echo 2 > a.txt; echo 3 > b.txt"})]}, {"text": "ok"})); e.run(m, "first"); k = len(m.bodies); r = e.run(m, "second", "--resume", "last")
+    s = lambda b: [x["content"] for x in b["messages"] if x["role"] in ("system", "developer")]; return done(r, len(m.bodies) > k and s(m.bodies[0]) == s(m.bodies[-1]))
+@scenario
+def half_emoji(e):
+    "half an emoji in the arguments of a call"
+    def a(b, n): return {"calls": [("bash", '{"command": "echo hi", "description": "smile \\ud83d"}')]} if n == 1 else {"text": "ok"}
+    return done(e.run(e.model(a), "go"))
+@scenario
+def broken_picture(e):
+    "one broken picture: later good ones still reach the model"
+    (e.ws / "bad.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"junk" * 50); (e.ws / "good.png").write_bytes(png())
+    import base64; bad = base64.b64encode((e.ws / "bad.png").read_bytes()).decode()[:60]; good = base64.b64encode((e.ws / "good.png").read_bytes()).decode()[:60]; saw = []
+    def a(b, n):
+        t = said(b)
+        if bad in t: return (400, "Could not process image: the image data is not a valid image")
+        if good in t: saw.append(n)
+        tools = sum(x["role"] == "tool" for x in b["messages"]); return [{"calls": [("read", {"file_path": "bad.png"})]}, {"calls": [("read", {"file_path": "good.png"})]}, {"text": "ok"}][min(tools, 2)]
+    r = e.run(e.model(a), "look at both pictures"); return done(r, saw)
+@scenario
+def big_picture(e):
+    "a picture with more pixels than the provider takes"
+    (e.ws / "big.png").write_bytes(png(9000, 9000))
+    def a(b, n):
+        if "data:image" in said(b): return (400, "messages.2.content.0.image.source: At least one of the image dimensions exceed max allowed size: 8000 pixels")
+        return {"text": "ok"} if any(x["role"] == "tool" for x in b["messages"]) else {"calls": [("read", {"file_path": "big.png"})]}
+    return done(e.run(e.model(a), "look"))
+@scenario
+def network_gone(e):
+    "the network is gone for 45 seconds in the middle of the work"
+    m = e.model(script({"calls": [("bash", {"command": "echo a"})]}, {"text": "ok"})); real = m.answer
+    def a(b, n):
+        if n == 1:
+            def off(): time.sleep(0.3); m.stop(); time.sleep(45); m.start(m.port)
+            threading.Thread(target=off, daemon=True).start(); return {"calls": [("bash", {"command": "sleep 2"})]}
+        return {"text": "ok"}
+    m.answer = a; return done(e.run(m, "go", timeout=200))
+@scenario
+def many_mcp_tools(e):
+    "80 tools of MCP servers connected: size of a request (at most half of the definitions) and a call of one"
+    (e.root / "srv.py").write_text('''import json,sys
+W="Returns JSON. Results are paged; use page and per_page to read on. Needs an account with access to the object; an error names what is missing."
+P={k:{"type":"string","description":"The "+k+" of the object this request is about."} for k in("owner","repo","id","title","body","sort","direction")}
+T=[{"name":f"tool_{i}","description":f"Works on objects of kind {i}. "+W,"inputSchema":{"type":"object","properties":P,"required":["id"]}} for i in range(80)]
+for l in sys.stdin:
+    r=json.loads(l)
+    if "id" not in r: continue
+    m=r["method"]; a={"protocolVersion":r.get("params",{}).get("protocolVersion"),"capabilities":{"tools":{}},"serverInfo":{"name":"s","version":"1"}} if m=="initialize" else {"tools":T} if m=="tools/list" else {"content":[{"type":"text","text":"pong "+r["params"]["name"]}]} if m=="tools/call" else {}
+    print(json.dumps({"jsonrpc":"2.0","id":r["id"],"result":a}),flush=True)''')
+    cfg = e.root / "mcp.json"; cfg.write_text(json.dumps({"mcpServers": {"srv": {"command": sys.executable, "args": [str(e.root / "srv.py")]}}}))
+    def a(b, n):
+        if n > 1: return {"text": "ok"}
+        names = [t["function"]["name"] for t in b["tools"]]; full = next((x for x in names if x.endswith("tool_7")), None)
+        if full: return {"calls": [(full, {"id": "1"})]}
+        t = next(t["function"] for t in b["tools"] if t["function"]["name"] == "mcp_call"); p = list(t["parameters"]["properties"]); return {"calls": [("mcp_call", {p[0]: "mcp__srv__tool_7", p[1]: {"id": "1"}})]}
+    m = e.model(a); r = e.run(m, "go", "--mcp-config", str(cfg)); size = len(json.dumps(m.bodies[0].get("tools"))); ok, d = done(r, "pong tool_7" in said(m.bodies[-1]) and size < 45000); return ok, {**d, "bytes of tool definitions": size, "called": "pong tool_7" in said(m.bodies[-1])}
+
+# ---- the computer's side
+@scenario
+def nested_rules(e):
+    "an AGENTS.md of a subfolder is known when a file there is touched"
+    (e.ws / "api").mkdir(); (e.ws / "api" / "AGENTS.md").write_text("Every handler here logs with log_call."); (e.ws / "api" / "h.py").write_text("x = 1\n")
+    m = e.model(script({"calls": [("read", {"file_path": "api/h.py"})]}, {"text": "ok"})); r = e.run(m, "go"); return done(r, "log_call" in said(m.bodies[-1]))
+@scenario
+def utf16_edit(e):
+    "read and edit a UTF-16 file (what > writes in Windows PowerShell)"
+    f = e.ws / "a.txt"; f.write_bytes("name = old\r\nb = 2\r\n".encode("utf-16"))
+    m = e.model(script({"calls": [("read", {"file_path": "a.txt"})]}, {"calls": [("edit", {"file_path": "a.txt", "old_string": "name = old", "new_string": "name = new"})]}, {"text": "ok"})); r = e.run(m, "go")
+    return done(r, f.read_bytes() == "name = new\r\nb = 2\r\n".encode("utf-16"))
+@scenario
+def big_log_grep(e):
+    "grep for a word that is in every line of a 42 MB log: under 10 s"
+    with open(e.ws / "big.log", "w") as f:
+        for i in range(420000): f.write(f"2026-12-29 10:00:00 INFO worker {i:07d} finished the request with status 200 in time. {'x' * 14}\n")
+    m = e.model(script({"calls": [("grep", {"pattern": "INFO"})]}, {"text": "ok"})); r = e.run(m, "go", timeout=180); return done(r, r["s"] < 10)
+@scenario
+def endless_output(e):
+    "a command that prints without end: the disk is not filled (at most 400 MB in 20 s)"
+    m = e.model(script({"calls": [("bash", {"command": "yes 0123456789012345678901234567890123456789012345678901234567890123456789", "timeout": 20000})]}, {"text": "ok"})); top = [0]; stop = threading.Event()
+    def look():
+        while not stop.wait(0.3):
+            n = 0
+            for d, _, fs in os.walk(e.home):
+                for f in fs:
+                    try: n += os.path.getsize(os.path.join(d, f))
+                    except OSError: pass
+            top[0] = max(top[0], n)
+            if n > 6_000_000_000: subprocess.run(["pkill", "-x", "yes"]) if not WIN else subprocess.run(["taskkill", "/f", "/im", "yes.exe"], capture_output=True)
+    t = threading.Thread(target=look); t.start(); r = e.run(m, "go", timeout=200); stop.set(); t.join(); ok, d = done(r, top[0] < 400_000_000); return ok, {**d, "MB on disk": top[0] // 10**6}
+@scenario
+def untracked_data(e):
+    "a repository with 60,000 untracked data files: four steps in under 20 s"
+    e.git("init", "-q"); (e.ws / "a.py").write_text("x = 1\n"); e.git("add", "-A"); e.git("commit", "-qm", "a")
+    for i in range(60):
+        d = e.ws / "data" / f"d{i}"; d.mkdir(parents=True)
+        for j in range(1000): (d / f"{j}.json").write_bytes(b"{}")
+    r = e.run(e.model(script({"calls": [("grep", {"pattern": "x = ", "glob": "*.py"})]}, {"calls": [("bash", {"command": "echo a"})]}, {"calls": [("read", {"file_path": "a.py"})]}, {"text": "ok"})), "go", timeout=300); return done(r, r["s"] < 20)
+@scenario
+def output_closes(e):
+    "the reader of the output goes away (| head): the run ends within 60 s"
+    m = e.model(script({"calls": [("bash", {"command": "echo a; sleep 1"})]})); p = subprocess.Popen(e.cmd(m, "go"), env=e.env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL); p.stdout.readline(); p.stdout.close(); t = time.time()
+    try: p.wait(60); return True, {"s": round(time.time() - t, 1)}
+    except subprocess.TimeoutExpired: p.kill(); p.wait(); return False, {"status": "no end in 60 s", "requests": len(m.bodies)}
+@scenario
+def letter_case(e):
+    "Windows, macOS: editing Readme.md as README.md keeps its name"
+    if sys.platform == "linux": return None, {}
+    (e.ws / "Readme.md").write_text("old\n"); m = e.model(script({"calls": [("read", {"file_path": "README.md"})]}, {"calls": [("edit", {"file_path": "README.md", "old_string": "old", "new_string": "new"})]}, {"text": "ok"})); r = e.run(m, "go")
+    return done(r, [p.name for p in e.ws.iterdir()] == ["Readme.md"] and (e.ws / "Readme.md").read_text() == "new\n")
+@scenario
+def windows_codepage(e):
+    "Windows: a program that answers in the system's code page is readable"
+    if not WIN: return None, {}
+    import ctypes; cp = ctypes.windll.kernel32.GetACP(); word = {1251: "Привет, мир", 1252: "Größe überprüfen: café"}.get(cp)
+    if not word: return None, {"code page": cp}
+    (e.ws / "say.py").write_text(f"import sys; sys.stdout.buffer.write({(word * 3).encode(f'cp{cp}')!r})"); m = e.model(script({"calls": [("bash", {"command": f'"{Path(sys.executable).as_posix()}" say.py'})]}, {"text": "ok"})); r = e.run(m, "go"); ok, d = done(r, word in said(m.bodies[-1])); return ok, {**d, "code page": cp}
+
+
+if __name__ == "__main__":
+    want = sys.argv[2:]
+    alone = {"big_log_grep", "endless_output", "untracked_data"}  # they measure time or disk
+    lock = threading.Lock()
+    def one(f):
+        e = Env()
+        try: ok, d = f(e)
+        except Exception as x: ok, d = False, {"error in the scenario": repr(x)[:300]}
+        finally: e.close()
+        with lock: print(json.dumps({"arm": sys.argv[1], "os": sys.platform, "scenario": f.__name__, "what": f.__doc__, "ok": ok, **d}, ensure_ascii=False), flush=True)
+    todo = [f for f in S if not want or f.__name__ in want]
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(4) as pool: list(pool.map(one, [f for f in todo if f.__name__ not in alone]))
+    for f in todo:
+        if f.__name__ in alone: one(f)
