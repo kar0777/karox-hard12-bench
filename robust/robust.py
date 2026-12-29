@@ -1,11 +1,11 @@
 """robust.py NAME: the installed `karox` in situations of daily work, with a scripted model that keeps the
 documented rules of the real APIs. No model is asked, nothing is paid. Prints one JSON line per scenario."""
-import hashlib, json, os, shutil, struct, subprocess, sys, tempfile, threading, time, zlib
+import hashlib, inspect, json, os, shutil, struct, subprocess, sys, tempfile, threading, time, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 WIN = sys.platform == "win32"
-KAROX = [sys.executable, "-X", "utf8", "-m", "karox6"]
+KAROX = [sys.executable, *([] if os.environ.get("BARE") else ["-X", "utf8"]), "-m", "karox6"]
 
 
 class Model:
@@ -479,7 +479,7 @@ def y_small_window(e):
 @scenario
 def y_plain_output(e):
     "without --json and without UTF-8 set: the answer in Cyrillic with an emoji arrives, exit code 0; an error gives another code"
-    m = e.model(script({"text": "Готово ✅"})); c = [x for x in e.cmd(m, "сделай") if x != "--json"]; del c[1:3]; env = {k: v for k, v in e.env().items() if k not in ("PYTHONUTF8", "PYTHONIOENCODING")}; p = subprocess.run(c, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+    m = e.model(script({"text": "Готово ✅"})); c = [x for x in e.cmd(m, "сделай") if x not in ("--json", "-X", "utf8")]; env = {k: v for k, v in e.env().items() if k not in ("PYTHONUTF8", "PYTHONIOENCODING")}; p = subprocess.run(c, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
     m2 = e.model(lambda b, n: (401, "Incorrect API key provided")); c2 = [x for x in e.cmd(m2, "go") if x != "--json"]; q = subprocess.run(c2, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=60); return p.returncode == 0 and "Готово ✅" in p.stdout.decode("utf-8", "replace") and q.returncode != 0 and "сделай" in said(m.bodies[0]), {"out": p.stdout.decode("utf-8", "replace")[-100:], "err": p.stderr.decode("utf-8", "replace")[-200:], "codes": [p.returncode, q.returncode]}
 @scenario
 def y_modes_and_links(e):
@@ -573,10 +573,10 @@ if __name__ == "__main__":
     lock = threading.Lock()
     def one(f):
         e = Env()
-        try: ok, d = f(e)
+        try: ok, d = (None, {}) if "e.git(" in inspect.getsource(f) and not shutil.which("git") else f(e)
         except Exception as x: ok, d = False, {"error in the scenario": repr(x)[:300]}
         finally: e.close()
-        with lock: print(json.dumps({"arm": sys.argv[1], "os": sys.platform, "scenario": f.__name__, "what": f.__doc__, "ok": ok, **d}, ensure_ascii=False), flush=True)
+        with lock: print(json.dumps({"arm": sys.argv[1], "os": os.environ.get("PLACE") or sys.platform, "scenario": f.__name__, "what": f.__doc__, "ok": ok, **d}, ensure_ascii=False), flush=True)
     todo = [f for f in S if not want or f.__name__ in want]
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(4) as pool: list(pool.map(one, [f for f in todo if f.__name__ not in alone]))
