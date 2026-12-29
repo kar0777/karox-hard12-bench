@@ -12,8 +12,10 @@ sh("docker", "rm", "-f", name)
 r = sh("docker", "run", "-d", "--name", name, "--cpus", "2", "--memory", "6g", "-v", "/opt/kx:/opt/kx:ro", name, "sleep", "infinity")
 if r.returncode: sys.exit("start failed: " + r.stderr[-2000:])
 sh("docker", "exec", name, "mkdir", "-p", "/app", "/logs/verifier")
-cli = config.pop("cli", "")  # "": KaroX, "cc": Claude Code
-drive = Path(__file__).with_name("drive_cc.py" if cli == "cc" else "drive.py").read_text(encoding="utf-8")
+cli = config.pop("cli", "")  # "": KaroX, "cc": Claude Code, "replay": the calls of a recorded session, no model
+fix = config.pop("testfix", False)  # d7_w5: the tests build only main packages (data/prereg/evo3.md)
+if cli == "replay": sh("docker", "cp", config["session"], f"{name}:/opt/session.jsonl"); config["session"] = "/opt/session.jsonl"
+drive = Path(__file__).with_name({"cc": "drive_cc.py", "replay": "drive_replay.py"}.get(cli, "drive.py")).read_text(encoding="utf-8")
 log = open(out / "drive.err", "w")
 p = subprocess.Popen(["docker", "exec", "-i", "-w", "/app", name, "/opt/kx/venv/bin/python", "-X", "utf8", "-c", drive],
                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True, encoding="utf-8")
@@ -32,6 +34,11 @@ with open(out / "result.jsonl", "w", encoding="utf-8") as res:
         # The tests are in the container only while they run (they would give the answers away).
         sh("docker", "cp", str(d / "tests"), f"{name}:/tests")
         sh("docker", "exec", name, "sh", "-c", "rm -f /logs/verifier/*")
+        if fix:
+            script = sh("docker", "exec", name, "cat", "/tests/test.sh").stdout; loop = "in $(go list ./... 2>/dev/null); do"
+            assert script.count(loop) == 1
+            script = script.replace(loop, """in $(go list -f '{{if eq .Name "main"}}{{.ImportPath}}{{end}}' ./... 2>/dev/null); do""")
+            sh("docker", "exec", "-i", name, "sh", "-c", "cat > /tests/test.sh", input=script)
         try: t = sh("docker", "exec", "-w", "/app", name, "timeout", "900", "bash", "/tests/test.sh", timeout=960); text = t.stdout + t.stderr
         except subprocess.TimeoutExpired: text = "TEST TIMEOUT"
         reward = sh("docker", "exec", name, "cat", "/logs/verifier/reward.txt").stdout.strip()
