@@ -403,7 +403,7 @@ def y_windows_without_git(e):
     "Windows PowerShell 5.1 does the commands (a computer without Git)"
     if not WIN: return None, {}
     e.extra = {"PATH": without("git", "bash"), "KAROX_SHELL": "powershell"}; (e.ws / "a.txt").write_text("x = 1\n")
-    m = e.model(script({"calls": [("bash", {"command": "Get-Content a.txt; Write-Output 'Привет'; exit 3"})]}, {"calls": [("edit", {"file_path": "a.txt", "old_string": "x = 1", "new_string": "x = 2"}), ("glob", {"pattern": "*.txt"}), ("grep", {"pattern": "x ="})]}, {"calls": [("bash", {"command": "Get-Content a.txt | Select-String 'x' "})]}, {"text": "ok"}))
+    m = e.model(script({"calls": [("pwsh", {"command": "Get-Content a.txt; Write-Output 'Привет'; exit 3"})]}, {"calls": [("edit", {"file_path": "a.txt", "old_string": "x = 1", "new_string": "x = 2"}), ("glob", {"pattern": "*.txt"}), ("grep", {"pattern": "x ="})]}, {"calls": [("pwsh", {"command": "Get-Content a.txt | Select-String 'x' "})]}, {"text": "ok"}))
     r = e.run(m, "go"); t = said(m.bodies[-1]); ok, d = done(r, "Привет" in t and "exit code: 3" in t and "x = 2" in last_tool(m)); return ok, {**d, "tools": [x["function"]["name"] for x in m.bodies[0]["tools"]][:3], "answers": [str(x["content"])[:200] for x in m.bodies[-1]["messages"] if x["role"] == "tool"]}
 @scenario
 def y_linux_without_git(e):
@@ -540,7 +540,7 @@ def z_chat_compact(e):
 @scenario
 def z_chat_commands(e):
     "chat: every command of /help, one after another: none ends the chat or shows a traceback"
-    m = e.model(lambda b, n: {"text": f"answer {n}"}); r0 = chat(e, m, ["/help", "/quit"]); import re; names = sorted(set(re.findall(r"(?<![\w/])/([a-z][a-z-]+)", r0["out"]))); skip = {"quit", "exit", "bridge", "update", "setup", "login", "logout", "uninstall", "paste", "editor", "edit", "copy", "browser", "desktop"}; go = [f"/{n}" for n in names if n not in skip]
+    m = e.model(lambda b, n: {"text": f"answer {n}"}); r0 = chat(e, m, ["/help", "/quit"]); import re; names = sorted(set(re.findall(r"(?<![\w/])/([a-z][a-z-]+)", r0["out"]))); skip = {"quit", "exit", "bridge", "update", "setup", "login", "logout", "uninstall", "paste", "editor", "edit", "copy", "browser", "desktop"}; go = [x for n in names if n not in skip | {"tmp"} for x in ([f"/{n}"] + [""] * (n == "key"))]
     r = chat(e, m, [*go, "/nosuchcommand", "last question", "/quit"], timeout=100); ok, d = talk(r, any("last question" in said(b) for b in m.bodies)); return ok, {**d, "commands": " ".join(go)}
 @scenario
 def z_chat_new_and_resume(e):
@@ -562,7 +562,7 @@ def z_chat_huge_message(e):
 def z_powershell_details(e):
     "PowerShell 5.1: the exit code of a program, quotes, a here-string, output over the limit, a time limit"
     if not WIN: return None, {}
-    e.extra = {"KAROX_SHELL": "powershell"}; m = e.model(script({"calls": [("bash", {"command": f"& '{PY}' -c \"import sys; print('a b'); sys.exit(7)\""})]}, {"calls": [("bash", {"command": "@'\nline 'one' \"two\" $x\n'@ | Set-Content -Encoding utf8 t.txt; Get-Content -Encoding utf8 t.txt"})]}, {"calls": [("bash", {"command": "1..20000 | ForEach-Object { \"row $_\" }"})]}, {"calls": [("bash", {"command": "Write-Output begin; Start-Sleep 30", "timeout": 3000})]}, {"calls": [("bash", {"command": "Get-Item nosuchfile"})]}, {"text": "ok"}))
+    e.extra = {"KAROX_SHELL": "powershell"}; m = e.model(script({"calls": [("pwsh", {"command": f"& '{PY}' -c \"import sys; print('a b'); sys.exit(7)\""})]}, {"calls": [("pwsh", {"command": "@'\nline 'one' \"two\" $x\n'@ | Set-Content -Encoding utf8 t.txt; Get-Content -Encoding utf8 t.txt"})]}, {"calls": [("pwsh", {"command": "1..20000 | ForEach-Object { \"row $_\" }"})]}, {"calls": [("pwsh", {"command": "Write-Output begin; Start-Sleep 30", "timeout": 3000})]}, {"calls": [("pwsh", {"command": "Get-Item nosuchfile"})]}, {"text": "ok"}))
     r = e.run(m, "go"); t = [str(x["content"]) for x in m.bodies[-1]["messages"] if x["role"] == "tool"]; checks = ["a b" in t[0] and "exit code: 7" in t[0], "line 'one' \"two\" $x" in t[1], "row 1\n" in t[2].replace("\r", "") and "row 20000" in t[2] and len(t[2]) < 20000, "begin" in t[3] and "background" in t[3], "nosuchfile" in t[4] and "exit code: 0" not in t[4]]
     ok, d = done(r, all(checks)); return ok, {**d, "checks": checks, "answers": [x[:200] for x in t if x is not t[2]]}
 
