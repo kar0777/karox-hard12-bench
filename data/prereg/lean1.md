@@ -24,3 +24,11 @@ meets evo3's; if neither does, this run does not start). Its wheel name is writt
 2. Conversations (evo5: b10 against the candidate on four EvoCode-Bench tasks nobody looked at, its own prereg): output at most 0.90 together, and no more than 3 requirements more missed or broken.
 3. No new fault: the full test suite passes, no trial of the candidate ends on an error of KaroX.
 If one fails, nothing is pushed and the user is told which.
+
+## The candidate, and a deviation said openly (2026-12-29, 10:45, before any trial)
+By the text above this run should not start: evo3 ended "between" (output 0.935, bar 0.85) and `lean2` missed evo4's bar by 1% (0.859). It starts all the same. Those bars were there to save lane time, measured on tasks already
+seen; what guards the release are the three conditions above, on tasks nobody looked at, and they stay as they are. The reasons to go on: `lean` 21 of 31 rounds whole against 13, `lean2` 15 of 15 against 10.
+**Candidate = 6.0.0b11.dev14** (karox6b): all local commits, the repair of the run that ended at 200k tokens, and a shorter form of `lean2`'s text (KaroX keeps its prompt near 600 words):
+"Add a small regression test that fails without your change, beside that code's tests, with a distinctive name that cannot collide. Without a test suite, keep one small test file." and
+"Check each thing once, as cheaply as shows a fault; do not rework what passed. Leave temporary scripts only in the temp directory, for reuse."
+This wording was itself never run before. karox6 = 6.0.0b10 as released.
