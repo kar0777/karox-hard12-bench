@@ -38,3 +38,16 @@ Claude Code wrote tests in both of these tasks it did (d10_w12, d11_w9). So part
 
 **`lean` on d6_w1 (08:14, `kh` not started):** 596,706 output tokens, 6,158 s, 464 of 464 cases, 8 of 8 rounds.
 Tests, recounted with files written by shell commands (the first count missed them): unchanged for the three pairs above; on d6_w1 `lean` left 9 test files. So on the hardest task it did write tests, on the three smaller ones not.
+
+## Result (2026-12-29, 10:10, all eight runs of 52413426119 in): BETWEEN, the rule for going on is not met
+| | output tokens | seconds | steps | missing or broken requirements | rounds whole |
+|---|---|---|---|---|---|
+| `kh` d6_w1 | 532,999 | 6,338 | 603 | tx-delete; in round 7 merge-compaction, merge-multi-sstable, merge-persistence broken | 3 of 8 (460 of 464 at the end) |
+| `lean` d6_w1 | 596,706 | 6,158 | 685 | none | 8 of 8 (464 of 464) |
+| four pairs, `lean` / `kh` | 0.935 (1,000,808 / 1,070,699) | 0.78 (10,047 / 12,810) | 0.87 | fewer | 21 of 31 against 13 of 31 |
+
+Output 0.935 is above the bar of 0.85, so `lean` does not go on by this rule; it is not dropped either (that needs above 0.95). Time (0.78) and correctness are better.
+**What makes d6_w1 a poor measure of output.** `kh` was cut short in five of its eight rounds: three times by the time limit, twice by a fault of KaroX. At 200k tokens KaroX asks the model for a
+checkpoint; the model replied with nothing, and KaroX ended the run (once on code that did not build). So `kh` wrote less than the work needed. This is a reason to doubt the ratio, not to leave the pair out: three pairs
+without it give 0.75, and that is said only next to the number of the rule. The fault can strike either arm (it is in b10 too) and is repaired in the candidate (KaroX b1e1719).
+**Next as written before:** evo4 (`lean2`) decides by its own rule whether there is a candidate.
