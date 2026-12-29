@@ -93,6 +93,8 @@ class Env:
 def script(*steps):
     """The steps in order; the last one again and again."""
     return lambda body, n: steps[min(n, len(steps)) - 1]
+LONG = {"command": "seq 1 5000"}  # about 24 kB of output
+def asks_checkpoint(b): return "compaction engine" in json.dumps(b["messages"][-1])
 def said(body): return json.dumps(body.get("messages"), ensure_ascii=False)
 def done(r, extra=True): return r["status"] == "completed" and bool(extra), {k: r[k] for k in ("status", "reason", "s") if k in r}
 def png(w=8, h=8):
@@ -122,9 +124,9 @@ def control_shell(e):
 def control_compaction(e):
     "control: a long conversation is shortened"
     def a(b, n):
-        if "compaction engine" in said(b)[-9000:]: return {"text": "## Primary Request and Intent\n- go\n## Next Step\n- finish"}
-        return {"calls": [("bash", {"command": f"echo step {n}"})], "tokens": 230000 if n == 4 else 3000} if n < 7 else {"text": "ok"}
-    return done(e.run(e.model(a), "go", "--compact-at", "100000"))
+        if asks_checkpoint(b): asked.append(n); return {"text": "## Primary Request and Intent\n- go\n## Next Step\n- finish"}
+        return {"calls": [("bash", LONG)], "tokens": 12000 * n} if n < 12 else {"text": "ok"}
+    asked = []; ok, d = done(e.run(e.model(a), "go", "--compact-at", "100000")); return ok and bool(asked), {**d, "asked": len(asked)}
 
 # ---- the model's side
 @scenario
@@ -132,12 +134,12 @@ def empty_checkpoint(e):
     "the model answers the checkpoint request of a long conversation with nothing"
     seen = []
     def a(b, n):
-        if "compaction engine" in said(b)[-9000:]: seen.append(n); return {"text": ""}
-        return {"calls": [("bash", {"command": f"echo step {n}"})], "tokens": 230000 if n == 4 else 3000} if n < 7 or not seen else {"text": "ok"}
+        if asks_checkpoint(b): seen.append(n); return {"text": ""}
+        return {"calls": [("bash", LONG)], "tokens": 12000 * n if not seen else 3000} if n < 12 else {"text": "ok"}
     ok, d = done(e.run(e.model(a), "go", "--compact-at", "100000")); return ok and bool(seen), {**d, "asked": len(seen)}
-def _claude56(e, name):
+def _claude56(asked, dropped):
     """Claude 5.6: a thinking block is valid only behind the messages it was made behind; else HTTP 400, or dropped when asked so."""
-    made, dropped = {}, []
+    made = {}
     def bare(b):
         def cut(x):
             if isinstance(x, dict): return {k: cut(v) for k, v in x.items() if k != "cache_control"}
@@ -151,14 +153,15 @@ def _claude56(e, name):
                 if c.get("type") == "thinking" and made.get(c.get("signature")) != key(ms, i):
                     if not drop: return (400, f"messages.{i}.content.0: Invalid `signature` in `thinking` block: the block was created in a different conversation")
                     dropped.append(n)
-        if "compaction engine" in said(b)[-9000:]: return {"text": "## Primary Request and Intent\n- go\n## Next Step\n- finish"}
+        if asks_checkpoint(b): asked.append(n); return {"text": "## Primary Request and Intent\n- go\n## Next Step\n- finish"}
         sig = f"sig{n}"; made[sig] = key(ms, len(ms))
-        return {"reasoning": "I think.", "signature": sig, "calls": [("bash", {"command": f"echo step {n}"})], "tokens": 230000 if n == 6 else 3000} if n < 11 else {"text": "ok"}
+        return {"reasoning": "I think.", "signature": sig, "calls": [("bash", LONG)], "tokens": 12000 * n if not asked else 3000} if n < 14 else {"text": "ok"}
     return a
 @scenario
 def claude_compaction(e):
     "Claude 5.6 after a long conversation was shortened (thinking tied to the conversation)"
-    return done(e.run(e.model(_claude56(e, "x"), "anthropic"), "go", "--compact-at", "100000", name="claude-sonnet-5-6"))
+    asked, dropped = [], []; ok, d = done(e.run(e.model(_claude56(asked, dropped), "anthropic"), "go", "--compact-at", "100000", name="claude-sonnet-5-6"))
+    return ok and bool(asked), {**d, "asked": len(asked), "blocks dropped": len(dropped)}
 @scenario
 def claude_declines(e):
     "Claude Sonnet 5.6 declines a harmless request (stop_reason refusal)"
@@ -180,20 +183,20 @@ def resume_keeps_prompt(e):
     s = lambda b: [x["content"] for x in b["messages"] if x["role"] in ("system", "developer")]; return done(r, len(m.bodies) > k and s(m.bodies[0]) == s(m.bodies[-1]))
 @scenario
 def half_emoji(e):
-    "half an emoji in the arguments of a call"
-    def a(b, n): return {"calls": [("bash", '{"command": "echo hi", "description": "smile \\ud83d"}')]} if n == 1 else {"text": "ok"}
-    return done(e.run(e.model(a), "go"))
+    "Claude: half an emoji in the arguments of a call"
+    def a(b, n): return {"calls": [("bash", {"command": "echo hi", "description": "smile \ud83d"})]} if n == 1 else {"text": "ok"}
+    return done(e.run(e.model(a, "anthropic"), "go", name="claude-haiku-5-5"))
 @scenario
 def broken_picture(e):
-    "one broken picture: later good ones still reach the model"
+    "one broken picture: a good one still reaches the model in the next conversation"
     (e.ws / "bad.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"junk" * 50); (e.ws / "good.png").write_bytes(png())
     import base64; bad = base64.b64encode((e.ws / "bad.png").read_bytes()).decode()[:60]; good = base64.b64encode((e.ws / "good.png").read_bytes()).decode()[:60]; saw = []
     def a(b, n):
         t = said(b)
         if bad in t: return (400, "Could not process image: the image data is not a valid image")
         if good in t: saw.append(n)
-        tools = sum(x["role"] == "tool" for x in b["messages"]); return [{"calls": [("read", {"file_path": "bad.png"})]}, {"calls": [("read", {"file_path": "good.png"})]}, {"text": "ok"}][min(tools, 2)]
-    r = e.run(e.model(a), "look at both pictures"); return done(r, saw)
+        tools = sum(x["role"] == "tool" for x in b["messages"]); return {"text": "ok"} if tools else {"calls": [("read", {"file_path": name[0]})]}
+    name = ["bad.png"]; m = e.model(a); e.run(m, "look"); name[0] = "good.png"; r = e.run(m, "look"); return done(r, saw)
 @scenario
 def big_picture(e):
     "a picture with more pixels than the provider takes"
@@ -249,7 +252,7 @@ def big_log_grep(e):
     "grep for a word that is in every line of a 42 MB log: under 10 s"
     with open(e.ws / "big.log", "w") as f:
         for i in range(420000): f.write(f"2026-12-29 10:00:00 INFO worker {i:07d} finished the request with status 200 in time. {'x' * 14}\n")
-    m = e.model(script({"calls": [("grep", {"pattern": "INFO"})]}, {"text": "ok"})); r = e.run(m, "go", timeout=180); return done(r, r["s"] < 10)
+    m = e.model(script({"calls": [("grep", {"pattern": "INFO"})]}, {"text": "ok"})); r = e.run(m, "go", timeout=180); ok, d = done(r, r["s"] < 10); return ok, {**d, "answer": str([x["content"] for x in m.bodies[-1]["messages"] if x["role"] == "tool"])[-200:]}
 @scenario
 def endless_output(e):
     "a command that prints without end: the disk is not filled (at most 400 MB in 20 s)"
