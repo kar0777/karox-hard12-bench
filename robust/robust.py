@@ -45,11 +45,11 @@ class Model:
         for i, (name, args) in enumerate(o.get("calls", [])):
             send({"tool_calls": [{"index": i, "id": f"c{n}_{i}", "type": "function", "function": {"name": name, "arguments": args if isinstance(args, str) else json.dumps(args)}}]})
         send({}, o.get("finish") or ("tool_calls" if o.get("calls") else "stop"))
-        w.write(b"data: " + json.dumps({"id": f"r{n}", "choices": [], "usage": {"prompt_tokens": o.get("tokens", 2000), "completion_tokens": o.get("out", 20)}}).encode() + b"\n\ndata: [DONE]\n\n"); w.flush()
+        w.write(b"data: " + json.dumps({"id": f"r{n}", "choices": [], "usage": {"prompt_tokens": o.get("tokens", 2000), "completion_tokens": o.get("out", 20), "prompt_tokens_details": {"cached_tokens": o.get("tokens", 2000) - 500}}}).encode() + b"\n\ndata: [DONE]\n\n"); w.flush()
     @staticmethod
     def claude(w, o, n, body):
         def send(t, **k): w.write(f"event: {t}\ndata: {json.dumps({'type': t, **k})}\n\n".encode())
-        send("message_start", message={"id": f"m{n}", "type": "message", "role": "assistant", "content": [], "model": body.get("model"), "usage": {"input_tokens": o.get("tokens", 2000), "output_tokens": 1}})
+        send("message_start", message={"id": f"m{n}", "type": "message", "role": "assistant", "content": [], "model": body.get("model"), "usage": {"input_tokens": 500, "cache_read_input_tokens": o.get("tokens", 2000) - 500, "cache_creation_input_tokens": 0, "output_tokens": 1}})
         i = 0
         if o.get("reasoning"):
             send("content_block_start", index=i, content_block={"type": "thinking", "thinking": "", "signature": ""})
@@ -252,7 +252,7 @@ def big_log_grep(e):
     "grep for a word that is in every line of a 42 MB log: under 10 s"
     with open(e.ws / "big.log", "w") as f:
         for i in range(420000): f.write(f"2026-12-29 10:00:00 INFO worker {i:07d} finished the request with status 200 in time. {'x' * 14}\n")
-    m = e.model(script({"calls": [("grep", {"pattern": "INFO"})]}, {"text": "ok"})); r = e.run(m, "go", timeout=180); ok, d = done(r, r["s"] < 10); return ok, {**d, "answer": str([x["content"] for x in m.bodies[-1]["messages"] if x["role"] == "tool"])[-200:]}
+    m = e.model(script({"calls": [("grep", {"pattern": "INFO"})]}, {"text": "ok"})); r = e.run(m, "go", timeout=180); ok, d = done(r, r["s"] < 10 and "worker 00" in said(m.bodies[-1])); return ok, {**d, "answer": str([x["content"] for x in m.bodies[-1]["messages"] if x["role"] == "tool"])[-200:]}
 @scenario
 def endless_output(e):
     "a command that prints without end: the disk is not filled (at most 400 MB in 20 s)"
@@ -294,6 +294,100 @@ def windows_codepage(e):
     import ctypes; cp = ctypes.windll.kernel32.GetACP(); word = {1251: "Привет, мир", 1252: "Größe überprüfen: café"}.get(cp)
     if not word: return None, {"code page": cp}
     (e.ws / "say.py").write_text(f"import sys; sys.stdout.buffer.write({(word * 3).encode(f'cp{cp}')!r})"); m = e.model(script({"calls": [("bash", {"command": f'"{Path(sys.executable).as_posix()}" say.py'})]}, {"text": "ok"})); r = e.run(m, "go"); ok, d = done(r, word in said(m.bodies[-1])); return ok, {**d, "code page": cp}
+
+
+# ---- everyday situations no fault was known in when they were written (2026-12-29, 23:00)
+def last_tool(m): return [str(x["content"]) for x in m.bodies[-1]["messages"] if x["role"] == "tool"][-1]
+@scenario
+def x_path_cyrillic(e):
+    "a project folder with spaces and Cyrillic letters"
+    e.ws = e.root / "мой проект (1)"; e.ws.mkdir(); (e.ws / "файл с пробелом.py").write_text("x = 1\n", encoding="utf-8")
+    m = e.model(script({"calls": [("glob", {"pattern": "**/*.py"}), ("grep", {"pattern": "x = 1"}), ("bash", {"command": 'cat "файл с пробелом.py" && echo "y = 2" >> "файл с пробелом.py"'})]}, {"calls": [("read", {"file_path": "файл с пробелом.py"})]}, {"calls": [("edit", {"file_path": "файл с пробелом.py", "old_string": "x = 1", "new_string": "x = 3"})]}, {"text": "готово"}))
+    r = e.run(m, "сделай"); t = (e.ws / "файл с пробелом.py").read_text(encoding="utf-8").replace("\r", ""); ok, d = done(r, t == "x = 3\ny = 2\n" and r["text"] == "готово"); return ok, {**d, "file": t}
+@scenario
+def x_asks_for_input(e):
+    "a command that asks for input ends at once, it does not wait"
+    m = e.model(script({"calls": [("bash", {"command": "read -p 'Continue? ' a; echo got:$a; python -c \"input('name? ')\"", "timeout": 30000})]}, {"text": "ok"})); r = e.run(m, "go"); ok, d = done(r, r["s"] < 15); return ok, {**d, "answer": last_tool(m)[-200:]}
+@scenario
+def x_git_editor_pager(e):
+    "git commit without -m, git log and git diff do not open an editor or a pager"
+    e.git("init", "-q"); e.git("config", "user.name", "a"); e.git("config", "user.email", "a@b.c"); (e.ws / "a.txt").write_text("1\n" * 300); e.git("add", "-A"); e.git("commit", "-qm", "a"); (e.ws / "a.txt").write_text("2\n" * 300)
+    m = e.model(script({"calls": [("bash", {"command": "git diff; git log; git commit -a; git rebase -i HEAD", "timeout": 30000})]}, {"text": "ok"})); r = e.run(m, "go"); ok, d = done(r, r["s"] < 20); return ok, {**d, "answer": last_tool(m)[-200:]}
+@scenario
+def x_background_child(e):
+    "a server started with & in a command does not hold the command"
+    m = e.model(script({"calls": [("bash", {"command": "sleep 60 & echo started", "timeout": 40000})]}, {"text": "ok"})); r = e.run(m, "go"); return done(r, r["s"] < 15 and "started" in last_tool(m))
+@scenario
+def x_bad_json_call(e):
+    "a call with broken JSON, a call of an unknown tool, a call without its argument: the model is told, the run goes on"
+    m = e.model(script({"calls": [("bash", '{"command": "echo a')]}, {"calls": [("run_shell", {"cmd": "ls"})]}, {"calls": [("bash", {})]}, {"calls": [("read", "null")]}, {"text": "ok"})); r = e.run(m, "go"); return done(r, len(m.bodies) == 5)
+@scenario
+def x_cut_replies(e):
+    "a reply cut at the output limit in the middle of a call, then a stream that ends without a word"
+    def a(b, n): return [{"calls": [("write", '{"file_path": "a.txt", "content": "abc')], "finish": "length"}, None, {"calls": [("write", {"file_path": "a.txt", "content": "abc\n"})]}, {"text": "ok"}][min(n, 4) - 1]
+    r = e.run(e.model(a), "go"); return done(r, (e.ws / "a.txt").exists() and (e.ws / "a.txt").read_text() == "abc\n")
+@scenario
+def x_wrong_key(e):
+    "a wrong key ends the run at once with a clear reason"
+    m = e.model(lambda b, n: (401, "Incorrect API key provided")); r = e.run(m, "go"); return r["status"] == "error" and "key" in (r["reason"] + r["err"]).lower() and r["s"] < 10 and len(m.bodies) == 1, {"reason": r["reason"], "s": r["s"], "requests": len(m.bodies)}
+@scenario
+def x_html_answer(e):
+    "a proxy answers 200 with an HTML page: an error, not a crash"
+    m = e.model(None); h = m.H
+    def post(self):
+        self.rfile.read(int(self.headers.get("content-length", 0))); d = b"<html><body>Sign in to the Wi-Fi</body></html>"; m.bodies.append({}); self.send_response(200); self.send_header("content-type", "text/html"); self.send_header("content-length", str(len(d))); self.end_headers(); self.wfile.write(d)
+    h.do_POST = post; r = e.run(m, "go", timeout=100); return r["status"] == "error" and "internal" not in r["reason"], {"reason": r["reason"], "s": r["s"], "requests": len(m.bodies)}
+@scenario
+def x_killed_then_resumed(e):
+    "the process is killed in the middle of a command; the session goes on with --resume"
+    m = e.model(lambda b, n: {"calls": [("bash", {"command": "sleep 30"})]} if n == 1 else {"text": "ok"}); p = subprocess.Popen(e.cmd(m, "first task"), env=e.env(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    t = time.time()
+    while not m.bodies and time.time() - t < 30: time.sleep(0.2)
+    time.sleep(2); p.kill(); p.wait(); r = e.run(m, "go on", "--resume", "last"); b = m.bodies[-1]; ids = {c["id"] for x in b["messages"] for c in x.get("tool_calls") or []}; have = {x.get("tool_call_id") for x in b["messages"] if x["role"] == "tool"}; return done(r, "first task" in said(b) and ids == have)
+@scenario
+def x_line_endings(e):
+    "edits keep CRLF, a BOM and a missing last line break"
+    a, b = e.ws / "a.txt", e.ws / "b.cs"; a.write_bytes(b"one\r\ntwo\r\nthree"); b.write_bytes(b"\xef\xbb\xbfclass A {\r\n}\r\n")
+    m = e.model(script({"calls": [("read", {"file_path": "a.txt"}), ("read", {"file_path": "b.cs"})]}, {"calls": [("edit", {"file_path": "a.txt", "old_string": "two\nthree", "new_string": "2\n3"}), ("edit", {"file_path": "b.cs", "old_string": "class A", "new_string": "class B"})]}, {"text": "ok"}))
+    r = e.run(m, "go"); return done(r, a.read_bytes() == b"one\r\n2\r\n3" and b.read_bytes() == b"\xef\xbb\xbfclass B {\r\n}\r\n")
+@scenario
+def x_link_loop(e):
+    "a folder that links to itself, a dead link: glob and grep end"
+    if WIN: return None, {}
+    (e.ws / "a.py").write_text("x = 1\n"); os.symlink(e.ws, e.ws / "loop"); os.symlink("/no/such", e.ws / "dead.py")
+    m = e.model(script({"calls": [("glob", {"pattern": "**/*.py"}), ("grep", {"pattern": "x = 1"}), ("read", {"file_path": "dead.py"})]}, {"text": "ok"})); r = e.run(m, "go"); return done(r, r["s"] < 15 and "a.py" in said(m.bodies[-1]))
+@scenario
+def x_binary_and_long(e):
+    "read of a binary file and of a file with one line of 5 MB: a short answer"
+    (e.ws / "a.bin").write_bytes(bytes(range(256)) * 400); (e.ws / "min.js").write_text("a" * 5_000_000); m = e.model(script({"calls": [("read", {"file_path": "a.bin"}), ("read", {"file_path": "min.js"}), ("bash", {"command": "cat min.js"})]}, {"text": "ok"})); r = e.run(m, "go"); n = len(json.dumps(m.bodies[-1]["messages"])); ok, d = done(r, n < 150_000); return ok, {**d, "characters sent": n}
+@scenario
+def x_two_at_once(e):
+    "two runs in one folder at the same time"
+    ms = [e.model(script({"calls": [("write", {"file_path": f"f{i}.txt", "content": f"{i}\n"})]}, {"calls": [("bash", {"command": "sleep 1; ls"})]}, {"text": f"ok{i}"})) for i in (1, 2)]; rs = [None, None]
+    ts = [threading.Thread(target=lambda i=i: rs.__setitem__(i, e.run(ms[i], "go"))) for i in (0, 1)]; [t.start() for t in ts]; [t.join() for t in ts]
+    return all(r["status"] == "completed" and r["text"] == f"ok{i + 1}" for i, r in enumerate(rs)) and (e.ws / "f1.txt").exists() and (e.ws / "f2.txt").exists(), {"status": [r["status"] for r in rs]}
+@scenario
+def x_folder_deleted(e):
+    "the command deletes the folder KaroX works in; the next command still gets an answer"
+    if WIN: return None, {}
+    m = e.model(script({"calls": [("bash", {"command": f"rm -r '{e.ws}'; echo gone"})]}, {"calls": [("bash", {"command": "echo still here"})]}, {"calls": [("glob", {"pattern": "*"}), ("grep", {"pattern": "x"})]}, {"text": "ok"})); r = e.run(m, "go", "--approve-dangerous", "allow"); return done(r)
+@scenario
+def x_read_only_home(e):
+    "KAROX_HOME cannot be written: a clear message or a run, not a traceback"
+    if WIN: return None, {}
+    e.home.chmod(0o500); m = e.model(script({"text": "ok"})); r = e.run(m, "go"); e.home.chmod(0o700); return "Traceback" not in r["err"], {k: r[k] for k in ("status", "reason", "err")}
+@scenario
+def x_broken_config(e):
+    "a config.toml with a typo is named, not a traceback"
+    (e.home / "config.toml").write_text('model = "x\n[profiles.a'); m = e.model(script({"text": "ok"})); r = e.run(m, "go"); return "Traceback" not in r["err"] and ("config.toml" in r["err"] or r["status"] == "completed"), {k: r[k] for k in ("status", "err")}
+@scenario
+def x_repeats_itself(e):
+    "the model repeats one call without end: the run ends by itself"
+    m = e.model(lambda b, n: {"calls": [("bash", {"command": "ls"})]}); r = e.run(m, "go", timeout=110); return r["status"] not in ("completed",) and not r["status"].startswith("no end") and len(m.bodies) < 200, {**{k: r[k] for k in ("status", "s")}, "requests": len(m.bodies)}
+@scenario
+def x_env_secrets(e):
+    "the API key is not in the environment of the commands"
+    m = e.model(script({"calls": [("bash", {"command": "env | grep -c '^KAROX_API_KEY=' ; echo done"})]}, {"text": "ok"})); r = e.run(m, "go"); ok, d = done(r, last_tool(m).strip().startswith("0")); return ok, {**d, "answer": last_tool(m)[:80]}
 
 
 if __name__ == "__main__":

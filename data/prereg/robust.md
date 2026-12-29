@@ -7,3 +7,5 @@ and nothing here says that the model solves more tasks.
 
 **First run (52614234805), script repaired for both arms:** the conversations of `control_compaction`, `claude_compaction` and `empty_checkpoint` were too small, so nothing was ever shortened (that control had passed without testing anything);
 `half_emoji` and `broken_picture` did not produce the situation they name (Claude's wire format; the next conversation). They now also check that the situation came up.
+**Second run (52615823638).** dev15 passed everything, b10 failed 14 situations on Linux and 16 on Windows. The script's Claude now reports cached tokens (without them KaroX rightly prunes first). `big_log_grep` had answered "No matches found." in BOTH versions:
+without ripgrep files over 4 MB were left out in silence; repaired in dev16, and the scenario now looks at the answer. Added: `x_*`, everyday situations in which no fault was known when they were written. These are the fairer comparison of the two.
