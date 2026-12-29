@@ -1,0 +1,21 @@
+name: upgrade
+on:
+  push:
+    branches: [devin/bench]
+    paths: ["robust/upgrade.py", ".github/workflows/upgrade.yml"]
+permissions:
+  contents: read
+jobs:
+  run:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-24.04, windows-2025]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: "robust\nwheels/karox6-6.0.0b10-py3-none-any.whl\nwheels/karox6-6.0.0b11.dev19-py3-none-any.whl", sparse-checkout-cone-mode: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: |
+          for v in b10 b11.dev19; do python -m venv v$v; p=$(ls -d v$v/bin/python v$v/Scripts/python.exe 2>/dev/null | head -1); "$p" -m pip install -q wheels/karox6-6.0.0$v-py3-none-any.whl; echo "$PWD/$p" >> pys; done
+          python -X utf8 robust/upgrade.py "$(sed -n 1p pys)" "$(sed -n 2p pys)"
