@@ -38,8 +38,8 @@ jobs:
         with: {sparse-checkout: "robust\nwheels/karox6-6.0.0b10-py3-none-any.whl\nwheels/karox6-6.0.0b11.dev19-py3-none-any.whl", sparse-checkout-cone-mode: false}
       - run: |
           # no locale, no terminal, no git, a user without a name or a home
-          docker run --name c -v "$PWD:/b:ro" "${{ matrix.image }}" pip install -q --root-user-action=ignore pytest /b/wheels/karox6-6.0.0${{ matrix.v }}-py3-none-any.whl
-          docker commit c img > /dev/null
+          docker run --name box -v "$PWD:/b:ro" "${{ matrix.image }}" pip install -q --root-user-action=ignore pytest /b/wheels/karox6-6.0.0${{ matrix.v }}-py3-none-any.whl
+          docker commit box img > /dev/null
           docker run --rm --user "${{ matrix.user }}" -e BARE=1 -e LANG=C -e LC_ALL=C -e PYTHONUTF8=0 -e "PLACE=${{ matrix.image }}-${{ matrix.user }}" -v "$PWD:/b:ro" img python -B /b/robust/robust.py ${{ matrix.v }} | tee robust.jsonl
           n=$(echo "${{ matrix.image }}-${{ matrix.user }}" | tr ':' '_'); echo "N=$n" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4

@@ -5,3 +5,7 @@
 **Probe.** scripts/mcp_probe.py: 78 tools of four made-up servers, six tasks that need them, two that do not, twice; dev9 (all inline) against dev10; Haiku 5.5 and DeepSeek V4.1 Flash
 through OpenRouter. Expected cost below $0.60.
 **Rule.** Keep it if on each model dev10 solves at most one task of 16 fewer and the price at list ratio (cached 0.1, output 5) is at most 0.75 of dev9. Otherwise raise the limit or drop it.
+
+## Interim (2026-12-28): the OpenRouter key reached its own limit ($6) in the middle; every later line is "BAD error" for that reason only and is not counted
+- Haiku 5.5, tasks 1 to 5, the only ones both wheels ran: dev9 5 of 5, input 605k (436k cached), output 3.1k; dev10 5 of 5, input 203k (161k cached), output 5.3k. Price ratio 0.37.
+- DeepSeek: tasks 1 and 2 only, solved by both. The rest is to run on the free GLM lane (FreeInference) under the same rule.
