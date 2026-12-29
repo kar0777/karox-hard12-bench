@@ -400,11 +400,11 @@ PY = Path(sys.executable).as_posix()
 def without(*names): return os.pathsep.join(d for d in os.environ["PATH"].split(os.pathsep) if not any(shutil.which(n, path=d) for n in names))
 @scenario
 def y_windows_without_git(e):
-    "Windows without Git: PowerShell does the commands"
+    "Windows PowerShell 5.1 does the commands (a computer without Git)"
     if not WIN: return None, {}
-    e.extra = {"PATH": without("git", "bash")}; (e.ws / "a.txt").write_text("x = 1\n")
+    e.extra = {"PATH": without("git", "bash"), "KAROX_SHELL": "powershell"}; (e.ws / "a.txt").write_text("x = 1\n")
     m = e.model(script({"calls": [("bash", {"command": "Get-Content a.txt; Write-Output 'Привет'; exit 3"})]}, {"calls": [("edit", {"file_path": "a.txt", "old_string": "x = 1", "new_string": "x = 2"}), ("glob", {"pattern": "*.txt"}), ("grep", {"pattern": "x ="})]}, {"calls": [("bash", {"command": "Get-Content a.txt | Select-String 'x' "})]}, {"text": "ok"}))
-    r = e.run(m, "go"); t = said(m.bodies[-1]); ok, d = done(r, "Привет" in t and "exit code: 3" in t and "x = 2" in last_tool(m)); return ok, {**d, "tools": [x["function"]["name"] for x in m.bodies[0]["tools"]][:3], "answer": str([x["content"] for x in m.bodies[-1]["messages"] if x["role"] == "tool"][:1])[:300]}
+    r = e.run(m, "go"); t = said(m.bodies[-1]); ok, d = done(r, "Привет" in t and "exit code: 3" in t and "x = 2" in last_tool(m)); return ok, {**d, "tools": [x["function"]["name"] for x in m.bodies[0]["tools"]][:3], "answers": [str(x["content"])[:200] for x in m.bodies[-1]["messages"] if x["role"] == "tool"]}
 @scenario
 def y_linux_without_git(e):
     "no git installed"
@@ -501,9 +501,70 @@ def y_final_check(e):
     "final_check in a small project: a good change passes, a breaking one fails"
     e.git("init", "-q"); (e.ws / "m.py").write_text("def f(x):\n    return x\n"); (e.ws / "test_m.py").write_text("from m import f\ndef test_f():\n    assert f(1) == 1\n"); e.git("add", "-A"); e.git("commit", "-qm", "a"); new = "def f(x):\n    return x\ndef g(x):\n    return x + 1\n"
     def a(b, n):
-        fc = next(t["function"] for t in b["tools"] if t["function"]["name"] == "final_check"); p = fc["parameters"]["properties"]; k = next(iter(p)); arg = {k: ["test_m.py::test_g"] if p[k].get("type") == "array" else "test_m.py::test_g"}
+        fc = next(t["function"] for t in b["tools"] if t["function"]["name"] == "final_check"); p = fc["parameters"]["properties"]; k = next(iter(p)); arg = {"new_tests": ["test_m.py::test_g"], "related_tests": ["test_m.py"], "python": PY}
         return [{"calls": [("write", {"file_path": "m.py", "content": new}), ("bash", {"command": "printf 'from m import g\\ndef test_g():\\n    assert g(1) == 2\\n' >> test_m.py"})]}, {"calls": [("final_check", arg)]}, {"calls": [("bash", {"command": "printf 'def f(x):\\n    return 0\\ndef g(x):\\n    return x + 1\\n' > m.py"})]}, {"calls": [("final_check", arg)]}, {"text": "ok"}][min(n, 5) - 1]
-    m = e.model(a); r = e.run(m, "go"); t = [str(x["content"]) for x in m.bodies[-1]["messages"] if x["role"] == "tool"]; return done(r, "test_f" in t[-1] and "fail" in t[-1].lower() and "test_f" not in t[2].split("exit")[0].replace("test_f ", "") or "PASS" in t[2].upper())[0], {"status": r["status"], "good": t[2][:200] if len(t) > 2 else t, "bad": t[-1][:200]}
+    m = e.model(a); r = e.run(m, "go"); t = [str(x["content"]) for x in m.bodies[-1]["messages"] if x["role"] == "tool"]; good, bad = t[2], t[-1]; ok, d = done(r, "test_f" in bad and "fail" in bad.lower() and "test_f" not in good); return ok, {**d, "good": good[:300], "bad": bad[:300]}
+
+
+# ---- third batch (2026-12-30, 00:40): the chat (lines on the standard input) and PowerShell. No fault known when written.
+def chat(e, m, lines, *args, timeout=90, name="mock-1"):
+    base = f"http://127.0.0.1:{m.port}" + ("/v1" if m.kind == "openai" else ""); c = [*KAROX, "chat", "--provider", "openai-chat" if m.kind == "openai" else "anthropic", "--base-url", base, "--model", name, "--home", str(e.home), "--cwd", str(e.ws), *args]; t = time.time()
+    try: p = subprocess.run(c, env=e.env(), input=("\n".join(lines) + "\n").encode(), capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired as x: return {"status": f"no end in {timeout} s", "s": timeout, "out": (x.stdout or b"").decode("utf-8", "replace")[-600:], "err": (x.stderr or b"").decode("utf-8", "replace")[-300:]}
+    return {"status": f"exit {p.returncode}", "s": round(time.time() - t, 1), "out": p.stdout.decode("utf-8", "replace"), "err": p.stderr.decode("utf-8", "replace")[-300:]}
+def talk(r, good): return r["status"] == "exit 0" and "Traceback" not in r["out"] + r["err"] and bool(good), {**r, "out": r["out"][-500:]}
+def users(b): return [str(x["content"]) for x in b["messages"] if x["role"] == "user"]
+@scenario
+def z_chat_two_messages(e):
+    "chat: the second message knows the first, the end of the input ends the chat"
+    m = e.model(lambda b, n: {"text": f"answer {n}"}); r = chat(e, m, ["первый вопрос", "второй вопрос"]); return talk(r, len(m.bodies) == 2 and "первый вопрос" in said(m.bodies[1]) and "answer 1" in said(m.bodies[1]) and "answer 2" in r["out"])
+@scenario
+def z_chat_after_an_error(e):
+    "chat: after a message the provider refuses, the next one still works"
+    m = e.model(lambda b, n: (400, "Something is wrong with this request") if n == 1 else {"text": "answer two"}); r = chat(e, m, ["one", "two", "/quit"]); return talk(r, "answer two" in r["out"])
+@scenario
+def z_chat_undo(e):
+    "chat: /undo brings the files back as they were"
+    (e.ws / "a.txt").write_text("old\n"); (e.ws / "keep.txt").write_text("mine\n")
+    m = e.model(script({"calls": [("write", {"file_path": "new.txt", "content": "x\n"}), ("bash", {"command": "echo changed > a.txt"})]}, {"text": "done it"})); r = chat(e, m, ["change it", "/undo", "/quit"]); left = {p.name: p.read_text().strip() for p in e.ws.iterdir() if p.is_file()}; ok, d = talk(r, left == {"a.txt": "old", "keep.txt": "mine"}); return ok, {**d, "left": left}
+@scenario
+def z_chat_undo_in_git(e):
+    "chat: /undo in a git repository leaves the user's own uncommitted work and the index alone"
+    e.git("init", "-q"); (e.ws / "a.txt").write_text("old\n"); (e.ws / "b.txt").write_text("b\n"); e.git("add", "-A"); e.git("commit", "-qm", "a"); (e.ws / "b.txt").write_text("my own work\n"); (e.ws / "s.txt").write_text("staged\n"); e.git("add", "s.txt")
+    st = lambda: subprocess.run(["git", "status", "--porcelain"], cwd=e.ws, capture_output=True).stdout.decode(); before = st()
+    m = e.model(script({"calls": [("bash", {"command": "echo changed > a.txt; echo changed > b.txt; rm s.txt; mkdir d; echo 1 > d/n.txt"})]}, {"text": "done it"})); r = chat(e, m, ["change it", "/undo", "/quit"]); ok, d = talk(r, st() == before and (e.ws / "b.txt").read_text() == "my own work\n" and (e.ws / "s.txt").exists()); return ok, {**d, "before": before, "after": st()}
+@scenario
+def z_chat_compact(e):
+    "chat: /compact with what to keep, then the talk goes on"
+    m = e.model(lambda b, n: {"text": "## Primary Request and Intent\n- the port is 8123\n## Next Step\n- wait"} if asks_checkpoint(b) else {"calls": [("bash", LONG)], "tokens": 9000} if n < 4 else {"text": f"answer {n}", "tokens": 9000}); r = chat(e, m, ["the port is 8123", "/compact the port", "and now?", "/quit"]); return talk(r, "8123" in said(m.bodies[-1]) and "and now?" in said(m.bodies[-1]) and any(asks_checkpoint(b) for b in m.bodies))
+@scenario
+def z_chat_commands(e):
+    "chat: every command of /help, one after another: none ends the chat or shows a traceback"
+    m = e.model(lambda b, n: {"text": f"answer {n}"}); r0 = chat(e, m, ["/help", "/quit"]); import re; names = sorted(set(re.findall(r"(?<![\w/])/([a-z][a-z-]+)", r0["out"]))); skip = {"quit", "exit", "bridge", "update", "setup", "login", "logout", "uninstall", "paste", "editor", "edit", "copy", "browser", "desktop"}; go = [f"/{n}" for n in names if n not in skip]
+    r = chat(e, m, [*go, "/nosuchcommand", "last question", "/quit"], timeout=100); ok, d = talk(r, any("last question" in said(b) for b in m.bodies)); return ok, {**d, "commands": " ".join(go)}
+@scenario
+def z_chat_new_and_resume(e):
+    "chat: /new forgets, `chat --resume last` remembers"
+    m = e.model(lambda b, n: {"text": f"answer {n}"}); r = chat(e, m, ["the word is walnut", "/new", "second talk", "/quit"]); a = said(m.bodies[-1]); r2 = chat(e, m, ["third", "/quit"], "--resume", "last"); b = said(m.bodies[-1]); return talk(r2, r["status"] == "exit 0" and "walnut" not in a and "second talk" in a and "second talk" in b and "third" in b)
+@scenario
+def z_chat_server_lives_on(e):
+    "chat: a server the model started in the first message still runs in the second, and is gone after the chat"
+    (e.ws / "beat.py").write_text(BEAT); seen = []
+    def a(b, n):
+        if n == 3: seen.append(still(e.ws / "b.txt"))
+        return [{"calls": [("bash", {"command": f'"{PY}" beat.py b.txt', "timeout": 2000})]}, {"text": "it runs"}, {"text": "ok"}][min(n, 3) - 1]
+    m = e.model(a); r = chat(e, m, ["start it", "does it run?", "/quit"]); after = still(e.ws / "b.txt"); ok, d = talk(r, seen == [True] and after is False); return ok, {**d, "in the second message": seen, "after the chat": after}
+@scenario
+def z_chat_huge_message(e):
+    "chat: a pasted line of 200,000 characters"
+    m = e.model(lambda b, n: {"text": "got it"}); r = chat(e, m, ["ы" * 200_000 + "END", "/quit"]); return talk(r, "END" in said(m.bodies[0]))
+@scenario
+def z_powershell_details(e):
+    "PowerShell 5.1: the exit code of a program, quotes, a here-string, output over the limit, a time limit"
+    if not WIN: return None, {}
+    e.extra = {"KAROX_SHELL": "powershell"}; m = e.model(script({"calls": [("bash", {"command": f"& '{PY}' -c \"import sys; print('a b'); sys.exit(7)\""})]}, {"calls": [("bash", {"command": "@'\nline 'one' \"two\" $x\n'@ | Set-Content -Encoding utf8 t.txt; Get-Content -Encoding utf8 t.txt"})]}, {"calls": [("bash", {"command": "1..20000 | ForEach-Object { \"row $_\" }"})]}, {"calls": [("bash", {"command": "Write-Output begin; Start-Sleep 30", "timeout": 3000})]}, {"calls": [("bash", {"command": "Get-Item nosuchfile"})]}, {"text": "ok"}))
+    r = e.run(m, "go"); t = [str(x["content"]) for x in m.bodies[-1]["messages"] if x["role"] == "tool"]; checks = ["a b" in t[0] and "exit code: 7" in t[0], "line 'one' \"two\" $x" in t[1], "row 1\n" in t[2].replace("\r", "") and "row 20000" in t[2] and len(t[2]) < 20000, "begin" in t[3] and "background" in t[3], "nosuchfile" in t[4] and "exit code: 0" not in t[4]]
+    ok, d = done(r, all(checks)); return ok, {**d, "checks": checks, "answers": [x[:200] for x in t if x is not t[2]]}
 
 
 if __name__ == "__main__":
