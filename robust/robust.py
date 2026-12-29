@@ -408,7 +408,7 @@ def y_windows_without_git(e):
 @scenario
 def y_linux_without_git(e):
     "no git installed"
-    if WIN: return None, {}
+    if WIN or not shutil.which("bash"): return None, {}
     b = e.root / "bin"; b.mkdir()
     for n in ("bash", "sh", "ls", "cat", "echo", "sleep", "env", "head", "rm"): os.symlink(shutil.which(n), b / n)
     e.extra = {"PATH": str(b)}; (e.ws / "a.txt").write_text("x = 1\n"); m = e.model(script({"calls": [("bash", {"command": "cat a.txt"}), ("glob", {"pattern": "*"}), ("grep", {"pattern": "x"})]}, {"calls": [("edit", {"file_path": "a.txt", "old_string": "x = 1", "new_string": "x = 2"})]}, {"text": "ok"})); r = e.run(m, "go"); return done(r, (e.ws / "a.txt").read_text() == "x = 2\n")

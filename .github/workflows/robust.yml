@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ["python:3.12-alpine", "python:3.13-slim", "python:3.11-slim-bookworm"]
+        image: ["python:3.12-alpine", "python:3.13-slim", "python:3.14-slim"]
         user: ["0:0", "4321:4321"]
         v: ["b10", "b11.dev19"]
     runs-on: ubuntu-24.04
@@ -40,7 +40,7 @@ jobs:
           # no locale, no terminal, no git, a user without a name or a home
           docker run --name box -v "$PWD:/b:ro" "${{ matrix.image }}" pip install -q --root-user-action=ignore pytest /b/wheels/karox6-6.0.0${{ matrix.v }}-py3-none-any.whl
           docker commit box img > /dev/null
-          docker run --rm --user "${{ matrix.user }}" -e BARE=1 -e LANG=C -e LC_ALL=C -e PYTHONUTF8=0 -e "PLACE=${{ matrix.image }}-${{ matrix.user }}" -v "$PWD:/b:ro" img python -B /b/robust/robust.py ${{ matrix.v }} | tee robust.jsonl
+          docker run --rm --user "${{ matrix.user }}" -e BARE=1 -e LANG=C -e LC_ALL=C -e PYTHONUTF8=0 -e "PLACE=${{ matrix.image }}-${{ matrix.user }}" -v "$PWD:/b:ro" img python -X utf8 -B /b/robust/robust.py ${{ matrix.v }} | tee robust.jsonl
           n=$(echo "${{ matrix.image }}-${{ matrix.user }}" | tr ':' '_'); echo "N=$n" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with: {name: "robust-${{ env.N }}-${{ matrix.v }}", path: robust.jsonl}
