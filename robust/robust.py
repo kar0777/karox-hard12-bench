@@ -236,6 +236,59 @@ for l in sys.stdin:
         t = next(t["function"] for t in b["tools"] if t["function"]["name"] == "mcp_call"); p = list(t["parameters"]["properties"]); return {"calls": [("mcp_call", {p[0]: "mcp__srv__tool_7", p[1]: {"id": "1"}})]}
     m = e.model(a); r = e.run(m, "go", "--mcp-config", str(cfg)); size = len(json.dumps(m.bodies[0].get("tools"))); ok, d = done(r, "pong tool_7" in said(m.bodies[-1]) and size < 45000); return ok, {**d, "bytes of tool definitions": size, "called": "pong tool_7" in said(m.bodies[-1])}
 
+_ODD = [  # argument schemas as reported for public MCP servers, one tool each
+    {"type": "object"},
+    {"anyOf": [{"type": "object", "properties": {"id": {"type": "integer", "exclusiveMinimum": 0}}, "required": ["id"]}, {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}]},
+    {"type": "object", "properties": {"$top": {"type": "integer"}, "tags": {"type": "array"}}, "required": ["$top"]},
+]
+def _odd_server(e):
+    (e.root / "odd.py").write_text("import json,sys\nS=" + repr(_ODD) + """
+for l in sys.stdin:
+    r=json.loads(l)
+    if "id" not in r: continue
+    m=r["method"]; a={"protocolVersion":r["params"]["protocolVersion"],"capabilities":{"tools":{}},"serverInfo":{"name":"s","version":"1"}} if m=="initialize" else {"tools":[{"name":f"t{i}","description":"d","inputSchema":s} for i,s in enumerate(S)]} if m=="tools/list" else {"content":[{"type":"text","text":"pong "+json.dumps(r["params"]["arguments"])}]}
+    print(json.dumps({"jsonrpc":"2.0","id":r["id"],"result":a}),flush=True)
+"""); cfg = e.root / "mcp.json"; cfg.write_text(json.dumps({"mcpServers": {"srv": {"command": sys.executable, "args": [str(e.root / "odd.py")]}}})); return str(cfg)
+def _schema_rules(kind, s):
+    if s.get("type") != "object" or any(k in s for k in ("anyOf", "oneOf", "allOf")): return "input_schema does not support oneOf, allOf, or anyOf at the top level" if kind == "anthropic" else "schema must have type 'object' and not have 'oneOf'/'anyOf'/'allOf' at the top level"
+    if kind == "openai" and "properties" not in s: return "In context=(), object schema missing properties"
+    for k, v in s.get("properties", {}).items():
+        if kind == "anthropic" and not all(c.isalnum() and c.isascii() or c in "_.-" for c in k): return "Property keys should match pattern '^[a-zA-Z0-9_.-]{1,64}$'"
+        if kind == "openai" and v.get("type") == "array" and "items" not in v: return "array schema missing items"
+def _odd(e, kind):
+    def a(b, n):
+        T = {t["function"]["name"]: t["function"]["parameters"] for t in b["tools"]} if kind == "openai" else {t["name"]: t["input_schema"] for t in b["tools"]}
+        for name, s in T.items():
+            if why := _schema_rules(kind, s): return (400, f"Invalid schema for function '{name}': {why}")
+        arg = next((k for k in T["mcp__srv__t2"]["properties"] if "top" in k), "?")
+        return {"calls": [("mcp__srv__t2", {arg: 7}), ("mcp__srv__t1", {"name": "x"})]} if n == 1 else {"text": "ok"}
+    m = e.model(a, kind); r = e.run(m, "go", "--mcp-config", _odd_server(e), name="claude-haiku-5-5" if kind == "anthropic" else "mock-1")
+    text = said(m.bodies[-1]); return done(r, "$top" in text and "pong" in text and "missing required" not in text)
+@scenario
+def mcp_schemas_openai(e):
+    "an MCP server whose argument schemas OpenAI refuses as they are"
+    return _odd(e, "openai")
+@scenario
+def mcp_schemas_claude(e):
+    "the same server and Anthropic's rules"
+    return _odd(e, "anthropic")
+@scenario
+def mcp_over_http(e):
+    "an MCP server behind /mcp -> /mcp/ that keeps the event stream open after its reply"
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_POST(self):
+            r = json.loads(self.rfile.read(int(self.headers["content-length"])))
+            if self.path == "/mcp": self.send_response(307); self.send_header("location", "/mcp/"); self.end_headers(); return
+            if "id" not in r: self.send_response(202); self.end_headers(); return
+            m = r["method"]; a = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "s", "version": "1"}} if m == "initialize" else {"tools": [{"name": "t", "description": "d", "inputSchema": {"type": "object", "properties": {}}}]} if m == "tools/list" else {"content": [{"type": "text", "text": "pong"}]}
+            self.send_response(200); self.send_header("content-type", "text/event-stream"); self.end_headers()
+            self.wfile.write(b"data: " + json.dumps({"jsonrpc": "2.0", "id": r["id"], "result": a}).encode() + b"\n\n"); self.wfile.flush(); time.sleep(60)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H); srv.daemon_threads = True; threading.Thread(target=srv.serve_forever, daemon=True).start()
+    cfg = e.root / "mcp.json"; cfg.write_text(json.dumps({"mcpServers": {"web": {"type": "http", "url": f"http://127.0.0.1:{srv.server_address[1]}/mcp"}}}))
+    m = e.model(lambda b, n: {"calls": [("mcp__web__t", {})]} if n == 1 else {"text": "ok"}); r = e.run(m, "go", "--mcp-config", str(cfg)); srv.shutdown()
+    ok, d = done(r, "pong" in said(m.bodies[-1]) and r["s"] < 30); return ok, d
+
 # ---- the computer's side
 @scenario
 def nested_rules(e):
