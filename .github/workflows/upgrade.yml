@@ -17,5 +17,5 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: |
-          for v in b10 b11.dev19; do python -m venv v$v; p=$(ls -d v$v/bin/python v$v/Scripts/python.exe 2>/dev/null | head -1); "$p" -m pip install -q wheels/karox6-6.0.0$v-py3-none-any.whl; echo "$PWD/$p" >> pys; done
+          for v in b10 b11.dev19; do python -m venv v$v; p=v$v/bin/python; [ -e "$p" ] || p=v$v/Scripts/python.exe; "$p" -m pip install -q wheels/karox6-6.0.0$v-py3-none-any.whl; echo "$PWD/$p" >> pys; done
           python -X utf8 robust/upgrade.py "$(sed -n 1p pys)" "$(sed -n 2p pys)"
