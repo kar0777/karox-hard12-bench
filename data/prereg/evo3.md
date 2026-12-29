@@ -1,4 +1,4 @@
-# Pre-registration: evo3 - short tests in conversations (written 2026-12-29, 01:05, before any run of these arms)
+# Pre-registration: evo3 - short tests in conversations (written 2026-12-29, 00:47, before any run of these arms)
 
 **Why.** First conversation done by both programs on the same lane (d10_w12, GLM-5.3-Flash): both 7 of 7 rounds, Claude Code 548 s and 103k output tokens, KaroX 1,067 s and 196k. The lane was equally fast for both (5.3 and 5.4 s per 1,000 output tokens): time is output. KaroX wrote 155k characters of tests, Claude Code 45k; over its four conversations KaroX wrote as much test text (585k) as product code (565k), a new test file of 10-29k characters for almost every request.
 **A fault of our own.** The KaroX arm of evo1 sent no effort level (`evo/drive.py` starts the session directly); the product sends `high` for this model. evo1's times and tokens are therefore not KaroX's; its scores stand as "KaroX without an effort level". evo2 (against Claude Code) is read with arm `kh` below, on the tasks both have.
