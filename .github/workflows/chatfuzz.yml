@@ -1,0 +1,23 @@
+name: chatfuzz
+on:
+  push:
+    branches: [devin/bench]
+    paths: ["robust/chatfuzz.py", ".github/workflows/chatfuzz.yml"]
+permissions:
+  contents: read
+jobs:
+  run:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-24.04, windows-2025], arm: [b11.dev20]}}
+    name: ${{ matrix.os }} ${{ matrix.arm }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults: {run: {shell: bash}}
+    env: {PYTHONUTF8: "1"}
+    steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: "robust\nwheels/karox6-6.0.0${{ matrix.arm }}-py3-none-any.whl", sparse-checkout-cone-mode: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: |
+          pip install -q wheels/karox6-6.0.0${{ matrix.arm }}-py3-none-any.whl
+          python robust/chatfuzz.py ${{ github.run_number }}000000 90
