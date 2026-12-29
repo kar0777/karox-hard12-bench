@@ -10,5 +10,5 @@ for kind in alone beside_a_dead_site; do
   URL=$(grep -oE "https://box[^ ?]*/mcp" out.txt | head -1); CODE=$(grep -oE "Approval code: *[A-Z0-9-]+" out.txt | awk '{print $NF}')
   echo "== $kind: $URL"; [ -z "$URL" ] && sed -E 's/token=[^ ]+/token=.../' out.txt | tail -15
   if timeout 60 python "$D/client.py" "$URL" "$CODE" > cl.txt 2>&1; then echo "RESULT $kind ok"; else echo "RESULT $kind FAIL"; grep -vE "^ +[|+ ]*(File|\^)" cl.txt | tail -8 | cut -c1-300; fi; grep -E "sign-in page|page |tools|->" cl.txt | head -6; echo "requests:"; cat front.log | sort | uniq -c
-  kill -INT $P; wait $P 2> /dev/null; sudo pkill -f front.py; echo "routes left:"; python -c "import json;print(list(json.load(open('ts.json')).get('Web',{}).get('box.tail1234.ts.net:443',{}).get('Handlers',{})))"
+  kill -TERM $P; for i in $(seq 20); do kill -0 $P 2> /dev/null || break; sleep 0.5; done; kill -9 $P 2> /dev/null; wait $P 2> /dev/null; sudo pkill -f front.py; echo "routes left:"; python -c "import json;print(list(json.load(open('ts.json')).get('Web',{}).get('box.tail1234.ts.net:443',{}).get('Handlers',{})))"
 done
