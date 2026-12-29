@@ -1,26 +1,92 @@
 {
  "jobs": [
   {
-   "task": "theme_d10_w12_ml_ai_mlops_explanation_reporting",
-   "arm": "lean2",
-   "wheel": "karox6-6.0.0b11.dev13-py3-none-any.whl",
+   "task": "theme_d1_w11_code_build_automation_scripting",
+   "arm": "b10",
+   "wheel": "karox6-6.0.0b10-py3-none-any.whl",
    "config": {
     "reasoning_effort": "high"
    },
    "secret": "FREEINFERENCE_API_KEY",
    "url": "https://freeinference.org/v1",
-   "model": "glm-5.3-flash"
+   "model": "deepseek-v4-flash"
   },
   {
-   "task": "theme_d11_w9_scientific_numerical_reproducibility_verification",
-   "arm": "lean2",
-   "wheel": "karox6-6.0.0b11.dev13-py3-none-any.whl",
+   "task": "theme_d1_w11_code_build_automation_scripting",
+   "arm": "new",
+   "wheel": "karox6-6.0.0b11.dev14-py3-none-any.whl",
    "config": {
     "reasoning_effort": "high"
    },
    "secret": "FREEINFERENCE_API_KEY",
    "url": "https://freeinference.org/v1",
-   "model": "glm-5.3-flash"
+   "model": "deepseek-v4-flash"
+  },
+  {
+   "task": "theme_d12_w1_automation_productivity_greenfield_implementation",
+   "arm": "new",
+   "wheel": "karox6-6.0.0b11.dev14-py3-none-any.whl",
+   "config": {
+    "reasoning_effort": "high"
+   },
+   "secret": "FREEINFERENCE_API_KEY",
+   "url": "https://freeinference.org/v1",
+   "model": "deepseek-v4-flash"
+  },
+  {
+   "task": "theme_d12_w1_automation_productivity_greenfield_implementation",
+   "arm": "b10",
+   "wheel": "karox6-6.0.0b10-py3-none-any.whl",
+   "config": {
+    "reasoning_effort": "high"
+   },
+   "secret": "FREEINFERENCE_API_KEY",
+   "url": "https://freeinference.org/v1",
+   "model": "deepseek-v4-flash"
+  },
+  {
+   "task": "theme_d5_w5_data_engineering_integration_e2e_wiring",
+   "arm": "b10",
+   "wheel": "karox6-6.0.0b10-py3-none-any.whl",
+   "config": {
+    "reasoning_effort": "high"
+   },
+   "secret": "FREEINFERENCE_API_KEY",
+   "url": "https://freeinference.org/v1",
+   "model": "deepseek-v4-flash"
+  },
+  {
+   "task": "theme_d5_w5_data_engineering_integration_e2e_wiring",
+   "arm": "new",
+   "wheel": "karox6-6.0.0b11.dev14-py3-none-any.whl",
+   "config": {
+    "reasoning_effort": "high"
+   },
+   "secret": "FREEINFERENCE_API_KEY",
+   "url": "https://freeinference.org/v1",
+   "model": "deepseek-v4-flash"
+  },
+  {
+   "task": "theme_d1_w9_code_build_reproducibility_verification",
+   "arm": "new",
+   "wheel": "karox6-6.0.0b11.dev14-py3-none-any.whl",
+   "config": {
+    "reasoning_effort": "high"
+   },
+   "secret": "FREEINFERENCE_API_KEY",
+   "url": "https://freeinference.org/v1",
+   "model": "deepseek-v4-flash"
+  },
+  {
+   "task": "theme_d1_w9_code_build_reproducibility_verification",
+   "arm": "b10",
+   "wheel": "karox6-6.0.0b10-py3-none-any.whl",
+   "config": {
+    "reasoning_effort": "high"
+   },
+   "secret": "FREEINFERENCE_API_KEY",
+   "url": "https://freeinference.org/v1",
+   "model": "deepseek-v4-flash"
   }
  ]
 }

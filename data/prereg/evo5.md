@@ -6,3 +6,7 @@ d5_w5 (data engineering, wiring), d1_w9 (reproducibility). If a task cannot be r
 **Read when all eight are in.** Output tokens, seconds, failing cases, requirements missed or broken (one that stays wrong counts once), rounds passed whole, test files left in the project.
 **Rule.** Condition met: output `new` / `b10` over the four together at most 0.90 and at most 3 requirements more missed or broken. A fault of a task's own tests is repaired by the model-free
 replay, for both arms, as in evo3. Seconds are told, they do not decide: the lane's speed changes.
+
+**Changed before any run (2026-12-29, 20:10): the model.** GLM-5.3-Flash has not been served by FreeInference since 18:31 (503 on every request). Both arms use `deepseek-v4-flash` there instead, effort high. Lane check with
+KaroX's wire format: the thinking of the step before reaches the model in 4 of 4 tries, tool results in 4 of 4. Arms (b10, new = dev14), tasks, order and rule stay. All four tasks run on this one model, also when GLM comes back.
+A gain here is a gain on a second model; it cannot be added to evo3's numbers.
