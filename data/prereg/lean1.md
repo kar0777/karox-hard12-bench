@@ -14,3 +14,13 @@ calls; share of solved patches that contain a regression test. The lane's speed 
 - DROPPED for single tasks: output >= 1.00 or solves <= -4. Then the text could at most be used in conversations that start without tests, and that would need its own proof.
 - Between: said as it is, nothing is changed.
 25 pairs on one model cannot show a small loss of solves (noise of about 4 per 85 tasks between equal builds): this run saves money, it does not prove.
+
+## Changed before any trial (2026-12-29, morning; the user: a new version goes out only when it is proven really better; free FreeInference models only)
+The question is now the version, not the text alone. **Arms:** karox6 = 6.0.0b10 (released), karox6b = the candidate: all local commits plus the short text (`lean2` if it meets evo4's rule, else `lean` if it
+meets evo3's; if neither does, this run does not start). Its wheel name is written here before the start. Tasks, lane, order and measures stay. No Haiku run is needed for the release any more.
+**"Proven better" = all three:**
+1. Single tasks (this run, 25 pairs): the upper end of the 95% bootstrap interval (10,000 draws over pairs, seed 12) of output tokens candidate/b10 is below 1, and solves candidate - b10 >= -1.
+   At -2 or -3 the run is extended once by 25 further FAIR tasks and the rule for solves on all 50 is >= -2. At -4 or worse: not better.
+2. Conversations (evo5: b10 against the candidate on four EvoCode-Bench tasks nobody looked at, its own prereg): output at most 0.90 together, and no more than 3 requirements more missed or broken.
+3. No new fault: the full test suite passes, no trial of the candidate ends on an error of KaroX.
+If one fails, nothing is pushed and the user is told which.
