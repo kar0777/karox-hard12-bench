@@ -25,7 +25,7 @@ has the result of the first run (16 of 147 at the end), so the replay counts. Wi
 **`kh` on d7_w5 (07:02).** First run 131 of 147; the replay with unchanged tests gives every case again, and so does the replay with the repaired build step (run 52452665772):
 the fault does not touch `kh`. Comparison on d7_w5: `lean` 140, `kh` 131 of 147 (as run, without repair: 16 against 131).
 
-**Interim, three of four pairs (07:05), nothing decided.** Output tokens / seconds / cases at the end / rounds whole:
+**Interim, three of four pairs (07:03), nothing decided.** Output tokens / seconds / cases at the end / rounds whole:
 | task | kh | lean |
 |---|---|---|
 | d10_w12 | 149,375 / 1,154 / all / 7 of 7 | 81,642 / 590 / all / 7 of 7 |
