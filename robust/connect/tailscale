@@ -1,0 +1,12 @@
+#!/usr/bin/env python3
+"""Answers the calls of the tailscale CLI that KaroX makes; the routes are in $TS_STATE."""
+import json, os, sys
+H = "box.tail1234.ts.net"; F = os.environ["TS_STATE"]; a = sys.argv[1:]; s = json.load(open(F))
+if a[:1] == ["status"]: print(json.dumps({"BackendState": "Running", "Self": {"DNSName": H + "."}})); sys.exit()
+if a[:2] == ["serve", "status"]: print(json.dumps(s)); sys.exit()
+if a[0] not in ("serve", "funnel") or not any(x.startswith("--https=") for x in a): print("tailscale: not known here:", a, file=sys.stderr); sys.exit(1)
+port = next(x[8:] for x in a if x.startswith("--https=")); path = next((x[11:] for x in a if x.startswith("--set-path=")), "/"); k = f"{H}:{port}"
+h = s.setdefault("Web", {}).setdefault(k, {"Handlers": {}})["Handlers"]
+if a[-1] == "off": h.pop(path, None)
+else: h[path] = {"Proxy": a[-1]}; s.setdefault("TCP", {})[port] = {"HTTPS": True}; s.setdefault("AllowFunnel", {})[k] = True
+json.dump(s, open(F, "w"))
