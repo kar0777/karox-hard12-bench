@@ -21,3 +21,14 @@ Repair: the recorded tool calls of the session are played again in the same cont
 has the result of the first run (16 of 147 at the end), so the replay counts. With the repaired build step: 44/45, 61/67,
 73/79, 84/89, 111/116, 120/125, 130/135, 140/147; still 0 of 8 rounds complete. The failures: data through the proxy
 (c033 and those that need it, from round 1 on) and the number of half-open probes (round 8).
+
+**`kh` on d7_w5 (07:02).** First run 131 of 147; the replay with unchanged tests gives every case again, and so does the replay with the repaired build step (run 52452665772):
+the fault does not touch `kh`. Comparison on d7_w5: `lean` 140, `kh` 131 of 147 (as run, without repair: 16 against 131).
+
+**Interim, three of four pairs (07:05), nothing decided.** Output tokens / seconds / cases at the end / rounds whole:
+| task | kh | lean |
+|---|---|---|
+| d10_w12 | 149,375 / 1,154 / all / 7 of 7 | 81,642 / 590 / all / 7 of 7 |
+| d7_w5 | 290,909 / 4,546 / 131 of 147 / 0 of 8 (first round cut by the time limit) | 243,333 / 2,698 / 140 of 147 repaired / 0 of 8 |
+| d11_w9 | 97,416 / 772 / 78 of 79 / 3 of 8 | 79,127 / 601 / 78 of 79 / 6 of 8 |
+| together | 537,700 / 6,472 | 404,102 (0.75) / 3,889 (0.60) |
