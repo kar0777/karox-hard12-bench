@@ -1,5 +1,5 @@
 {
-  "profile_id": "hard12-glm53f-freeinference-v1",
+  "profile_id": "hard12-glm53f-freeinference-v2",
   "upstream_provider": "freeinference",
   "upstream_api_base": "https://freeinference.org/v1",
   "upstream_model": "glm-5.3-flash",
@@ -7,7 +7,7 @@
     "temperature": 1.0,
     "top_p": 0.95,
     "max_tokens": 32768,
-    "reasoning_effort": "max"
+    "reasoning_effort": "high"
   },
   "stripped_request_fields": [
     "top_k",
