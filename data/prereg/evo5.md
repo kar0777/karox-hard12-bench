@@ -1,0 +1,8 @@
+# Pre-registration: evo5 - the released b10 against the candidate in conversations nobody looked at (written 2026-12-29, 08:45, before any run; condition 2 of lean1.md)
+
+**Arms.** `b10` = 6.0.0b10 as released, `new` = the candidate of lean1.md (all local commits and the short checking text). Effort high in both, GLM-5.3-Flash on FreeInference, $0, one after another, order alternating.
+**Tasks.** Drawn with random.seed(1229) from the 18 tasks not used so far (without the two `__not_1234` variants), the first four: d1_w11 (code build, scripting), d12_w1 (automation, from an empty folder),
+d5_w5 (data engineering, wiring), d1_w9 (reproducibility). If a task cannot be run at all (its image does not build), the next drawn takes its place: d1_w1, then d5_w9.
+**Read when all eight are in.** Output tokens, seconds, failing cases, requirements missed or broken (one that stays wrong counts once), rounds passed whole, test files left in the project.
+**Rule.** Condition met: output `new` / `b10` over the four together at most 0.90 and at most 3 requirements more missed or broken. A fault of a task's own tests is repaired by the model-free
+replay, for both arms, as in evo3. Seconds are told, they do not decide: the lane's speed changes.
