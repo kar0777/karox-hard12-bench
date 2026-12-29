@@ -70,7 +70,8 @@ class Env:
     def cmd(self, m, task, *args, name="mock-1"):
         base = f"http://127.0.0.1:{m.port}" + ("/v1" if m.kind == "openai" else "")
         return [*KAROX, "run", "--json", "--provider", "openai-chat" if m.kind == "openai" else "anthropic", "--base-url", base, "--model", name, "--home", str(self.home), "--cwd", str(self.ws), *args, task]
-    def env(self): return {**os.environ, "KAROX_API_KEY": "none", "KAROX_HOME": str(self.home), "KAROX_MODEL_CATALOG": "0", "KAROX_SKILLS": "0", "KAROX_BROWSER": "0", "KAROX_DESKTOP": "0"}
+    extra = {}
+    def env(self): return {**os.environ, **self.extra, "KAROX_API_KEY": "none", "KAROX_HOME": str(self.home), "KAROX_MODEL_CATALOG": "0", "KAROX_SKILLS": "0", "KAROX_BROWSER": "0", "KAROX_DESKTOP": "0"}
     def run(self, m, task, *args, name="mock-1", timeout=120):
         t = time.time()
         try: p = subprocess.run(self.cmd(m, task, *args, name=name), env=self.env(), stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
@@ -388,6 +389,121 @@ def x_repeats_itself(e):
 def x_env_secrets(e):
     "the API key is not in the environment of the commands"
     m = e.model(script({"calls": [("bash", {"command": "env | grep -c '^KAROX_API_KEY=' ; echo done"})]}, {"text": "ok"})); r = e.run(m, "go"); ok, d = done(r, last_tool(m).strip().startswith("0")); return ok, {**d, "answer": last_tool(m)[:80]}
+
+
+# ---- second batch (2026-12-30, 00:00): computers unlike mine, processes, files. No fault known when written.
+BEAT = "import sys,time\nfor i in range(600):\n    open(sys.argv[1],'w').write(str(i)); time.sleep(0.2)\n"
+def still(f):
+    if not f.exists(): return None
+    a = f.read_text(); time.sleep(1.5); return f.read_text() != a
+PY = Path(sys.executable).as_posix()
+def without(*names): return os.pathsep.join(d for d in os.environ["PATH"].split(os.pathsep) if not any(shutil.which(n, path=d) for n in names))
+@scenario
+def y_windows_without_git(e):
+    "Windows without Git: PowerShell does the commands"
+    if not WIN: return None, {}
+    e.extra = {"PATH": without("git", "bash")}; (e.ws / "a.txt").write_text("x = 1\n")
+    m = e.model(script({"calls": [("bash", {"command": "Get-Content a.txt; Write-Output 'Привет'; exit 3"})]}, {"calls": [("edit", {"file_path": "a.txt", "old_string": "x = 1", "new_string": "x = 2"}), ("glob", {"pattern": "*.txt"}), ("grep", {"pattern": "x ="})]}, {"calls": [("bash", {"command": "Get-Content a.txt | Select-String 'x' "})]}, {"text": "ok"}))
+    r = e.run(m, "go"); t = said(m.bodies[-1]); ok, d = done(r, "Привет" in t and "exit code: 3" in t and "x = 2" in last_tool(m)); return ok, {**d, "tools": [x["function"]["name"] for x in m.bodies[0]["tools"]][:3], "answer": str([x["content"] for x in m.bodies[-1]["messages"] if x["role"] == "tool"][:1])[:300]}
+@scenario
+def y_linux_without_git(e):
+    "no git installed"
+    if WIN: return None, {}
+    b = e.root / "bin"; b.mkdir()
+    for n in ("bash", "sh", "ls", "cat", "echo", "sleep", "env", "head", "rm"): os.symlink(shutil.which(n), b / n)
+    e.extra = {"PATH": str(b)}; (e.ws / "a.txt").write_text("x = 1\n"); m = e.model(script({"calls": [("bash", {"command": "cat a.txt"}), ("glob", {"pattern": "*"}), ("grep", {"pattern": "x"})]}, {"calls": [("edit", {"file_path": "a.txt", "old_string": "x = 1", "new_string": "x = 2"})]}, {"text": "ok"})); r = e.run(m, "go"); return done(r, (e.ws / "a.txt").read_text() == "x = 2\n")
+@scenario
+def y_long_path(e):
+    "a file whose path is longer than 260 characters"
+    d = e.ws
+    for i in range(7): d = d / ("folder_" + str(i) * 40)
+    big = "\\\\?\\" if WIN else ""; os.makedirs(big + str(d)); f = str(d / "a.py"); open(big + f, "w").write("x = 1\n"); rel = os.path.relpath(f, e.ws).replace("\\", "/")
+    m = e.model(script({"calls": [("glob", {"pattern": "**/*.py"}), ("grep", {"pattern": "x = 1"})]}, {"calls": [("read", {"file_path": rel})]}, {"calls": [("edit", {"file_path": rel, "old_string": "x = 1", "new_string": "x = 2"})]}, {"text": "ok"})); r = e.run(m, "go")
+    ok, x = done(r, open(big + f).read() == "x = 2\n"); a = [str(t["content"])[:150] for t in m.bodies[-1]["messages"] if t["role"] == "tool"]; ok = ok and "No matches" not in str(a) and "No files" not in str(a); return ok, {**x, "answers": a}
+@scenario
+def y_locked_file(e):
+    "Windows: a file another program holds: the model is told, the run goes on"
+    if not WIN: return None, {}
+    import ctypes; f = e.ws / "a.txt"; f.write_text("x = 1\n"); k = ctypes.windll.kernel32; k.CreateFileW.restype = ctypes.c_void_p; h = k.CreateFileW(str(f), 0x80000000, 1, None, 3, 0, None)
+    m = e.model(script({"calls": [("read", {"file_path": "a.txt"})]}, {"calls": [("edit", {"file_path": "a.txt", "old_string": "x = 1", "new_string": "x = 2"})]}, {"text": "ok"})); r = e.run(m, "go"); k.CloseHandle(ctypes.c_void_p(h)); left = sorted(p.name for p in e.ws.iterdir()); ok, d = done(r, left == ["a.txt"]); return ok, {**d, "answer": last_tool(m)[:200], "left": left}
+@scenario
+def y_children_end(e):
+    "a command that is ended (job_kill) takes the programs it started with it"
+    (e.ws / "beat.py").write_text(BEAT); (e.ws / "run.py").write_text("import subprocess,sys\nsubprocess.Popen([sys.executable,'beat.py','b.txt']).wait()\n")
+    def a(b, n): return [{"calls": [("bash", {"command": f'"{PY}" run.py', "timeout": 3000})]}, {"calls": [("job_kill", {"job_id": "1"})]}, {"calls": [("bash", {"command": "sleep 5" if not WIN else "sleep 5"})]}, {"text": "ok"}][min(n, 4) - 1]
+    m = e.model(a); alive = []; t = threading.Thread(target=lambda: (time.sleep(0.1), [time.sleep(0.2) for _ in range(300) if len(m.bodies) < 3], time.sleep(1.5), alive.append(still(e.ws / "b.txt")))); t.start(); r = e.run(m, "go"); t.join(); ok, d = done(r, alive == [False]); return ok, {**d, "child alive": alive, "answer": last_tool(m)[:120]}
+@scenario
+def y_end_of_run_ends_jobs(e):
+    "at the end of `karox run` nothing it started keeps running"
+    (e.ws / "beat.py").write_text(BEAT); m = e.model(script({"calls": [("bash", {"command": f'"{PY}" beat.py b.txt', "timeout": 2000})]}, {"text": "ok"})); r = e.run(m, "go"); s = still(e.ws / "b.txt"); return done(r, s is False)
+@scenario
+def y_ctrl_c(e):
+    "Ctrl+C during a command: karox ends within 10 s and takes the command with it"
+    if WIN: return None, {}
+    import signal; (e.ws / "beat.py").write_text(BEAT); m = e.model(script({"calls": [("bash", {"command": f'"{PY}" beat.py b.txt'})]}, {"text": "ok"})); p = subprocess.Popen(e.cmd(m, "go"), env=e.env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE); t = time.time()
+    while not (e.ws / "b.txt").exists() and time.time() - t < 30: time.sleep(0.2)
+    p.send_signal(signal.SIGINT); t = time.time()
+    try: _, err = p.communicate(timeout=10)
+    except subprocess.TimeoutExpired: p.kill(); return False, {"status": "no end in 10 s"}
+    s = still(e.ws / "b.txt"); return s is False and b"Traceback" not in err, {"s": round(time.time() - t, 1), "alive": s, "err": err.decode()[-200:]}
+@scenario
+def y_mcp_servers_fail(e):
+    "one MCP server does not exist, one dies when called: the run goes on"
+    (e.root / "srv.py").write_text("""import json,sys
+for l in sys.stdin:
+    r=json.loads(l)
+    if "id" not in r: continue
+    m=r["method"]
+    if m=="tools/call": sys.exit(5)
+    a={"protocolVersion":r["params"]["protocolVersion"],"capabilities":{"tools":{}},"serverInfo":{"name":"s","version":"1"}} if m=="initialize" else {"tools":[{"name":"t","description":"d","inputSchema":{"type":"object"}}]}
+    print(json.dumps({"jsonrpc":"2.0","id":r["id"],"result":a}),flush=True)
+"""); cfg = e.root / "mcp.json"; cfg.write_text(json.dumps({"mcpServers": {"gone": {"command": "no-such-program-x"}, "srv": {"command": sys.executable, "args": [str(e.root / "srv.py")]}}}))
+    m = e.model(script({"calls": [("mcp__srv__t", {})]}, {"calls": [("mcp__srv__t", {})]}, {"text": "ok"})); r = e.run(m, "go", "--mcp-config", str(cfg)); ok, d = done(r, r["s"] < 40); return ok, {**d, "answer": last_tool(m)[:200]}
+@scenario
+def y_same_file_twice(e):
+    "two edits of one file in one step: both are in it"
+    (e.ws / "a.txt").write_text("one\ntwo\n"); m = e.model(script({"calls": [("read", {"file_path": "a.txt"})]}, {"calls": [("edit", {"file_path": "a.txt", "old_string": "one", "new_string": "1"}), ("edit", {"file_path": "a.txt", "old_string": "two", "new_string": "2"})]}, {"text": "ok"})); r = e.run(m, "go"); return done(r, (e.ws / "a.txt").read_text() == "1\n2\n")
+@scenario
+def y_long_command(e):
+    "a command over its time limit goes on in the background and its output can be fetched"
+    m = e.model(script({"calls": [("bash", {"command": "echo first; sleep 6; echo second", "timeout": 2000})]}, {"calls": [("job_output", {"job_id": "1", "wait_ms": 15000, "timeout": 15000, "wait": True, "block": True})]}, {"text": "ok"})); r = e.run(m, "go"); ok, d = done(r, "second" in last_tool(m)); return ok, {**d, "answer": last_tool(m)[:300]}
+@scenario
+def y_small_window(e):
+    "the model turns out to take 32,768 tokens only: the conversation is shortened and goes on"
+    def a(b, n):
+        size = len(json.dumps(b["messages"])) // 3
+        if size > 32768: return (400, f"This model's maximum context length is 32768 tokens. However, your messages resulted in {size} tokens. Please reduce the length of the messages.")
+        if asks_checkpoint(b): return {"text": "## Primary Request and Intent\n- go\n## Next Step\n- finish"}
+        c[0] += 1; return {"calls": [("bash", LONG)], "tokens": size} if c[0] < 12 else {"text": "ok"}
+    c = [0]; return done(e.run(e.model(a), "go"), c[0] >= 12)
+@scenario
+def y_plain_output(e):
+    "without --json and without UTF-8 set: the answer in Cyrillic with an emoji arrives, exit code 0; an error gives another code"
+    m = e.model(script({"text": "Готово ✅"})); c = [x for x in e.cmd(m, "сделай") if x != "--json"]; del c[1:3]; env = {k: v for k, v in e.env().items() if k not in ("PYTHONUTF8", "PYTHONIOENCODING")}; p = subprocess.run(c, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+    m2 = e.model(lambda b, n: (401, "Incorrect API key provided")); c2 = [x for x in e.cmd(m2, "go") if x != "--json"]; q = subprocess.run(c2, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=60); return p.returncode == 0 and "Готово ✅" in p.stdout.decode("utf-8", "replace") and q.returncode != 0 and "сделай" in said(m.bodies[0]), {"out": p.stdout.decode("utf-8", "replace")[-100:], "err": p.stderr.decode("utf-8", "replace")[-200:], "codes": [p.returncode, q.returncode]}
+@scenario
+def y_modes_and_links(e):
+    "an edit keeps the right to run a file and goes through a link; a file that may not be written is named"
+    if WIN: return None, {}
+    a, t = e.ws / "a.sh", e.ws / "real.txt"; a.write_text("echo 1\n"); a.chmod(0o755); t.write_text("one\n"); os.symlink("real.txt", e.ws / "link.txt")
+    m = e.model(script({"calls": [("read", {"file_path": "a.sh"}), ("read", {"file_path": "link.txt"})]}, {"calls": [("edit", {"file_path": "a.sh", "old_string": "1", "new_string": "2"}), ("edit", {"file_path": "link.txt", "old_string": "one", "new_string": "two"})]}, {"text": "ok"})); r = e.run(m, "go"); return done(r, a.stat().st_mode & 0o777 == 0o755 and (e.ws / "link.txt").is_symlink() and t.read_text() == "two\n")
+@scenario
+def y_long_task(e):
+    "a task of 300 kB by the standard input"
+    m = e.model(script({"text": "ok"})); p = subprocess.run(e.cmd(m, "-"), env=e.env(), input=("строка задания\n" * 11000 + "LAST").encode(), capture_output=True, timeout=60); return p.returncode == 0 and "LAST" in said(m.bodies[0]) and "строка" in said(m.bodies[0]), {"code": p.returncode, "err": p.stderr.decode("utf-8", "replace")[-200:]}
+@scenario
+def y_slow_first_word(e):
+    "the model thinks for 70 seconds before its first word"
+    def a(b, n): time.sleep(70); return {"text": "ok"}
+    return done(e.run(e.model(a), "go", timeout=110))
+@scenario
+def y_final_check(e):
+    "final_check in a small project: a good change passes, a breaking one fails"
+    e.git("init", "-q"); (e.ws / "m.py").write_text("def f(x):\n    return x\n"); (e.ws / "test_m.py").write_text("from m import f\ndef test_f():\n    assert f(1) == 1\n"); e.git("add", "-A"); e.git("commit", "-qm", "a"); new = "def f(x):\n    return x\ndef g(x):\n    return x + 1\n"
+    def a(b, n):
+        fc = next(t["function"] for t in b["tools"] if t["function"]["name"] == "final_check"); p = fc["parameters"]["properties"]; k = next(iter(p)); arg = {k: ["test_m.py::test_g"] if p[k].get("type") == "array" else "test_m.py::test_g"}
+        return [{"calls": [("write", {"file_path": "m.py", "content": new}), ("bash", {"command": "printf 'from m import g\\ndef test_g():\\n    assert g(1) == 2\\n' >> test_m.py"})]}, {"calls": [("final_check", arg)]}, {"calls": [("bash", {"command": "printf 'def f(x):\\n    return 0\\ndef g(x):\\n    return x + 1\\n' > m.py"})]}, {"calls": [("final_check", arg)]}, {"text": "ok"}][min(n, 5) - 1]
+    m = e.model(a); r = e.run(m, "go"); t = [str(x["content"]) for x in m.bodies[-1]["messages"] if x["role"] == "tool"]; return done(r, "test_f" in t[-1] and "fail" in t[-1].lower() and "test_f" not in t[2].split("exit")[0].replace("test_f ", "") or "PASS" in t[2].upper())[0], {"status": r["status"], "good": t[2][:200] if len(t) > 2 else t, "bad": t[-1][:200]}
 
 
 if __name__ == "__main__":
