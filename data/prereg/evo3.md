@@ -32,3 +32,6 @@ the fault does not touch `kh`. Comparison on d7_w5: `lean` 140, `kh` 131 of 147 
 | d7_w5 | 290,909 / 4,546 / 131 of 147 / 0 of 8 (first round cut by the time limit) | 243,333 / 2,698 / 140 of 147 repaired / 0 of 8 |
 | d11_w9 | 97,416 / 772 / 78 of 79 / 3 of 8 | 79,127 / 601 / 78 of 79 / 6 of 8 |
 | together | 537,700 / 6,472 | 404,102 (0.75) / 3,889 (0.60) |
+
+**Tests in the finished projects (three pairs).** `kh` wrote 4, 4 and 7 test files into the project; `lean` wrote none in two projects and only two temporary checks (`tmp_*_test.go`) in the third.
+Claude Code wrote tests in both of these tasks it did (d10_w12, d11_w9). So part of the saving is a project without tests, a loss the hidden checks do not see. A middle way (one small test file) was not tried.
