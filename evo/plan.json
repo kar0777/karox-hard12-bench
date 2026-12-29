@@ -2,41 +2,8 @@
  "jobs": [
   {
    "task": "theme_d10_w12_ml_ai_mlops_explanation_reporting",
-   "arm": "kh",
-   "wheel": "karox6-6.0.0b11.dev11-py3-none-any.whl",
-   "config": {
-    "reasoning_effort": "high"
-   },
-   "secret": "FREEINFERENCE_API_KEY",
-   "url": "https://freeinference.org/v1",
-   "model": "glm-5.3-flash"
-  },
-  {
-   "task": "theme_d10_w12_ml_ai_mlops_explanation_reporting",
-   "arm": "lean",
-   "wheel": "karox6-6.0.0b11.dev12-py3-none-any.whl",
-   "config": {
-    "reasoning_effort": "high"
-   },
-   "secret": "FREEINFERENCE_API_KEY",
-   "url": "https://freeinference.org/v1",
-   "model": "glm-5.3-flash"
-  },
-  {
-   "task": "theme_d7_w5_systems_networking_integration_e2e_wiring",
-   "arm": "lean",
-   "wheel": "karox6-6.0.0b11.dev12-py3-none-any.whl",
-   "config": {
-    "reasoning_effort": "high"
-   },
-   "secret": "FREEINFERENCE_API_KEY",
-   "url": "https://freeinference.org/v1",
-   "model": "glm-5.3-flash"
-  },
-  {
-   "task": "theme_d7_w5_systems_networking_integration_e2e_wiring",
-   "arm": "kh",
-   "wheel": "karox6-6.0.0b11.dev11-py3-none-any.whl",
+   "arm": "lean2",
+   "wheel": "karox6-6.0.0b11.dev13-py3-none-any.whl",
    "config": {
     "reasoning_effort": "high"
    },
@@ -46,41 +13,8 @@
   },
   {
    "task": "theme_d11_w9_scientific_numerical_reproducibility_verification",
-   "arm": "kh",
-   "wheel": "karox6-6.0.0b11.dev11-py3-none-any.whl",
-   "config": {
-    "reasoning_effort": "high"
-   },
-   "secret": "FREEINFERENCE_API_KEY",
-   "url": "https://freeinference.org/v1",
-   "model": "glm-5.3-flash"
-  },
-  {
-   "task": "theme_d11_w9_scientific_numerical_reproducibility_verification",
-   "arm": "lean",
-   "wheel": "karox6-6.0.0b11.dev12-py3-none-any.whl",
-   "config": {
-    "reasoning_effort": "high"
-   },
-   "secret": "FREEINFERENCE_API_KEY",
-   "url": "https://freeinference.org/v1",
-   "model": "glm-5.3-flash"
-  },
-  {
-   "task": "theme_d6_w1_database_storage_greenfield_implementation",
-   "arm": "lean",
-   "wheel": "karox6-6.0.0b11.dev12-py3-none-any.whl",
-   "config": {
-    "reasoning_effort": "high"
-   },
-   "secret": "FREEINFERENCE_API_KEY",
-   "url": "https://freeinference.org/v1",
-   "model": "glm-5.3-flash"
-  },
-  {
-   "task": "theme_d6_w1_database_storage_greenfield_implementation",
-   "arm": "kh",
-   "wheel": "karox6-6.0.0b11.dev11-py3-none-any.whl",
+   "arm": "lean2",
+   "wheel": "karox6-6.0.0b11.dev13-py3-none-any.whl",
    "config": {
     "reasoning_effort": "high"
    },
