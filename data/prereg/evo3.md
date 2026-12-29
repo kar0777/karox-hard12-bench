@@ -16,3 +16,8 @@ Arms, tasks and rule stay. The two unseen tasks count most: the text comes from 
 ## A fault in the tests of d7_w5, and how it is scored (written 2026-12-29, 04:20; `lean` known, `kh` still running and not seen)
 `lean` on d7_w5: 16 of 147 cases at the end. All of it has one cause: `tests/test.sh` builds every package whose folder is called `meshd` into `./meshd`. The agent has the program in `cmd/meshd` and a library in `internal/meshd` (usual in Go, nothing in the task forbids it); the library comes last, replaces the program, and the start ends with "Permission denied".
 Repair: the recorded tool calls of the session are played again in the same container without a model (`evo/drive_replay.py`), and the same tests run after each round with one change: only `main` packages are built (`go list -f '{{if eq .Name "main"}}...'`). This is done for BOTH arms, whatever `kh` turns out to be, and the replay with the UNCHANGED tests must give the first score again, or the replay is not used. The comparison on d7_w5 uses the repaired score; the original one is reported next to it. Tokens and seconds are those of the real runs.
+
+**Replay of `lean` on d7_w5 (run 52438796777, 05:37, `kh` not finished).** With unchanged tests every case of all 8 rounds
+has the result of the first run (16 of 147 at the end), so the replay counts. With the repaired build step: 44/45, 61/67,
+73/79, 84/89, 111/116, 120/125, 130/135, 140/147; still 0 of 8 rounds complete. The failures: data through the proxy
+(c033 and those that need it, from round 1 on) and the number of half-open probes (round 8).
