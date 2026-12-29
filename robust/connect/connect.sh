@@ -5,7 +5,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -keyout k.pem -out c.pem -days 2 -subj
 for kind in alone beside_a_dead_site; do
   if [ $kind = alone ]; then echo '{}' > ts.json; else echo '{"TCP":{"443":{"HTTPS":true}},"Web":{"box.tail1234.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:3001"}}}},"AllowFunnel":{"box.tail1234.ts.net:443":true}}' > ts.json; fi
   : > front.log; sudo "$(command -v python)" "$D/front.py" "$W/ts.json" "$W/front.log" "$W/c.pem" "$W/k.pem" 2> front.err & sleep 1
-  KAROX_HOME="$W/home-$kind" python -m karox6 mcp --http 8765 --direct --root "$W/ws" --cwd "$W/ws" --tunnel tailscale > out.txt 2>&1 & P=$!
+  KAROX_HOME="$W/home-$kind" python -m karox6 mcp --http 8765 --direct --root "$W/ws" --tunnel tailscale > out.txt 2>&1 & P=$!
   for i in $(seq 40); do grep -q "Approval code" out.txt && break; sleep 0.5; done
   URL=$(grep -oE "https://box[^ ?]*/mcp" out.txt | head -1); CODE=$(grep -oE "Approval code: *[A-Z0-9-]+" out.txt | awk '{print $NF}')
   echo "== $kind: $URL"; [ -z "$URL" ] && sed -E 's/token=[^ ]+/token=.../' out.txt | tail -15
