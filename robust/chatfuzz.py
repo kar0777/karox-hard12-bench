@@ -28,7 +28,7 @@ def one(seed):
                     f = r.choice(FILES); t = f"{i} {r.randint(0, 99)}"
                     if f in new and r.random() < .25: calls.append(("bash", {"command": f"rm '{f}'"})); new.pop(f)
                     elif r.random() < .5: calls.append(("bash", {"command": f"mkdir -p d; printf '{t}' > '{f}'"})); new[f] = t.encode()
-                    else: calls.append(("bash", {"command": f"cat '{f}'"})) if f in new else None; calls.append(("write", {"file_path": f, "content": t})); new[f] = t.encode()
+                    else: calls.append(("read", {"file_path": f})) if f in new else None; calls.append(("write", {"file_path": f, "content": t})); new[f] = t.encode()
                 plan[f"question {i}."] = calls; lines.append(f"question {i}."); past.append(state); future = []; state = new
             elif x < .68:
                 lines.append("/undo")
