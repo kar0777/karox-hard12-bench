@@ -14,3 +14,7 @@ A gain here is a gain on a second model; it cannot be added to evo3's numbers.
 **Noted while four of eight are in (2026-12-30, 04:25; no rule changed).** Round 1 of d12_w1 in `new`: 719 of its 1200 s went into 201 refused requests in a row (one step, `retries` 201 in the session file; the text of the
 refusal was not kept), so the round ended with nothing built and the next one began from there. `b10` had no such round. When all eight are in, the result is told with and without d12_w1; the rule is read with all four, as written.
 The lane works through one conversation in one to two hours: the last pair (d1_w9) will not be ready before the afternoon.
+
+**Six of eight in (06:00).** Three pairs: output 0.99, input 0.62, seconds 0.95, rounds whole 12 against 12, requirements missed or broken 18 (`new`) against 10. The rule can hardly be met any more.
+`new` differs from `b10` in more than the text: conversations are shortened at 200k tokens instead of 320k (d014ad0, chosen from the price of recorded sessions, never checked for quality) and were shortened 7 times against 4.
+Whether that costs requirements cannot be told apart here from the shorter text, the refused round or chance. It has to be asked before a release, as the change is in `finalcheck` too.
