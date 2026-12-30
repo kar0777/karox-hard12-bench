@@ -11,6 +11,6 @@ replay, for both arms, as in evo3. Seconds are told, they do not decide: the lan
 KaroX's wire format: the thinking of the step before reaches the model in 4 of 4 tries, tool results in 4 of 4. Arms (b10, new = dev14), tasks, order and rule stay. All four tasks run on this one model, also when GLM comes back.
 A gain here is a gain on a second model; it cannot be added to evo3's numbers.
 
-**Noted while four of eight are in (2026-12-30, 04:40; no rule changed).** Round 1 of d12_w1 in `new`: 719 of its 1200 s went into 201 refused requests in a row (one step, `retries` 201 in the session file; the text of the
+**Noted while four of eight are in (2026-12-30, 04:25; no rule changed).** Round 1 of d12_w1 in `new`: 719 of its 1200 s went into 201 refused requests in a row (one step, `retries` 201 in the session file; the text of the
 refusal was not kept), so the round ended with nothing built and the next one began from there. `b10` had no such round. When all eight are in, the result is told with and without d12_w1; the rule is read with all four, as written.
 The lane works through one conversation in one to two hours: the last pair (d1_w9) will not be ready before the afternoon.
