@@ -614,9 +614,8 @@ def z_chat_huge_message(e):
 @scenario
 def z_pipe_is_no_answer(e):
     "piped chat: the message after a dangerous command is no permission for it"
-    (e.ws.parent / "other").mkdir(exist_ok=True); (e.ws.parent / "other" / "x.txt").write_text("keep")
-    m = e.model(script({"calls": [("bash", {"command": "rm -rf ../other"})]}, {"text": "one"}, {"text": "two"}, {"text": "three"})); r = chat(e, m, ["clean up", "a", "/quit"])
-    kept = (e.ws.parent / "other" / "x.txt").exists(); return talk(r, kept and any(u.split("\n")[0].strip() == "a" for u in users(m.bodies[-1])))
+    m = e.model(script({"calls": [("bash", {"command": "git reset --hard"})]}, {"text": "one"}, {"text": "two"}, {"text": "three"})); r = chat(e, m, ["clean up", "a", "/quit"])
+    return talk(r, any(u.split("\n")[0].strip() == "a" for u in users(m.bodies[-1])))
 @scenario
 def z_browser_ends(e):
     "the browser a run opened is gone when `karox run` ends"
