@@ -18,3 +18,9 @@ The lane works through one conversation in one to two hours: the last pair (d1_w
 **Six of eight in (06:00).** Three pairs: output 0.99, input 0.62, seconds 0.95, rounds whole 12 against 12, requirements missed or broken 18 (`new`) against 10. The rule can hardly be met any more.
 `new` differs from `b10` in more than the text: conversations are shortened at 200k tokens instead of 320k (d014ad0, chosen from the price of recorded sessions, never checked for quality) and were shortened 7 times against 4.
 Whether that costs requirements cannot be told apart here from the shorter text, the refused round or chance. It has to be asked before a release, as the change is in `finalcheck` too.
+
+**Result, all eight in (2026-12-30, 07:00): condition NOT met.** `new` / `b10` over the four pairs: output 0.993 (2.07M / 2.09M; needed <= 0.90), requirements missed or broken 18 against 10 (needed <= 13), rounds passed whole
+19 / 19 of 31, input 0.647 (230M / 356M), seconds 0.952. Without d12_w1 (the refused round): output 1.015, requirements 13 against 7, rounds 16 / 15 of 24, input 0.680, seconds 0.831. The verdict is the same both ways.
+d1_w9 was passed whole by both arms (7 of 7). Failing cases were not replayed for faults of the tests: the output ratio alone decides.
+Correction: conversations were shortened 17 times in `new` and 4 times in `b10` (15 against 4 with six runs in, not 7 as written above; every shortening counts, not every round with one).
+The short text saved a quarter of the output on GLM in evo3 and nothing here on DeepSeek V4 Flash. The gain in input comes with the earlier shortening; whether that costs requirements is open (four pairs, several changes at once).
