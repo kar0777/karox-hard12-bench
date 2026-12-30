@@ -47,3 +47,5 @@ Real public servers were not tried: starting foreign packages was not allowed to
   (52656539805) and dev26 (52658560716) without it. `fuzz/sess.py`: 8,000 damaged sessions, 0 faults. `fuzz/conf.py`: left are absurd values only.
 - Time for all situations together, b10 / new: Linux 129 / 131 s, Windows 176 / 165, macOS 147 / 146: no slower.
 - The same limits as above hold: most situations were written after the fault was known.
+- dev28 to dev30, 04:00-04:25 (repairs from reviews seven to nine): run 52667757897 (dev29; Linux, Windows, macOS 0 failed) and 52669790358 (dev30; Linux and Windows 0 failed,
+  macOS not waited for), containers 1 as before. Random input on dev29 (52667797249): no new kind of difference.
