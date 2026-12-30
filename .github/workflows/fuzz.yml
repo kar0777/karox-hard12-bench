@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   run:
-    strategy: {fail-fast: false, matrix: {os: [ubuntu-24.04, windows-2025], arm: [b10, b11.dev26]}}
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-24.04, windows-2025], arm: [b10, b11.dev27]}}
     name: ${{ matrix.os }} ${{ matrix.arm }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
