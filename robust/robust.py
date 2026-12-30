@@ -614,7 +614,7 @@ def z_chat_huge_message(e):
 @scenario
 def z_pipe_is_no_answer(e):
     "piped chat: the message after a dangerous command is no permission for it"
-    m = e.model(script({"calls": [("bash", {"command": "git reset --hard"})]}, {"text": "one"}, {"text": "two"}, {"text": "three"})); r = chat(e, m, ["clean up", "a", "/quit"])
+    m = e.model(script({"calls": [("bash", {"command": "rm -rf /opt/no-such-folder-karox"})]}, {"text": "one"}, {"text": "two"}, {"text": "three"})); r = chat(e, m, ["clean up", "a", "/quit"])
     return talk(r, any(u.split("\n")[0].strip() == "a" for u in users(m.bodies[-1])))
 @scenario
 def z_browser_ends(e):
