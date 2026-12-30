@@ -35,3 +35,15 @@ Real public servers were not tried: starting foreign packages was not allowed to
   list, MCP `args` as one line (every letter became an argument). Repaired. Left: 100,000 open brackets.
 - MCP sign-in: `discover()` against 14 public servers (GET of the public descriptions, nobody registered): 13 read, Hugging Face asks
   for no sign-in. Found: Figma and Supabase take no client without a secret. A whole sign-in at a public server was not tried.
+
+## 2026-12-30, 02:00-03:30: dev24 to dev27 (repairs from six independent reviews of the code)
+
+- Two new situations: `z_pipe_is_no_answer` (text piped into the chat must not answer a question about a dangerous command) and
+  `z_browser_ends` (the browser ends with the run; Linux only). b10 fails both. The first version of `z_pipe_is_no_answer` was wrong
+  (its command was not one KaroX asks about) and was replaced; its results before run 52659559056 do not count.
+- dev27 (run 52662494845, 71 situations; some do not apply to every system): 0 failed on Linux, Windows and macOS, 1 in each container (`/undo` without git, as before).
+  b10: 21 / 24 / 20 and 19-20. dev26 had one failure on Windows, `untracked_data`: watching 60,000 changed files had become slower. Repaired (limit 2,000).
+- `fuzz/ui.py` on dev24 (run 52650424090) found a real crash: a click on a suggestion list that had just closed ended the chat. Repaired; dev25
+  (52656539805) and dev26 (52658560716) without it. `fuzz/sess.py`: 8,000 damaged sessions, 0 faults. `fuzz/conf.py`: left are absurd values only.
+- Time for all situations together, b10 / new: Linux 129 / 131 s, Windows 176 / 165, macOS 147 / 146: no slower.
+- The same limits as above hold: most situations were written after the fault was known.
