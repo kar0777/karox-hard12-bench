@@ -1,0 +1,28 @@
+name: start
+# KaroX up to its first change to a file, free lane (start/run.py). Plan: start/plan.json
+on:
+  push:
+    branches: [devin/bench]
+    paths: ["start/plan.json"]
+permissions:
+  contents: read
+concurrency: {group: evo, cancel-in-progress: false}
+jobs:
+  start:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@v6
+      - run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo mkdir -p /opt/kx && sudo chown "$USER" /opt/kx
+          uv python install -q 3.12 --install-dir /opt/kx/py
+          uv venv -q --python "$(ls -d /opt/kx/py/cpython-3.12*/bin/python3.12 | head -1)" /opt/kx/venv
+          uv pip install -q --python /opt/kx/venv/bin/python "wheels/$(python3 -c "import json;print(json.load(open('start/plan.json'))['wheel'])")"
+      - env: {K: "${{ secrets.FREEINFERENCE_API_KEY }}"}
+        run: python3 -X utf8 start/run.py start/plan.json out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: start, path: out, retention-days: 90}

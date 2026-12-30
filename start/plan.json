@@ -1,0 +1,49 @@
+{
+ "wheel": "karox6-6.0.0b11.dev32-py3-none-any.whl",
+ "url": "https://freeinference.org/v1",
+ "model": "glm-5.3-flash",
+ "last_s": 18000,
+ "arms": {
+  "a_plain": {
+   "reasoning_effort": "high"
+  },
+  "b_start": {
+   "reasoning_effort": "high",
+   "head_start": true
+  }
+ },
+ "tasks": [
+  "h12-nesquena-hermes-webui-8969",
+  "h12-conan-io-conan-20032",
+  "h12-mempalace-mempalace-1177",
+  "h12-sympy-sympy-29774",
+  "h12-pasteurlabs-tesseract-core-846",
+  "h12-pycqa-isort-2794",
+  "h12-open-telemetry-opentelemetry-python-5579",
+  "h12-raullenchai-rapid-mlx-1545",
+  "h12-terrapower-armi-2285",
+  "h12-mitmproxy-mitmproxy-8516",
+  "h12-getsentry-sentry-python-7533",
+  "h12-pypsa-pypsa-2226",
+  "h12-mempalace-mempalace-2882",
+  "h12-newton-physics-newton-5483",
+  "h12-graphistry-pygraphistry-2433",
+  "h12-conan-io-conan-19900",
+  "h12-tox-dev-tox-3904",
+  "h12-newton-physics-newton-5131",
+  "h12-deepset-ai-haystack-13424",
+  "h12-agentscope-ai-qwenpaw-8734",
+  "h12-deepset-ai-haystack-9754",
+  "h12-pypsa-linopy-982",
+  "h12-beeware-briefcase-2692",
+  "h12-sqlfluff-sqlfluff-7557",
+  "h12-pypsa-pypsa-1499",
+  "h12-pypsa-linopy-850",
+  "h12-unit8co-darts-3378",
+  "h12-apache-iceberg-python-3501",
+  "h12-python-wheel-build-fromager-1029",
+  "h12-agentscope-ai-qwenpaw-7489",
+  "h12-copier-org-copier-2884",
+  "h12-idaholab-montepy-945"
+ ]
+}
