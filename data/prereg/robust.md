@@ -21,3 +21,17 @@ Differences that stay: a lone `\r` inside a line is read differently by ripgrep 
 **dev21 (runs 52638836188 and 52639084831, 69 situations).** Three new ones about MCP servers: argument schemas as reported for public servers against the refusals reported for OpenAI and for Anthropic, and a server over HTTP that redirects and keeps its stream open.
 dev21: 0 failures on Linux, Windows and macOS, 1 in containers (as before). b10 fails the three everywhere (19 / 23 / 19): with the first two every request ends in HTTP 400. The rules come from bug reports and a public survey of 21,812 tool lists, not from asking the APIs ourselves.
 Real public servers were not tried: starting foreign packages was not allowed to me.
+
+## 2026-12-30, 01:00-02:00: dev22, dev23, the interface, damaged files
+
+- 69 situations, dev22 (run 52640467585) and dev23 (52644507098): 0 failed on Linux and Windows (macOS: dev22 0,
+  dev23 still in the queue when written), 1 in containers without git (`/undo`, which says so); b10 19 / 23 / 19 and 18-19.
+- `fuzz/ui.py` (run 52640519281, 480 random games per system and version): the 9 "does not take a message any more" on
+  Linux were the check's own fault: an open Ctrl+R search takes the first Enter, and text that arrives at once is
+  taken for a paste. With both repaired all of them pass. No fault of KaroX found, in b10 neither.
+- `fuzz/sess.py` (new; local, 4000 damaged session files): loading raised or gave a history an API refuses in most cases
+  (the first count, 3449, is too high: the undamaged file of the check itself broke the rule); after the repair 0.
+- `fuzz/conf.py` (new; local, config files with one part of another type): hooks with a number for a list, a sign-in file that is a
+  list, MCP `args` as one line (every letter became an argument). Repaired. Left: 100,000 open brackets.
+- MCP sign-in: `discover()` against 14 public servers (GET of the public descriptions, nobody registered): 13 read, Hugging Face asks
+  for no sign-in. Found: Figma and Supabase take no client without a secret. A whole sign-in at a public server was not tried.
