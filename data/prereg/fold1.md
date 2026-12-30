@@ -13,3 +13,8 @@ B. the pairs: geometric mean of price and requests, fold / plain, and solves.
 - GO (candidate for a release, switched on where it pays): A <= 0.90, B price <= 1.00, B requests <= 1.10, solves fold - plain >= -2.
 - DROPPED and taken out of KaroX: A > 0.95, or solves <= -4, or B price >= 1.10.
 - Between: said as it is; stays off.
+
+## Result (2026-12-30, run 52743057649, read once)
+24 pairs, all valid. A 0.770 (0.837 at cached 0.1, 0.743 at 0.287). B price 1.086 [0.85, 1.39] (1.101; 1.079), requests 1.148. Solves fold 19, plain 22.
+**Between by the rule: not GO, not DROPPED.** KaroX takes it out all the same: it was to stay only for 10% off the price with no solve lost.
+Looked at afterwards, not part of the rule: price fold / plain by the number of shortenings: none 1.00 (7 pairs), 1 or 2 0.88 (8), 3 or more 1.40 (9); longer sessions have more of them, so this shows no cause. Word-for-word repeated calls 13 of 1565 against 8 of 1354.
