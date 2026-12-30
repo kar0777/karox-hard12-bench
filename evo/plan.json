@@ -1,44 +1,12 @@
 {
  "jobs": [
   {
-   "task": "theme_d1_w11_code_build_automation_scripting",
-   "arm": "b10",
-   "wheel": "karox6-6.0.0b10-py3-none-any.whl",
+   "task": "theme_d5_w5_data_engineering_integration_e2e_wiring",
+   "arm": "k320",
+   "wheel": "karox6-6.0.0b11.dev31-py3-none-any.whl",
    "config": {
-    "reasoning_effort": "high"
-   },
-   "secret": "FREEINFERENCE_API_KEY",
-   "url": "https://freeinference.org/v1",
-   "model": "deepseek-v4-flash"
-  },
-  {
-   "task": "theme_d1_w11_code_build_automation_scripting",
-   "arm": "new",
-   "wheel": "karox6-6.0.0b11.dev14-py3-none-any.whl",
-   "config": {
-    "reasoning_effort": "high"
-   },
-   "secret": "FREEINFERENCE_API_KEY",
-   "url": "https://freeinference.org/v1",
-   "model": "deepseek-v4-flash"
-  },
-  {
-   "task": "theme_d12_w1_automation_productivity_greenfield_implementation",
-   "arm": "new",
-   "wheel": "karox6-6.0.0b11.dev14-py3-none-any.whl",
-   "config": {
-    "reasoning_effort": "high"
-   },
-   "secret": "FREEINFERENCE_API_KEY",
-   "url": "https://freeinference.org/v1",
-   "model": "deepseek-v4-flash"
-  },
-  {
-   "task": "theme_d12_w1_automation_productivity_greenfield_implementation",
-   "arm": "b10",
-   "wheel": "karox6-6.0.0b10-py3-none-any.whl",
-   "config": {
-    "reasoning_effort": "high"
+    "reasoning_effort": "high",
+    "context_limit": 400000
    },
    "secret": "FREEINFERENCE_API_KEY",
    "url": "https://freeinference.org/v1",
@@ -46,10 +14,59 @@
   },
   {
    "task": "theme_d5_w5_data_engineering_integration_e2e_wiring",
-   "arm": "b10",
-   "wheel": "karox6-6.0.0b10-py3-none-any.whl",
+   "arm": "k200",
+   "wheel": "karox6-6.0.0b11.dev31-py3-none-any.whl",
    "config": {
-    "reasoning_effort": "high"
+    "reasoning_effort": "high",
+    "context_limit": 250000
+   },
+   "secret": "FREEINFERENCE_API_KEY",
+   "url": "https://freeinference.org/v1",
+   "model": "deepseek-v4-flash"
+  },
+  {
+   "task": "theme_d1_w11_code_build_automation_scripting",
+   "arm": "k200",
+   "wheel": "karox6-6.0.0b11.dev31-py3-none-any.whl",
+   "config": {
+    "reasoning_effort": "high",
+    "context_limit": 250000
+   },
+   "secret": "FREEINFERENCE_API_KEY",
+   "url": "https://freeinference.org/v1",
+   "model": "deepseek-v4-flash"
+  },
+  {
+   "task": "theme_d1_w11_code_build_automation_scripting",
+   "arm": "k320",
+   "wheel": "karox6-6.0.0b11.dev31-py3-none-any.whl",
+   "config": {
+    "reasoning_effort": "high",
+    "context_limit": 400000
+   },
+   "secret": "FREEINFERENCE_API_KEY",
+   "url": "https://freeinference.org/v1",
+   "model": "deepseek-v4-flash"
+  },
+  {
+   "task": "theme_d12_w1_automation_productivity_greenfield_implementation",
+   "arm": "k320",
+   "wheel": "karox6-6.0.0b11.dev31-py3-none-any.whl",
+   "config": {
+    "reasoning_effort": "high",
+    "context_limit": 400000
+   },
+   "secret": "FREEINFERENCE_API_KEY",
+   "url": "https://freeinference.org/v1",
+   "model": "deepseek-v4-flash"
+  },
+  {
+   "task": "theme_d12_w1_automation_productivity_greenfield_implementation",
+   "arm": "k200",
+   "wheel": "karox6-6.0.0b11.dev31-py3-none-any.whl",
+   "config": {
+    "reasoning_effort": "high",
+    "context_limit": 250000
    },
    "secret": "FREEINFERENCE_API_KEY",
    "url": "https://freeinference.org/v1",
@@ -57,32 +74,71 @@
   },
   {
    "task": "theme_d5_w5_data_engineering_integration_e2e_wiring",
-   "arm": "new",
-   "wheel": "karox6-6.0.0b11.dev14-py3-none-any.whl",
+   "arm": "k200b",
+   "wheel": "karox6-6.0.0b11.dev31-py3-none-any.whl",
    "config": {
-    "reasoning_effort": "high"
+    "reasoning_effort": "high",
+    "context_limit": 250000
    },
    "secret": "FREEINFERENCE_API_KEY",
    "url": "https://freeinference.org/v1",
    "model": "deepseek-v4-flash"
   },
   {
-   "task": "theme_d1_w9_code_build_reproducibility_verification",
-   "arm": "new",
-   "wheel": "karox6-6.0.0b11.dev14-py3-none-any.whl",
+   "task": "theme_d5_w5_data_engineering_integration_e2e_wiring",
+   "arm": "k320b",
+   "wheel": "karox6-6.0.0b11.dev31-py3-none-any.whl",
    "config": {
-    "reasoning_effort": "high"
+    "reasoning_effort": "high",
+    "context_limit": 400000
    },
    "secret": "FREEINFERENCE_API_KEY",
    "url": "https://freeinference.org/v1",
    "model": "deepseek-v4-flash"
   },
   {
-   "task": "theme_d1_w9_code_build_reproducibility_verification",
-   "arm": "b10",
-   "wheel": "karox6-6.0.0b10-py3-none-any.whl",
+   "task": "theme_d1_w11_code_build_automation_scripting",
+   "arm": "k320b",
+   "wheel": "karox6-6.0.0b11.dev31-py3-none-any.whl",
    "config": {
-    "reasoning_effort": "high"
+    "reasoning_effort": "high",
+    "context_limit": 400000
+   },
+   "secret": "FREEINFERENCE_API_KEY",
+   "url": "https://freeinference.org/v1",
+   "model": "deepseek-v4-flash"
+  },
+  {
+   "task": "theme_d1_w11_code_build_automation_scripting",
+   "arm": "k200b",
+   "wheel": "karox6-6.0.0b11.dev31-py3-none-any.whl",
+   "config": {
+    "reasoning_effort": "high",
+    "context_limit": 250000
+   },
+   "secret": "FREEINFERENCE_API_KEY",
+   "url": "https://freeinference.org/v1",
+   "model": "deepseek-v4-flash"
+  },
+  {
+   "task": "theme_d12_w1_automation_productivity_greenfield_implementation",
+   "arm": "k200b",
+   "wheel": "karox6-6.0.0b11.dev31-py3-none-any.whl",
+   "config": {
+    "reasoning_effort": "high",
+    "context_limit": 250000
+   },
+   "secret": "FREEINFERENCE_API_KEY",
+   "url": "https://freeinference.org/v1",
+   "model": "deepseek-v4-flash"
+  },
+  {
+   "task": "theme_d12_w1_automation_productivity_greenfield_implementation",
+   "arm": "k320b",
+   "wheel": "karox6-6.0.0b11.dev31-py3-none-any.whl",
+   "config": {
+    "reasoning_effort": "high",
+    "context_limit": 400000
    },
    "secret": "FREEINFERENCE_API_KEY",
    "url": "https://freeinference.org/v1",
