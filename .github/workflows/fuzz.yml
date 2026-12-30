@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   run:
-    strategy: {fail-fast: false, matrix: {os: [ubuntu-24.04, windows-2025], arm: [b10, b11.dev22]}}
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-24.04, windows-2025], arm: [b10, b11.dev24]}}
     name: ${{ matrix.os }} ${{ matrix.arm }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
@@ -26,4 +26,5 @@ jobs:
           python robust/fuzz/stream.py $s > stream.txt 2>&1 & python robust/fuzz/show.py $s > show.txt 2>&1 & wait
           python robust/fuzz/find.py $s > find.txt 2>&1 || true
           for k in 1 2 3; do python robust/fuzz/ui.py $((s + k * 100000)) 160 > ui$k.txt 2>&1 & done; wait
-          for f in talk edit stream show find ui1 ui2 ui3; do echo "== $f"; cut -c1-600 $f.txt; done
+          python robust/fuzz/sess.py $s 4000 > sess.txt 2>&1 & python robust/fuzz/conf.py $s 1500 > conf.txt 2>&1 & wait
+          for f in talk edit stream show find ui1 ui2 ui3 sess conf; do echo "== $f"; cut -c1-600 $f.txt; done
