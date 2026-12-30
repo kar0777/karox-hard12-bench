@@ -9,3 +9,5 @@ turned round. DeepSeek V4 Flash on FreeInference, effort high, one request at a 
 the result is told with and without its pair.
 **Rule.** 200k stays only if over the six pairs `k200` misses or breaks at most 4 requirements more than `k320` AND its input is at most 0.85. Otherwise b10's limit (400000) comes back. Two runs of one arm can differ by several
 requirements: a pass means "no large loss seen", not "equal".
+
+**Stopped (2026-12-30, before any of the twelve runs ended; nothing read).** The user decided that the limit stays at 400000, so the question is settled without the run.
