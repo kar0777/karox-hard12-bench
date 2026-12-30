@@ -612,6 +612,21 @@ def z_chat_huge_message(e):
     "chat: a pasted line of 200,000 characters"
     m = e.model(lambda b, n: {"text": "got it"}); r = chat(e, m, ["ы" * 200_000 + "END", "/quit"]); return talk(r, "END" in said(m.bodies[0]))
 @scenario
+def z_pipe_is_no_answer(e):
+    "piped chat: the message after a dangerous command is no permission for it"
+    (e.ws.parent / "other").mkdir(exist_ok=True); (e.ws.parent / "other" / "x.txt").write_text("keep")
+    m = e.model(script({"calls": [("bash", {"command": "rm -rf ../other"})]}, {"text": "one"}, {"text": "two"}, {"text": "three"})); r = chat(e, m, ["clean up", "a", "/quit"])
+    kept = (e.ws.parent / "other" / "x.txt").exists(); return talk(r, kept and any(u.split("\n")[0].strip() == "a" for u in users(m.bodies[-1])))
+@scenario
+def z_browser_ends(e):
+    "the browser a run opened is gone when `karox run` ends"
+    import shutil as sh
+    if WIN or not any(sh.which(b) for b in ("google-chrome", "chromium", "google-chrome-stable")) or not sh.which("pgrep"): return None, {}
+    (e.ws / "p.html").write_text("<title>T</title><h1>Hello</h1>"); m = e.model(script({"calls": [("browser", {"action": "open", "url": "p.html"})]}, {"text": "ok"})); env = {k: v for k, v in e.env().items() if k != "KAROX_BROWSER"}
+    p = subprocess.run(e.cmd(m, "go"), env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=90); saw = last_tool(m); time.sleep(1.5)
+    left = subprocess.run(["pgrep", "-f", str(e.home)], capture_output=True, text=True).stdout.split(); [os.kill(int(i), 9) for i in left if int(i) != os.getpid()]
+    return p.returncode == 0 and "Hello" in saw and not left, {"left": len(left), "saw": saw[:150], "err": p.stderr.decode("utf-8", "replace")[-200:]}
+@scenario
 def z_powershell_details(e):
     "PowerShell 5.1: the exit code of a program, quotes, a here-string, output over the limit, a time limit"
     if not WIN: return None, {}
