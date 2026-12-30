@@ -63,10 +63,14 @@ async def game(seed, steps, log):
             for _ in range(200):  # settle: close what is open
                 if ui.mode == "prompt" and not ui._turn_active: break
                 keys.send_text("\x1b"); await asyncio.sleep(.02)
+            keys.send_text("\x07"); await asyncio.sleep(.1)  # an open Ctrl+R search takes the first Enter for itself
+            await asyncio.sleep(.3)
             if ui.input_buffer.text: keys.send_text("\x03")
             await asyncio.sleep(.6); 
             if run.done(): return None
-            keys.send_text("still-alive\r"); t = time.time()
+            for ch in "still-alive\r":  # by hand: text that comes at once is taken for a paste, and its Enter for a new line
+                keys.send_text(ch); await asyncio.sleep(.02)
+            t = time.time()
             while time.time() - t < 6:
                 if "still-alive" in ui.transcript.plain_text: break
                 await asyncio.sleep(.02)
