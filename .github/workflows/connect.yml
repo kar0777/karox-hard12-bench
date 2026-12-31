@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-        with: {sparse-checkout: "robust\nwheels/karox6-6.0.0b10-py3-none-any.whl\nwheels/karox6-6.0.0b11.dev35-py3-none-any.whl", sparse-checkout-cone-mode: false}
+        with: {sparse-checkout: "robust\nwheels/karox6-6.0.0b11-py3-none-any.whl\nwheels/karox6-6.0.0b11.dev35-py3-none-any.whl", sparse-checkout-cone-mode: false}
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: pip install -q "mcp<2" wheels/karox6-6.0.0${{ matrix.v }}-py3-none-any.whl
