@@ -3,7 +3,7 @@ import asyncio,json,random,sys,time,collections,tempfile,shutil,traceback
 from pathlib import Path
 from karox6.mcp.direct import DirectTools
 from karox6.mcp.protocol import McpServer
-from karox6.mcp.transport import _read_head,_read_body,_BadRequest
+from karox6.mcp.http_wire import BadRequest,read_body,read_head
 J=[None,0,1,-1,1.5,1e400,True,"","a","привет","\ud83d","../..","C:/Windows",[],[1],{},{"a":1},"x"*5000,10**400,float("nan")]
 ARG=["file_path","path","content","old_string","new_string","pattern","include","offset","limit","file_paths","output","context","literal","job_id","wait_ms","replace_all","timeout_ms"]
 def msg(r):
@@ -18,9 +18,9 @@ async def http(r):
     if r.random()<.5: i=r.randrange(len(raw)); raw=raw[:i]+bytes([r.randrange(256)])+raw[i+r.randint(0,3):]
     s=asyncio.StreamReader(limit=65536); s.feed_data(raw); s.feed_eof()
     try:
-        h=await _read_head(s)
-        if h: await _read_body(s,h[2],10_000)
-    except (_BadRequest,asyncio.IncompleteReadError,ConnectionError): pass
+        h=await read_head(s)
+        if h: await read_body(s,h[2],10_000)
+    except (BadRequest,asyncio.IncompleteReadError,ConnectionError): pass
 async def main():
     C=collections.Counter(); ran=collections.Counter(); ex={}; t=time.time(); s=int(sys.argv[1]); n=0
     def bad(k,*v): C[k]+=1; ex.setdefault(k,v)

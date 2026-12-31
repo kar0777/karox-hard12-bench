@@ -11,13 +11,13 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2025, macos-15]
-        v: ["b11", "b11.dev36"]
+        v: ["b11", "b11.dev37"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults: {run: {shell: bash}}
     steps:
       - uses: actions/checkout@v4
-        with: {sparse-checkout: "robust\nwheels/karox6-6.0.0b11-py3-none-any.whl\nwheels/karox6-6.0.0b11.dev36-py3-none-any.whl", sparse-checkout-cone-mode: false}
+        with: {sparse-checkout: "robust\nwheels/karox6-6.0.0b11-py3-none-any.whl\nwheels/karox6-6.0.0b11.dev37-py3-none-any.whl", sparse-checkout-cone-mode: false}
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: pip install -q pytest wheels/karox6-6.0.0${{ matrix.v }}-py3-none-any.whl
@@ -30,12 +30,12 @@ jobs:
       matrix:
         image: ["python:3.12-alpine", "python:3.13-slim", "python:3.14-slim"]
         user: ["0:0", "4321:4321"]
-        v: ["b11", "b11.dev36"]
+        v: ["b11", "b11.dev37"]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-        with: {sparse-checkout: "robust\nwheels/karox6-6.0.0b11-py3-none-any.whl\nwheels/karox6-6.0.0b11.dev36-py3-none-any.whl", sparse-checkout-cone-mode: false}
+        with: {sparse-checkout: "robust\nwheels/karox6-6.0.0b11-py3-none-any.whl\nwheels/karox6-6.0.0b11.dev37-py3-none-any.whl", sparse-checkout-cone-mode: false}
       - run: |
           # no locale, no terminal, no git, a user without a name or a home
           docker run --name box -v "$PWD:/b:ro" "${{ matrix.image }}" pip install -q --root-user-action=ignore pytest /b/wheels/karox6-6.0.0${{ matrix.v }}-py3-none-any.whl

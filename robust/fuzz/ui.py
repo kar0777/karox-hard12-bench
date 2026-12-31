@@ -30,7 +30,7 @@ async def game(seed, steps, log):
     turns = [Turn(calls=[("read", {"file_path": "src/a.py"})]) if r.random() < .3 else Turn(text=r.choice(TEXTS), usage=Usage(input_tokens=r.randint(0, 90000), output_tokens=9)) for _ in range(4000)]
     with create_pipe_input() as keys:
         ui = FullScreenTui(workspace=ws, home=tmp / f"h{seed}", input=keys, output=out, complete_in_thread=False)
-        app = ChatApp(config=SessionConfig(model="m", workspace=ws, home=tmp / f"h{seed}", stream_deltas=True), provider=ScriptedProvider(turns), read_line=ui.read_line, read_answer=ui.read_answer, read_secret=ui.read_secret, write=ui.write, display_factory=ui.turn_display, color=True)
+        app = ChatApp(config=SessionConfig(model="m", workspace=ws, home=tmp / f"h{seed}", stream_deltas=True), provider=ScriptedProvider(turns), read_line=ui.read_line, read_answer=ui.dialogs.answer, read_secret=ui.dialogs.secret, write=ui.write, display_factory=ui.turn_display, color=True)
         ui.attach_app(app)
         async with ui:
             run = asyncio.create_task(app.run()); await asyncio.sleep(.05)
@@ -65,7 +65,7 @@ async def game(seed, steps, log):
                 keys.send_text("\x1b"); await asyncio.sleep(.02)
             keys.send_text("\x07"); await asyncio.sleep(.1)  # an open Ctrl+R search takes the first Enter for itself
             await asyncio.sleep(.3)
-            if ui.input_buffer.text: keys.send_text("\x03")
+            if ui._input_buffer.text: keys.send_text("\x03")
             await asyncio.sleep(.6); 
             if run.done(): return None
             for ch in "still-alive\r":  # by hand: text that comes at once is taken for a paste, and its Enter for a new line
@@ -74,7 +74,7 @@ async def game(seed, steps, log):
             while time.time() - t < 6:
                 if "still-alive" in ui.transcript.plain_text: break
                 await asyncio.sleep(.02)
-            else: return f"does not take a message any more: mode {ui.mode} turn {ui._turn_active} buffer {ui.input_buffer.text[:60]!r} queued {len(ui._queued_inputs)}"
+            else: return f"does not take a message any more: mode {ui.mode} turn {ui._turn_active} buffer {ui._input_buffer.text[:60]!r} queued {len(ui._queued_inputs)}"
             if errors: return "error at the end: " + errors[0]
             run.cancel()
     return None

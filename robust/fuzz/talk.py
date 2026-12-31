@@ -6,7 +6,8 @@ from karox6.core.session import Session, SessionConfig
 from karox6.core.messages import Message, ToolCall, Usage
 from karox6.core.store import resume_kwargs
 from karox6.core.events import RunFinished
-from karox6.providers.base import ModelResponse, ProviderError, RetryPolicy, json_post
+from karox6.providers.base import ModelResponse, ProviderError, json_post
+from karox6.providers.retry import RetryPolicy
 from karox6.providers.anthropic import AnthropicProvider
 from karox6.providers.openai_chat import OpenAIChatProvider
 from karox6.providers.openai_responses import OpenAIResponsesProvider
@@ -110,7 +111,7 @@ async def one(seed,root):
         act=r.random()
         if act<.12:
             log.append("compact")
-            try: await S.compact(keep=r.choice(["","x"]))
+            try: await S.context.compact(keep=r.choice(["","x"]))
             except ProviderError: log.append("compact failed")
         elif act<.2 and S.messages:
             users=[i for i,m in enumerate(S.messages) if m.role=="user" and not m.meta.get("kind")]

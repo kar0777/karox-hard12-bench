@@ -1,7 +1,8 @@
 """Random edits against an oracle: nothing outside the edited block may change, in any encoding or line ending."""
 import asyncio,random,sys,tempfile,shutil,collections,time
 from pathlib import Path
-from karox6.tools.fs import EditTool,ReadTool,WriteTool
+from karox6.tools.edit import EditTool
+from karox6.tools.fs import ReadTool,WriteTool
 from karox6.tools.base import ToolContext
 from karox6.tools.shell import detect_shell
 from karox6.tools.files import FileTracker

@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   run:
-    strategy: {fail-fast: false, matrix: {os: [ubuntu-24.04, windows-2025], arm: [b11, b11.dev36]}}
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-24.04, windows-2025], arm: [b11.dev37]}}
     name: ${{ matrix.os }} ${{ matrix.arm }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
@@ -28,4 +28,4 @@ jobs:
           for k in 1 2 3; do python robust/fuzz/ui.py $((s + k * 100000)) 160 > ui$k.txt 2>&1 & done; wait
           python robust/fuzz/sess.py $s 4000 > sess.txt 2>&1 & python robust/fuzz/conf.py $s 1500 > conf.txt 2>&1 & wait
           for f in talk edit stream show find ui1 ui2 ui3 sess conf; do echo "== $f"; cut -c1-600 $f.txt; done
-# started for dev35
+# from dev37 on: names of the divided modules

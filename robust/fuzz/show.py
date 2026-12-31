@@ -1,7 +1,7 @@
 """Random answers through the chat's markdown and wrapping: no exception, no letter lost, no row too wide."""
 import random,re,sys,time,collections,traceback
 from karox6.tui_markdown import Markdown
-from karox6.tui_text import Palette,cell_width,clip_cells,_plain_text,_glyphs
+from karox6.tui_text import Palette,cell_width,clip_cells,glyph_set
 from karox6.tui_wrap import wrap_plain,wrap_runs_detailed
 W=["слово","word","**bold**","*it","`code`","`","|","| a | b |","|---|---|","|:-:|","# H","- ","  * ","1. ","> ","```","```py","~~~","[x](http://a.b/c_d_e)","https://x.y/a_b_c?d=1&e=2","👋🏽","漢字漢字","\t","  ","\\*","$x_1$","<b>","&amp;","***","---","x"*140,"é́","\u200b","a\u2028b","\x1b[31mred","\\|","__init__","snake_case_name","_u_","\r"]
 def text(r): return "\n".join(r.choice([""," "]).join(r.choices(W,k=r.randint(0,8))) for _ in range(r.randint(1,9)))+r.choice(["","\n"])
@@ -11,7 +11,7 @@ def bad(k,*v): C[k]+=1; ex.setdefault(k,(s,)+v)
 while time.time()-t<35:
     s+=1; n+=1; r=random.Random(s); x=text(r); w=r.choice([40,80,120])
     try:
-        g=_glyphs(r.choice(["utf-8","cp1251"])); p=Palette(True); whole=Markdown(p,g,lambda: w); a=whole.feed(x)+whole.flush()
+        g=glyph_set(r.choice(["utf-8","cp1251"])); p=Palette(True); whole=Markdown(p,g,lambda: w); a=whole.feed(x)+whole.flush()
         m=Markdown(p,g,lambda: w); b=""; q=x
         while q: k=r.randint(1,12); b+=m.feed(q[:k]); m.partial(); q=q[k:]
         b+=m.flush()

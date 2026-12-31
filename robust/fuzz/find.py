@@ -1,8 +1,9 @@
 """glob and grep against ripgrep on random trees: the same files and lines, with and without rg."""
 import asyncio,random,sys,tempfile,shutil,collections,time,subprocess,re,os
 from pathlib import Path
-from karox6.tools import search
-from karox6.tools.search import GlobTool,GrepTool,_glob,_grep_py,_run_rg,_parse_rg,_RG_FLAGS
+from karox6.tools.globs import _glob,plain_glob
+from karox6.tools.grep_python import grep_py
+from karox6.tools.ripgrep import RG_FLAGS,parse_rg,run_rg
 D=["src","tests","a b","src/sub","docs",".github","тест"]; N=["a.py","b.py","c.ts","d.tsx","README.md","x.test.ts","package.json","_e.py","[id].ts","f"]
 G=["*.py","**/*.py","src/**","src/**/*.ts","*.{ts,tsx}","{*.ts,*.py}","**/{package.json,*.md}","{src,tests}/**/*.py","src/*","**/a.*","?.py","[ab].py","[!a].py","**/sub/**","./src/*.py","/src/*.py","README*","{src/**/*.ts,docs/*}","*.test.*","**/{a,b}.{py,ts}","src/","src","**","\\[id\\].ts",".github/**"]
 P=["foo","^def ","x$","a.c","foo|bar","\\bfoo\\b","\\d+","привет","ПРИВЕТ","(?i)foo","[a-c]+$","\\s$","^$","foo\\(","\\w+é","."]
@@ -16,11 +17,11 @@ def rgfiles(root,g):
     return sorted(x.replace("\\","/").removeprefix("./") for x in q.stdout.decode().splitlines())
 async def one(seed,root):
     r=random.Random(seed); tree(r,root); bad=[]
-    g=r.choice(G); a=sorted(_glob(root,g)); b=rgfiles(root,search._plain_glob(g,root))
+    g=r.choice(G); a=sorted(_glob(root,g)); b=rgfiles(root,plain_glob(g,root))
     if [x.lower() for x in a]!=[x.lower() for x in b]: bad.append(("glob "+g,a[:6],b[:6]))
     p=r.choice(P); inc=r.choice([None,None,*G]); fl=["--ignore-case"]*(r.random()<.3); rg="rg"
-    inc=inc and search._plain_glob(inc,root); f=await _run_rg(rg,root,p,inc,*fl,*_RG_FLAGS["content"]); h=_parse_rg(f[0],root) if isinstance(f,tuple) else f
-    k,_,_=_grep_py(root,re.compile(p,re.I if fl else 0),inc)
+    inc=inc and plain_glob(inc,root); f=await run_rg(rg,root,p,inc,*fl,*RG_FLAGS["content"]); h=parse_rg(f[0],root) if isinstance(f,tuple) else f
+    k,_,_=grep_py(root,re.compile(p,re.I if fl else 0),inc)
     if isinstance(h,list):
         x=sorted((e[0],e[1]) for e in h); y=sorted((e[0],e[1]) for e in k)
         if x!=y: bad.append((f"grep {p if not inc else ''} include {inc}",[e for e in x if e not in y][:4],[e for e in y if e not in x][:4]))
