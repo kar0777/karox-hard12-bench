@@ -49,3 +49,8 @@ Real public servers were not tried: starting foreign packages was not allowed to
 - The same limits as above hold: most situations were written after the fault was known.
 - dev28 to dev30, 04:00-04:25 (repairs from reviews seven to nine): run 52667757897 (dev29; Linux, Windows, macOS 0 failed) and 52669790358 (dev30; Linux and Windows 0 failed,
   macOS not waited for), containers 1 as before. Random input on dev29 (52667797249): no new kind of difference.
+
+## 2026-12-31: the clean-up (dev35, dev36) against the released b11
+- 71 situations (runs 52887576844, 52889049584): dev36 0 failed on Linux, Windows and macOS, 1 in each container (`/undo` without git, as b11). Random input (52889049553), chats (52889049499), connector and change of version (dev35): no difference to b11.
+- `untracked_data` on Windows looked twice as slow in both runs (8.4 / 20.3 s, 9.7 / 19.3 s). It is the machine: side by side on six machines (52890179023) b11, dev31, dev33, dev34 and dev36 are equal, 8 to 20 s from machine to machine.
+  One of dev36's runs took 3.4 s, not explained. Compare times only within one machine.
