@@ -12,7 +12,7 @@ from prompt_toolkit.output import DummyOutput
 from prompt_toolkit.mouse_events import MouseButton, MouseEvent, MouseEventType
 from karox6.core.messages import Usage
 from karox6.core.session import SessionConfig
-from karox6.providers.scripted import ScriptedProvider, Turn
+from scripted import ScriptedProvider, Turn
 from karox6.tui import ChatApp
 from karox6.tui_app import FullScreenTui
 class Out(DummyOutput):
