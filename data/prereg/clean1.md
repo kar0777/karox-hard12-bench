@@ -11,3 +11,15 @@
 - FAIL: such a fault, or solves <= -5. The cause is looked for before any release.
 - Between: the lost tasks and dear sessions are read by hand; without a cause in KaroX it counts as noise and is said so.
 Equal builds differ by a factor of two in single pairs and by about 10 % in the mean of 24, and by 2 to 3 solves: PASS means "no large damage", not "equal to the percent".
+
+## Result (read once, 2026-12-31; run 52975250732, all 24 jobs, $0): PASS
+| | b11 | dev38 |
+|---|---|---|
+| trials with a result | 24 | 24 |
+| solved | 19 | 22 |
+| faults of KaroX | 0 | 0 |
+| tool errors (wrong path, old_string not unique, file changed) | 12 | 5 |
+
+New / old, geometric mean with 95 % interval: requests 0.984 [0.86, 1.11], price 0.981 [0.79, 1.19], output 1.013 [0.86, 1.17].
+Checked by hand: the versions in the logs are 6.0.0b11 and 6.0.0b11.dev38, all 48 sessions ended with status completed, no trial has an exception, the three hits for "internal error" are text of the tasks' own projects.
+No task was lost: conan-19038, sqlfluff-7168 and uxarray-1492 are solved only by the new build, briefcase-2890 and montepy-822 by neither. +3 is within the noise named above, so this says "no large damage", not "better".
