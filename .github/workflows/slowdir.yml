@@ -1,0 +1,22 @@
+name: slowdir
+# 60,000 untracked files on Windows: which build became slower. Builds take turns on one machine.
+on:
+  push:
+    branches: [devin/bench]
+    paths: [".github/workflows/slowdir.yml"]
+permissions:
+  contents: read
+jobs:
+  run:
+    strategy: {fail-fast: false, matrix: {n: [1, 2, 3], vs: ["b11 b11.dev31 b11.dev36", "b11 b11.dev33 b11.dev34"]}}
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: "robust\nwheels", sparse-checkout-cone-mode: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: |
+          for v in ${{ matrix.vs }}; do python -m venv v$v; v$v/Scripts/python.exe -m pip install -q pytest wheels/karox6-6.0.0$v-py3-none-any.whl; done
+          for k in 1 2; do for v in ${{ matrix.vs }}; do v$v/Scripts/python.exe -X utf8 robust/robust.py $v untracked_data; done; done
