@@ -1,0 +1,40 @@
+# Does every agent start at all? One trivial exercise, one machine for each. local.yml is the real run.
+# local1: seven coding agents on a small model that runs on the machine itself (data/prereg/local1.md).
+name: localsmoke
+on:
+  push:
+    branches: [devin/bench]
+    paths: [.github/workflows/localsmoke.yml]
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  local:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        cli: [karox, claude, opencode, codex, qwen, pi, aider]
+    env:
+      LOCAL_LIMIT: "1800"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            local
+            wheels
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q pytest && bash local/setup.sh "$PWD/wheels/karox6-6.0.0b13.dev1-py3-none-any.whl"
+      - run: PATH=$HOME/.local/bin:$PATH python local/run.py 0 1 "$PWD/out" --tasks hello-world --cli ${{ matrix.cli }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: localsmoke-${{ matrix.cli }}
+          path: out

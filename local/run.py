@@ -54,7 +54,7 @@ def run(cli, slug, ex, out):
     (w / "INSTRUCTIONS.md").write_text(text); g = lambda *a: subprocess.run(["git", *a], cwd=w, capture_output=True)
     g("init"); g("add", "-A"); g("-c", "user.name=a", "-c", "user.email=a@b.c", "commit", "-m", "start")
     home = ROOT / "home" / cli; home.mkdir(parents=True, exist_ok=True); unload()
-    env = {**os.environ, "HOME": str(home), "KAROX_HOME": str(home / ".karox6"), "OLLAMA_API_BASE": API, "API_TIMEOUT_MS": "900000"}
+    env = {**os.environ, "PWD": str(w), "HOME": str(home), "KAROX_HOME": str(home / ".karox6"), "OLLAMA_API_BASE": API, "API_TIMEOUT_MS": "900000"}
     log = open(out / f"{cli}-{slug}.log", "wb"); t0 = time.time(); peak = [0]
     p = subprocess.Popen(commands(ASK.format(file=sol, test=t), sol, t)[cli], cwd=w, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     def watch():
