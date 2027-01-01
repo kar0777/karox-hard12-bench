@@ -1,0 +1,23 @@
+name: laterprobe
+on:
+  push:
+    branches: [devin/bench]
+    paths: ["scripts/later_probe.py", ".github/workflows/laterprobe.yml"]
+permissions:
+  contents: read
+jobs:
+  glm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    concurrency: {group: desktop-freeinference}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {repository: kar0777/KaroX, ref: 0abd51ca8507eedd00089428c0ee11a53b62e5f3, path: karox, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - env: {K: "${{ secrets.FREEINFERENCE_API_KEY }}", PYTHONPATH: "karox/src:karox"}
+        run: |
+          pip install -q ./karox pytest
+          for run in "trap new" "plain new" "plain old" "trap new" "trap old" "plain new"; do echo "=== $run"; timeout 900 python -X utf8 scripts/later_probe.py $run || echo "RESULT $run FAILED"; done
