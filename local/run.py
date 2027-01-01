@@ -13,6 +13,7 @@ def commands(ask, f, t):
     via = lambda n, *a: [*LAUNCH, n, "--model", MODEL, "--yes", "--", *a]
     return {
         "karox": ["karox", "run", "--base-url", API + "/v1", "-m", MODEL, ask],
+        "karox_dev1": [str(HOME / "dev1/bin/karox"), "run", "--base-url", API + "/v1", "-m", MODEL, ask],
         "claude": via("claude", "-p", ask, "--dangerously-skip-permissions"),
         "opencode": via("opencode", "run", ask),
         "codex": via("codex", "exec", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check", ask),
@@ -76,7 +77,7 @@ def run(cli, slug, ex, out):
 if __name__ == "__main__":
     a = argparse.ArgumentParser(); a.add_argument("chunk", type=int); a.add_argument("chunks", type=int); a.add_argument("out", type=pathlib.Path); a.add_argument("--cli"); a.add_argument("--tasks"); a = a.parse_args()
     a.out.mkdir(parents=True, exist_ok=True); ex, chosen = tasks(); print("tasks", chosen, flush=True)
-    names = a.cli.split(",") if a.cli else list(commands("", "", ""))
+    names = a.cli.split(",") if a.cli else [c for c in commands("", "", "") if c != "karox_dev1"]
     mine = a.tasks.split(",") if a.tasks else chosen[a.chunk::a.chunks]
     for n, slug in enumerate(mine):
         k = (a.chunk + n * a.chunks) % len(names)
