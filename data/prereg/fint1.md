@@ -12,3 +12,7 @@ gain in solved tasks is G = 0.30 * R/12 - 0.70 * B/18.
 **Limits known before.** 30 patches, one attempt: G has an error of about 0.06. No arm without findings: a second look without them failed here in every form (D-032), so a gain is put down to the findings.
 
 Added 2027-01-01 before any trial: 18 of 19 are graded as recorded without a model; sqllineage-863 did not build, because the build itself changes package-lock.json, which is now left out of the patch.
+
+## Result (2027-01-01, run 53126114099)
+19 of 19 trials ended normally. R = 6 (of the 10 failed patches with findings; 12 reviewed), B = 0 (of 9; 18 reviewed). G = 0.30 * 6/12 - 0.70 * 0/18 = **+0.15 -> GO** by the rule.
+Not repaired: python-markdown-1648, qwenpaw-8512, conan-20510, moto-10409. The repair was done by another model than the patch, so whether the findings are needed is open: fint1c decides before anything is built.
