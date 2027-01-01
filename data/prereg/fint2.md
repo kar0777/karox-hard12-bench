@@ -10,3 +10,5 @@ Known before writing this: on the 10 patches of fint1 it names, by my reading, t
 **Rule, read once.** GO (build fint with this review: one request, no walk through the project) if G >= +0.05. NO-GO if G <= 0. Between: open, no build on this evidence alone.
 **Second number, no rule.** The same with the repair only where p_correct is below 80.
 **Limits known before.** The repair model is not the one that wrote the patch; its error on 40 patches is about 0.05. Prices are computed from tokens of another model, a real pair has to be measured before anything is recommended.
+
+Added 2027-01-01 before any trial: 39 of 40 are graded as recorded without a model. hermes-webui-8417 (recorded failed) now passes as it is and is left out: R is of 19.
