@@ -47,7 +47,7 @@ jobs:
           printf 'from calc import add, mean\n\n\ndef test_add():\n    assert add(2, 3) == 5\n\n\ndef test_mean():\n    assert mean([1, 2, 3]) == 2\n' > test_calc.py
           git add -A; git -c user.name=t -c user.email=t@t commit -qm x
           python3 -m pip install -q pytest 2>/dev/null || python -m pip install -q pytest || true
-          karox local run --timeout 1800 "test_calc.py fails. Fix calc.py." < /dev/null || karox run --help | head -40
+          karox local run --max-seconds 1800 "test_calc.py fails. Fix calc.py." < /dev/null
           ollama ps
           git diff
           python -c "import test_calc as t; t.test_add(); t.test_mean(); print('TESTS OK')" || python3 -c "import test_calc as t; t.test_add(); t.test_mean(); print('TESTS OK')"
