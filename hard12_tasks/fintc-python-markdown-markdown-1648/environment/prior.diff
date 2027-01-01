@@ -1,0 +1,90 @@
+diff --git a/markdown/htmlparser.py b/markdown/htmlparser.py
+index d92dc0d..ed0245c 100644
+--- a/markdown/htmlparser.py
++++ b/markdown/htmlparser.py
+@@ -88,6 +88,14 @@ htmlparser.locatetagend = re.compile(r"""
+    >?
+ """, re.VERBOSE)
+ 
++# Match a start, end, or self-closing tag within inline text.
++inline_tag_re = re.compile(r'<(?P<end>/)?(?P<tag>[a-zA-Z][a-zA-Z0-9-]*)\b[^>]*?(?P<selfclose>/)?>')
++
++# Elements which never have an end tag.
++void_tags = frozenset([
++    'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'
++])
++
+ # Match a blank line at the start of a block of text (two newlines).
+ # The newlines may be preceded by additional whitespace.
+ blank_line_re = re.compile(r'^([ ]*\n){2}')
+@@ -193,6 +201,24 @@ class HTMLExtractor(htmlparser.HTMLParser):
+         # Confirm up to first 3 chars are whitespace
+         return self.rawdata[self.line_offset:self.line_offset + self.offset].strip() == ''
+ 
++    def in_open_inline_tag(self) -> bool:
++        """
++        Returns True if the current paragraph contains a tag which is opened but not yet closed.
++
++        Only text which has been appended to `cleandoc` is considered.
++        """
++        paragraph = ''.join(self.cleandoc).rsplit('\n\n', 1)[-1]
++        stack: list[str] = []
++        for m in inline_tag_re.finditer(paragraph):
++            tag = m.group('tag').lower()
++            if m.group('end'):
++                if tag in stack:
++                    while stack and stack.pop() != tag:
++                        pass
++            elif tag not in void_tags and not m.group('selfclose'):
++                stack.append(tag)
++        return len(stack) > 0
++
+     def get_endtag_text(self, tag: str) -> str:
+         """
+         Returns the text of the end tag.
+@@ -297,8 +323,9 @@ class HTMLExtractor(htmlparser.HTMLParser):
+         self.handle_empty_tag('&{};'.format(name), is_block=False)
+ 
+     def handle_comment(self, data: str):
+-        # Check if the comment is unclosed, if so, we need to override position
+-        self.handle_empty_tag('<!--{}-->'.format(data), is_block=True)
++        # A comment inside an open inline tag (e.g., `<picture>`) is part of that inline context
++        # and must not be treated as a standalone block.
++        self.handle_empty_tag('<!--{}-->'.format(data), is_block=not self.in_open_inline_tag())
+ 
+     def handle_decl(self, data: str):
+         self.handle_empty_tag('<!{}>'.format(data), is_block=True)
+diff --git a/tests/test_syntax/inline/test_raw_html.py b/tests/test_syntax/inline/test_raw_html.py
+index 83bb9f4..9fe9ee5 100644
+--- a/tests/test_syntax/inline/test_raw_html.py
++++ b/tests/test_syntax/inline/test_raw_html.py
+@@ -41,6 +41,29 @@ class TestRawHtml(TestCase):
+             '<p>Example: <!-- <a href="http://example.com"><strong>Bold link</strong></a> --></p>'
+         )
+ 
++    def test_comment_in_open_inline_tag_stays_inline(self):
++        # A comment within an unclosed inline tag must not split the paragraph.
++        self.assertMarkdownRenders(
++            self.dedent(
++                """
++                <picture>
++                  <!-- comment -->
++                  <source media="(prefers-color-scheme: dark)" srcset="example.svg">
++                  <img alt="Example" src="example.svg">
++                </picture>
++                """
++            ),
++            self.dedent(
++                """
++                <p><picture>
++                  <!-- comment -->
++                  <source media="(prefers-color-scheme: dark)" srcset="example.svg">
++                  <img alt="Example" src="example.svg">
++                </picture></p>
++                """
++            )
++        )
++
+     def test_angle_brackets_in_attributes(self):
+         # https://github.com/Python-Markdown/markdown/issues/1647
+         self.assertMarkdownRenders(

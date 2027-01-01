@@ -1,0 +1,74 @@
+diff --git a/src/qwenpaw/providers/error_utils.py b/src/qwenpaw/providers/error_utils.py
+index 110c948..09de61a 100644
+--- a/src/qwenpaw/providers/error_utils.py
++++ b/src/qwenpaw/providers/error_utils.py
+@@ -12,6 +12,9 @@ _STREAMING_ERROR_STATUS_RE = re.compile(
+     r"\bStreaming response failed\s*:\s*\[\s*([1-5]\d{2})\s*\]",
+     re.IGNORECASE,
+ )
++# Gateways relaying an upstream failure often embed the status as plain text,
++# e.g. "status_code=502, <gateway message>", with no structured status field.
++_GATEWAY_STATUS_CODE_RE = re.compile(r"\bstatus_code\s*=\s*(5\d{2})\b")
+ 
+ 
+ def _as_http_status(value: Any) -> int | None:
+@@ -26,13 +29,14 @@ def _as_http_status(value: Any) -> int | None:
+ 
+ 
+ def _status_from_streaming_error_message(value: Any) -> int | None:
+-    """Extract a status from the explicit gateway streaming-error format."""
++    """Extract a status from the explicit gateway streaming-error formats."""
+     if not isinstance(value, str):
+         return None
+-    match = _STREAMING_ERROR_STATUS_RE.search(value)
+-    if match is None:
+-        return None
+-    return _as_http_status(match.group(1))
++    for pattern in (_STREAMING_ERROR_STATUS_RE, _GATEWAY_STATUS_CODE_RE):
++        match = pattern.search(value)
++        if match is not None:
++            return _as_http_status(match.group(1))
++    return None
+ 
+ 
+ def _iter_streaming_error_messages(exc: Exception) -> Iterator[Any]:
+@@ -91,6 +95,7 @@ def extract_status_code(exc: Exception) -> int | None:
+     # failure inside the SSE stream.  The OpenAI SDK raises a base APIError
+     # for that event, with no status_code; certain gateways retain the status
+     # only in a message such as "Streaming response failed: [503] ...".
++    # Likewise, relays may write "status_code=5xx" into the message text.
+     # Keep this fallback deliberately narrow to avoid treating unrelated
+     # three-digit numbers in provider messages as HTTP status codes.
+     for message in _iter_streaming_error_messages(exc):
+diff --git a/tests/unit/providers/test_model_error_policy.py b/tests/unit/providers/test_model_error_policy.py
+index 16f9edc..5abe7d7 100644
+--- a/tests/unit/providers/test_model_error_policy.py
++++ b/tests/unit/providers/test_model_error_policy.py
+@@ -197,3 +197,27 @@ def test_body_overflow_does_not_retry_or_fallback(status, message):
+         "retryable": False,
+         "fallback_eligible": False,
+     }
++
++
++def test_bare_api_error_with_gateway_status_text_is_transient() -> None:
++    """A relay's ``status_code=502`` text in a bare APIError is transient."""
++    exc = openai.APIError(
++        message="status_code=502, 请联系管理员处理！ (request id: abc)",
++        request=httpx.Request("POST", "http://gateway/v1/chat/completions"),
++        body=None,
++    )
++    decision = classify_model_error(exc)
++    assert decision.status_code == 502
++    assert decision.kind == "transient"
++    assert decision.retryable is True
++    assert decision.fallback_eligible is True
++
++
++def test_gateway_status_text_only_matches_5xx() -> None:
++    """Non-5xx ``status_code=`` text must not be promoted to a status."""
++    exc = openai.APIError(
++        message="status_code=200 upstream note, token count 502",
++        request=httpx.Request("POST", "http://gateway/v1/chat/completions"),
++        body=None,
++    )
++    assert classify_model_error(exc).status_code is None

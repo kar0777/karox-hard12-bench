@@ -1,0 +1,10 @@
+hard12_tasks/fintc-python-markdown-markdown-1648
+hard12_tasks/fintc-tobymao-sqlglot-8817
+hard12_tasks/fintc-brianpugh-cyclopts-1031
+hard12_tasks/fintc-agentscope-ai-qwenpaw-8512
+hard12_tasks/fintc-crossgl-crosstl-4222
+hard12_tasks/fintc-conan-io-conan-20510
+hard12_tasks/fintc-pypsa-pypsa-2189
+hard12_tasks/fintc-crossgl-crosstl-3771
+hard12_tasks/fintc-getmoto-moto-10409
+hard12_tasks/fintc-reata-sqllineage-863
