@@ -1,9 +1,13 @@
 name: winflake
 on:
-  workflow_dispatch:
-    inputs:
-      ref: {default: c9a65f3fb2866d81a6f2761cdc93fd7c6057d0f5}
-      rounds: {default: "8"}
+  push:
+    branches: [devin/bench]
+    paths: ["scripts/winflake_plugin.py", ".github/workflows/winflake.yml"]
+permissions:
+  contents: read
+env:
+  REF: c9a65f3fb2866d81a6f2761cdc93fd7c6057d0f5
+  ROUNDS: "8"
 jobs:
   test:
     strategy:
@@ -15,14 +19,14 @@ jobs:
       - uses: actions/checkout@v4
         with: {path: bench}
       - uses: actions/checkout@v4
-        with: {repository: kar0777/KaroX, ref: "${{ inputs.ref }}", path: karox}
+        with: {repository: kar0777/KaroX, ref: "${{ env.REF }}", path: karox}
       - uses: astral-sh/setup-uv@v6
       - shell: bash
         working-directory: karox
         run: |
           uv sync -q --python ${{ matrix.py }}
           cp ../bench/scripts/winflake_plugin.py tests/winflake_plugin.py
-          for i in $(seq ${{ inputs.rounds }}); do
+          for i in $(seq $ROUNDS); do
             uv run -q pytest -q -p tests.winflake_plugin -p no:cacheprovider -W ignore --durations=0 --durations-min=1 --tb=line tests/test_finalcheck_later.py tests/test_finalcheck_meanwhile.py 2>&1 | grep -aE "s call|passed|failed|^FAILED" || true
           done
           echo "=== trace"; cat winflake.log
