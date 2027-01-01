@@ -1,0 +1,68 @@
+diff --git a/ninja/schema.py b/ninja/schema.py
+index c5f477b..67e0f69 100644
+--- a/ninja/schema.py
++++ b/ninja/schema.py
+@@ -74,9 +74,14 @@ class DjangoGetter:
+                 try:
+                     value = getattr(self._obj, key)
+                 except AttributeError:
++                    variable = Variable(key)
++                    # Literal keys (e.g. the alias "0") are not lookups: Django would
++                    # resolve them to the literal value, hiding the real attribute.
++                    if variable.literal is not None:
++                        raise AttributeError(key) from None
+                     try:
+                         # value = attrgetter(key)(self._obj)
+-                        value = Variable(key).resolve(self._obj)
++                        value = variable.resolve(self._obj)
+                         # TODO: Variable(key) __init__ is actually slower than
+                         #       Variable.resolve - so it better be cached
+                     except VariableDoesNotExist as e:
+diff --git a/tests/test_alias.py b/tests/test_alias.py
+index 3430ed6..b1bb933 100644
+--- a/tests/test_alias.py
++++ b/tests/test_alias.py
+@@ -1,4 +1,7 @@
++from typing import Optional
++
+ from ninja import Field, NinjaAPI, Schema
++from ninja.testing import TestClient
+ 
+ 
+ class SchemaWithAlias(Schema):
+@@ -35,3 +38,35 @@ def test_alias():
+ # @api.post("/path", response=SchemaWithAlias)
+ # def alias_operation(request, payload: SchemaWithAlias):
+ #     return {"bar": payload.foo}
++
++
++class NumericShiftSchema(Schema):
++    start_hour: Optional[str] = None
++
++
++class NumericDaySchema(Schema):
++    f0: NumericShiftSchema = Field(None, alias="0")
++    f1: NumericShiftSchema = Field(None, alias="1")
++
++    class Config:
++        populate_by_name = True
++
++
++class NumericDaysResponse(Schema):
++    data: NumericDaySchema
++
++
++numeric_api = NinjaAPI()
++
++
++@numeric_api.get("/numeric", response=NumericDaysResponse, by_alias=True)
++def numeric_alias_operation(request):
++    values = NumericDaySchema()
++    values.f0 = NumericShiftSchema(start_hour="9")
++    return NumericDaysResponse(data=values)
++
++
++def test_numeric_alias_response_keeps_values():
++    client = TestClient(numeric_api)
++    response = client.get("/numeric")
++    assert response.json()["data"]["0"] == {"start_hour": "9"}

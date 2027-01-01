@@ -1,0 +1,48 @@
+diff --git a/pyiceberg/catalog/rest/__init__.py b/pyiceberg/catalog/rest/__init__.py
+index 2b8b449..c606b6c 100644
+--- a/pyiceberg/catalog/rest/__init__.py
++++ b/pyiceberg/catalog/rest/__init__.py
+@@ -1186,6 +1186,7 @@ class RestCatalog(Catalog):
+         return View(
+             identifier=identifier_tuple,
+             metadata=view_response.metadata,
++            metadata_location=view_response.metadata_location or "",
+             config=view_response.config,
+         )
+ 
+diff --git a/pyiceberg/view/__init__.py b/pyiceberg/view/__init__.py
+index 4f298e5..ffdabbd 100644
+--- a/pyiceberg/view/__init__.py
++++ b/pyiceberg/view/__init__.py
+@@ -29,6 +29,7 @@ class View:
+ 
+     _identifier: Identifier
+     metadata: ViewMetadata
++    metadata_location: str
+     config: dict[str, str]
+ 
+     def __init__(
+@@ -36,9 +37,11 @@ class View:
+         identifier: Identifier,
+         metadata: ViewMetadata,
+         config: dict[str, str] = EMPTY_DICT,
++        metadata_location: str = "",
+     ) -> None:
+         self._identifier = identifier
+         self.metadata = metadata
++        self.metadata_location = metadata_location
+         self.config = config
+ 
+     def name(self) -> Identifier:
+diff --git a/tests/catalog/test_rest.py b/tests/catalog/test_rest.py
+index 4877ee2..b75eec8 100644
+--- a/tests/catalog/test_rest.py
++++ b/tests/catalog/test_rest.py
+@@ -1849,6 +1849,7 @@ def test_load_view_200(rest_mock: Mocker, example_view_metadata_rest_json: dict[
+     expected = View(identifier=("fokko", "view"), metadata=ViewMetadata(**example_view_metadata_rest_json["metadata"]))
+     assert actual == expected
+     assert actual.config == example_view_metadata_rest_json["config"]
++    assert actual.metadata_location == example_view_metadata_rest_json["metadata-location"]
+ 
+ 
+ def test_load_view_404(rest_mock: Mocker) -> None:

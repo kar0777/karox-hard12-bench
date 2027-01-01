@@ -1,0 +1,35 @@
+name: fint1check
+on:
+  push:
+    branches: [devin/bench]
+    paths: [".github/workflows/fint1check.yml"]
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs: {t: "${{ steps.m.outputs.t }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        run: python3 -c "import json;print('t='+json.dumps([l.strip() for l in open('data/sets/fint1.txt')]))" >> "$GITHUB_OUTPUT"
+  grade:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: {t: "${{ fromJson(needs.plan.outputs.t) }}"}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - env: {T: "${{ matrix.t }}"}
+        run: |
+          docker build -q -t t "$T/environment"
+          mkdir -p logs; docker run --rm --entrypoint bash -v "$PWD/$T/tests:/tests:ro" -v "$PWD/logs:/logs" t /tests/test.sh || true
+          python3 - <<'P'
+          import json, os
+          n = os.environ['T'].split('/')[-1]; want = json.load(open('data/fint1_key.json'))[n]['solved_before']
+          got = open('logs/verifier/reward.txt').read().strip() == '1'
+          print('RESULT', n, 'recorded', want, 'graded', got, 'same' if want == got else 'DIFFERENT')
+          P

@@ -1,0 +1,129 @@
+diff --git a/crosstl/translator/semantics/__init__.py b/crosstl/translator/semantics/__init__.py
+index 66a84d8..347c7ec 100644
+--- a/crosstl/translator/semantics/__init__.py
++++ b/crosstl/translator/semantics/__init__.py
+@@ -283,8 +283,8 @@ def apply_rule_carrying(program, source, target) -> RuleReport:
+     then becomes its byte count where every target agrees on it, and ``metal_sizeof`` its byte count with MSL's
+     layout; other operands are refused with :class:`SizeofUnsupportedError` (:mod:`.sizeof_values`). Every use of a
+     type alias then names the aliased type, the MSL, HLSL and GLSL generators keeping program-scope aliases
+-    (:mod:`.type_aliases`), and an empty brace initializer of a scalar, ``float one = {};``, its zero
+-    (:mod:`.scalar_brace_values`). GLSL's
++    (:mod:`.type_aliases`), and an empty brace initializer of a scalar or enumeration, ``float one = {};``
++    or ``Mode m = {};``, its zero (:mod:`.scalar_brace_values`). GLSL's
+     ``stpq`` swizzles are spelled ``xyzw``, which every target accepts (:mod:`.texture_swizzles`), and swizzles of
+     scalars become vector constructors (:mod:`.scalar_swizzles`). For targets without whole-value equality on
+     structures and arrays, ``==`` and ``!=`` on them compare member by member (:mod:`.aggregate_equality`).
+diff --git a/crosstl/translator/semantics/scalar_brace_values.py b/crosstl/translator/semantics/scalar_brace_values.py
+index 52b3a57..2776c46 100644
+--- a/crosstl/translator/semantics/scalar_brace_values.py
++++ b/crosstl/translator/semantics/scalar_brace_values.py
+@@ -5,8 +5,9 @@ CUDA and HIP input import them as ``var one: f32 = {};``. Only Metal reads an em
+ HLSL copied it, which DXC rejects, WGSL wrote ``array()``, and GLSL refused it as an aggregate.
+ :func:`zero_empty_scalar_initializers` writes the scalar's zero literal in place of the empty list, for every target,
+ in variable and constant declarations whose type is ``float``, ``double``, ``half``, ``int``, ``uint``, ``bool``, an
+-8-, 16- or 64-bit integer (``i16 s = {};`` becomes ``i16 s = 0;``, as written by hand), or an alias of one
+-(``typedef float real_t; real_t one = {};``).
++8-, 16- or 64-bit integer (``i16 s = {};`` becomes ``i16 s = 0;``, as written by hand), an alias of one
++(``typedef float real_t; real_t one = {};``), or an enumeration, whose zero is that of its underlying type
++(``Mode m = {};`` becomes ``int m = 0;`` for ``enum Mode { First, Second }``).
+ """
+ 
+ from __future__ import annotations
+@@ -61,6 +62,12 @@ def zero_empty_scalar_initializers(program, target) -> int:
+         and getattr(node, "is_type_alias", False)
+         and isinstance(node.name, str)
+     }
++    # An enumeration is its underlying type, ``int`` unless it names one.
++    enums = {
++        node.name: getattr(node, "underlying_type", None) or "int"
++        for node in nodes
++        if isinstance(node, A.EnumNode) and isinstance(node.name, str)
++    }
+     count = 0
+     for node in nodes:
+         if isinstance(node, A.VariableNode) and not getattr(
+@@ -74,7 +81,7 @@ def zero_empty_scalar_initializers(program, target) -> int:
+         value = getattr(node, value_field, None)
+         if not isinstance(value, A.ArrayLiteralNode) or value.elements:
+             continue
+-        scalar = _scalar_name(getattr(node, type_field, None), aliases)
++        scalar = _scalar_name(getattr(node, type_field, None), aliases, enums)
+         if scalar is None:
+             continue
+         zero = A.LiteralNode(_ZERO_LITERALS[scalar], A.PrimitiveType(scalar))
+@@ -83,8 +90,8 @@ def zero_empty_scalar_initializers(program, target) -> int:
+     return count
+ 
+ 
+-def _scalar_name(type_node, aliases):
+-    """The CrossGL scalar ``type_node`` names, through aliases, or None when it is not a scalar."""
++def _scalar_name(type_node, aliases, enums):
++    """The CrossGL scalar ``type_node`` names, through aliases and enumerations, or None when it is not a scalar."""
+     seen = set()
+     while True:
+         if isinstance(type_node, str):
+@@ -99,7 +106,11 @@ def _scalar_name(type_node, aliases):
+             return None
+         if name in _SCALAR_NAMES:
+             return _SCALAR_NAMES[name]
+-        if name in seen or name not in aliases:
++        if name in seen:
++            return None
++        if name in enums and name not in aliases:
++            return _scalar_name(enums[name], aliases, {})
++        if name not in aliases:
+             return None
+         seen.add(name)
+         type_node = aliases[name]
+diff --git a/tests/test_translator/test_scalar_empty_brace_initializers.py b/tests/test_translator/test_scalar_empty_brace_initializers.py
+index ea346f0..958b455 100644
+--- a/tests/test_translator/test_scalar_empty_brace_initializers.py
++++ b/tests/test_translator/test_scalar_empty_brace_initializers.py
+@@ -130,3 +130,47 @@ def test_empty_brace_initializer_of_a_sized_integer_is_its_zero(
+ def test_crossgl_output_keeps_the_braces(tmp_path):
+     output = translate(tmp_path, KERNEL, "cgl")
+     assert "var one: f32 = {};" in output
++
++
++ENUM_SCOPE = textwrap.dedent("""
++    shader P {
++        enum Mode { First, Second }
++        enum Wide : uint { Low, High }
++        compute {
++            buffer float* outp;
++            void main() {
++                Mode m = {};
++                Wide w = {};
++                outp[0] = float(int(m)) + float(uint(w));
++            }
++        }
++    }
++""")
++
++ENUM_EXPECTED = {
++    "directx": ["int m = 0;", "int w = 0u;"],
++    "opengl": ["int m = 0;", "int w = 0u;"],
++    "metal": ["int m = 0;", "int w = 0u;"],
++    "wgsl": ["var m: i32 = 0;", "var w: i32 = i32(0u);"],
++}
++
++
++@pytest.mark.parametrize("backend", sorted(ENUM_EXPECTED))
++def test_empty_brace_initializer_of_an_enum_is_its_underlying_zero(tmp_path, backend):
++    output = translate(tmp_path, ENUM_SCOPE, backend, ".cgl")
++    for line in ENUM_EXPECTED[backend]:
++        assert line in output
++    assert "{}" not in output
++    assert "array()" not in output
++
++
++def test_empty_brace_initializer_of_a_cuda_enum_is_its_zero(tmp_path):
++    source = textwrap.dedent("""
++        enum Mode { A, B };
++        extern "C" __global__ void first(float* out) {
++            Mode m = {};
++            out[0] = (float)m;
++        }
++    """)
++    assert "var m: i32 = 0;" in translate(tmp_path, source, "wgsl")
++    assert "int m = 0;" in translate(tmp_path, source, "directx")

@@ -1,0 +1,44 @@
+diff --git a/pypsa/optimization/mga.py b/pypsa/optimization/mga.py
+index b67da21..5d1545d 100644
+--- a/pypsa/optimization/mga.py
++++ b/pypsa/optimization/mga.py
+@@ -223,7 +223,7 @@ class OptimizationAbstractMGAMixin:
+                         columns=self._n.c[c].static.index, index=self._n.snapshots
+                     )
+                 expr.append(m[f"{c}-{attr}"] * coeffs)
+-        return merge(expr)
++        return merge(expr, join="outer")
+ 
+     def _add_near_opt_constraint(
+         self,
+diff --git a/test/test_lopf_mga.py b/test/test_lopf_mga.py
+index e3cdfbb..9d9c51b 100644
+--- a/test/test_lopf_mga.py
++++ b/test/test_lopf_mga.py
+@@ -347,3 +347,26 @@ def test_evenly_spaced_directions():
+ def test_evenly_spaced_requires_two_dimensions(keys):
+     with pytest.raises(ValueError, match="This function only supports two keys"):
+         generate_directions_evenly_spaced(keys, 4)
++
++
++def test_weights_across_components_with_different_names(network_factory):
++    """Weights on components with disjoint asset names must merge under v1."""
++    import linopy
++
++    n = network_factory()
++    n.add("Generator", "wind", bus="bus", p_nom_extendable=True, capital_cost=30)
++    n.add("StorageUnit", "battery", bus="bus", p_nom_extendable=True, capital_cost=5)
++    _solve(n)
++    weights = {
++        "Generator": {"p_nom": {"wind": 1}},
++        "StorageUnit": {"p_nom": {"battery": 1}},
++    }
++    previous = linopy.options["semantics"]
++    linopy.options["semantics"] = "v1"
++    try:
++        assert n.optimize.optimize_mga(
++            weights=weights, slack=0.1, **SOLVER_KWARGS
++        ) == ("ok", "optimal")
++    finally:
++        linopy.options["semantics"] = previous
++    assert n.meta["weights"] == weights

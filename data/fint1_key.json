@@ -1,0 +1,165 @@
+{
+ "fint1-python-markdown-markdown-1648": {
+  "solved_before": false,
+  "p_correct": 30,
+  "faults": [
+   "markdown/htmlparser.py, HTMLExtractor.in_open_inline_tag: inside <div markdown='1'><picture>\\n  <!-- c -->\\n  <img src='x'>\\n</picture></div> with md_in_html, HTMLExtractorExtra writes to treebuilder instead of cleandoc, so in_open_inline_tag returns False and still splits <picture> with </p><p>.",
+   "markdown/htmlparser.py, HTMLExtractor.in_open_inline_tag: on 'See <https://example.com>\\n<!-- c -->\\nNext' or 'Use `<span>`\\n<!-- c -->\\nNext', inline_tag_re matches the autolink or code-span tag as open, making the block comment inline and merging paragraphs instead of separating them.",
+   "markdown/htmlparser.py, HTMLExtractor.in_open_inline_tag: on '<picture data-x=\"a/>\">\\n  <!-- c -->\\n</picture>', inline_tag_re stops at the attribute's '>' and captures '/' as selfclose, so in_open_inline_tag returns False and still splits <picture> with </p><p>."
+  ]
+ },
+ "fint1-tobymao-sqlglot-8817": {
+  "solved_before": false,
+  "p_correct": 55,
+  "faults": [
+   "sqlglot/parsers/snowflake.py, _date_trunc_to_time: for DATE_TRUNC('HOUR', d) with schema-annotated DATE column d, TimestampTrunc omits input_type_preserved since 'HOUR' is not a date unit, so DuckDB emits DATE_TRUNC('HOUR', d) returning TIMESTAMP instead of DATE.",
+   "sqlglot/parsers/snowflake.py, _build_trunc: for TRUNC(d, 'MONTH') with schema-annotated DATE column d, input_type_preserved is only set if d is typed at parse time, so after annotate_types DuckDB emits DATE_TRUNC('MONTH', d) returning TIMESTAMP instead of DATE.",
+   "sqlglot/generators/duckdb.py, timestamptrunc_sql: for DATE_TRUNC('MONTH', DATE_FROM_PARTS(2024, 5, 9)) or DATE_TRUNC('MONTH', CURRENT_DATE) via transpile without annotate_types, timestamp.is_type(*TEMPORAL_TYPES) is false, so DuckDB omits CAST(... AS DATE) and returns TIMESTAMP instead of DATE."
+  ]
+ },
+ "fint1-sympy-sympy-30841": {
+  "solved_before": true,
+  "p_correct": 70,
+  "faults": [
+   "sympy/calculus/singularities.py, singularities: with default complex x = Symbol('x'), (x**2 + 1)**(x - 3) intersects FiniteSet(-I, I) with ConditionSet(x, x - 3 < 0, Complexes), evaluating -3 + I < 0 and raising uncaught TypeError.",
+   "sympy/calculus/singularities.py, singularities: with default complex x = Symbol('x'), x**(1/x) intersects FiniteSet(0) with ConditionSet(x, 1/x < 0, Complexes), evaluating zoo < 0 and raising uncaught TypeError instead of returning FiniteSet(0).",
+   "sympy/calculus/singularities.py, singularities: with default complex x = Symbol('x'), 0**(x - 1) returns ConditionSet(x, x - 1 < 0, Complexes) with an invalid complex inequality instead of raising NotImplementedError."
+  ]
+ },
+ "fint1-yukinarit-pyserde-817": {
+  "solved_before": true,
+  "p_correct": 25,
+  "faults": [
+   "serde/compat.py, unwrap_pep695_type_alias: for type Swap[T, U] = tuple[U, T] with Swap[int, str], __value__[get_args(typ)] binds positionally to __value__.__parameters__ (U, T), yielding tuple[int, str] instead of tuple[str, int].",
+   "serde/compat.py, unwrap_pep695_type_alias: for type Id[T] = T with Id[int] or type First[T, U] = list[T] with First[int, str], subscripting __value__ raises TypeError instead of substituting __type_params__.",
+   "serde/de.py, render_union_func: for field x: Point[float] | str, iter_types unwraps Point[float] so Point is absent from globals while typename(Point[float]) emits Point, causing NameError in is_bearable and SerdeError on from_dict."
+  ]
+ },
+ "fint1-brianpugh-cyclopts-1031": {
+  "solved_before": false,
+  "p_correct": 35,
+  "faults": [
+   "cyclopts/annotations.py, resolve_type_alias: for type Swap[A, B] = tuple[B, A] with Swap[int, str], origin.__value__[get_args(type_)] ignores origin.__type_params__ and binds B=int, A=str, returning tuple[int, str] instead of tuple[str, int].",
+   "cyclopts/annotations.py, resolve_type_alias: for type Id[T] = T with Id[int], origin.__value__ is TypeVar T, so T[(int,)] raises TypeError ('typing.TypeVar' object is not subscriptable) instead of returning int.",
+   "cyclopts/annotations.py, resolve_type_alias: for unused params like type First[A, B] = list[A] with First[int, str] or type Const[T] = int with Const[str], subscripting origin.__value__ with all args raises TypeError instead of list[int] or int."
+  ]
+ },
+ "fint1-boxed-mutmut-605": {
+  "solved_before": true,
+  "p_correct": 55,
+  "faults": [
+   "src/mutmut/mutation/mutators.py, operator_number: on an integer literal >= 2**1024 (e.g. 1 followed by 400 zeros), math.isfinite(new_value) converts the int to float and raises OverflowError instead of yielding the incremented integer literal."
+  ]
+ },
+ "fint1-agentscope-ai-qwenpaw-8512": {
+  "solved_before": false,
+  "p_correct": 40,
+  "faults": [
+   "src/qwenpaw/providers/error_utils.py, extract_status_code: _GATEWAY_STATUS_CODE_RE only matches 5xx; bare APIError('status_code=429, ...') or 'status_code=404, ...' returns None (classified unknown, no retry/fallback) instead of extracting 429/404 as rate_limited/model_not_found.",
+   "src/qwenpaw/providers/error_utils.py, extract_status_code: _GATEWAY_STATUS_CODE_RE lacks re.IGNORECASE; bare APIError('STATUS_CODE=502, ...') returns None (classified unknown, no retry/fallback) instead of 502 (transient)."
+  ]
+ },
+ "fint1-zauberzeug-nicegui-6372": {
+  "solved_before": true,
+  "p_correct": 45,
+  "faults": [
+   "nicegui/client.py, Client.handle_exception: ui.on_exception(handler) with an @await_on_shutdown async handler still wraps result in helpers.await_with_context(result, self.content) before background_tasks.create, hiding _AwaitOnShutdown so the handler is cancelled during shutdown.",
+   "nicegui/timer.py, Timer._run_in_loop: a repeating ui.timer(0.01, work) (once=False) with @await_on_shutdown work during direct background_tasks.teardown() sees _should_stop() stay False, keeps looping after work finishes, hits the 2s timeout, logs ERROR, and cancels the timer.",
+   "nicegui/background_tasks.py, await_on_shutdown: missing @functools.wraps replaces signature with (*args, **kwargs); passing @await_on_shutdown async def h(e) to ui.button(on_click=h) or h(client) to app.on_connect(h) misdetects 0 args and raises TypeError instead of running."
+  ]
+ },
+ "fint1-crossgl-crosstl-4222": {
+  "solved_before": false,
+  "p_correct": 45,
+  "faults": [
+   "crosstl/translator/codegen/spirv_generic_structs.py, _substitute_member: for struct VBox<T> { vec2<T> v; T s; } with VBox<float> on vulkan, convert_type_node_to_string turns vec2<T> into 'T2' before substitution, leaving unknown type T2 instead of vec2.",
+   "crosstl/translator/codegen/generic_struct_utils.py, generic_struct_specialized_fields: for array member struct VArr<T> { vec2<T> vs[2]; } with VArr<float>, member_type is ArrayType so concrete_generic_vector_type returns None, emitting 'T2 vs[2];' instead of 'float2 vs[2];' or 'vec2 vs[2];'.",
+   "crosstl/translator/codegen/generic_struct_utils.py, generic_struct_specialized_fields: for pointer or nested generic members like vec2<T>* p or Box<vec2<T>> b specialized with float, concrete_generic_vector_type returns None, leaving 'T2*' or 'Box<T2>' unsubstituted instead of concrete vector types."
+  ]
+ },
+ "fint1-conan-io-conan-20510": {
+  "solved_before": false,
+  "p_correct": 2,
+  "faults": [
+   "conan/tools/sbom/cyclonedx.py, _is_expr: single-token non-SPDX names like 'custom' or 'Proprietary' return True, so _calculate_licenses emits 'expression' instead of 'name' and collapses ('mIT', 'custom') and ('multi1', 'multi2') into one expression, breaking test_cyclonedx.py.",
+   "conan/tools/sbom/cyclonedx.py, _is_expr: valid SPDX expression 'GPL-2.0+ WITH Classpath-exception-2.0' returns False because 'not or_later' forbids WITH after '+', misclassifying it as 'name' instead of 'expression'.",
+   "conan/tools/sbom/cyclonedx.py, _is_expr: invalid chained WITH input 'MIT WITH Foo WITH Bar' returns True because parse_simple(after_with=True) does not reject another WITH operator, classifying it as 'expression' instead of 'name'."
+  ]
+ },
+ "fint1-graphistry-pygraphistry-2255": {
+  "solved_before": true,
+  "p_correct": 10,
+  "faults": [
+   "graphistry/compute/dataframe_utils.py, isin_ids (called by join.py project_node_attrs): list node_domain=[\"n1\", \"n2\"] (existing test_join.py) raises AttributeError because list has no .isna(), breaking existing list-domain filtering.",
+   "graphistry/compute/hop.py, hop (lines 614, 620): non-fast-path hop (e.g. label_node_hops or target_wave_front) with Int64/UInt64 IDs > 2**53 and NA still calls raw .isin(wavefront_ids) and .isin(target_ids), dropping valid matches on pandas 3.1/NumPy 2.5.",
+   "graphistry/compute/chain.py, _filter_edges_by_endpoint and _chain_impl: routes-off n()->e_forward()->n() where a node step retains NA with Int64/UInt64 IDs > 2**53 still calls raw .isin(nodes_df[node_id]), silently dropping valid edges and rows on pandas 3.1/NumPy 2.5."
+  ]
+ },
+ "fint1-vitalik-django-ninja-1817": {
+  "solved_before": true,
+  "p_correct": 55,
+  "faults": [
+   "ninja/schema.py, Schema._run_root_validator: for WorkDaysResponse(data=values) with values.f1=None (using task's non-Optional Field(None, alias='1')), re-validating values via DjangoGetter wraps None in DjangoGetter(None, ...) producing WorkDaysDetailSchema(f0=None, f1=None) instead of preserving None.",
+   "ninja/schema.py, Schema._run_root_validator: nesting a Schema instance with alias='0' without populate_by_name=True (e.g. Outer(data=Inner(**{'0': '9'}))) re-validates via DjangoGetter, fails alias lookup, skips field name 'f0', and resets data.f0 to None."
+  ]
+ },
+ "fint1-pypsa-pypsa-2189": {
+  "solved_before": false,
+  "p_correct": 60,
+  "faults": [
+   "pypsa/optimization/mga.py, optimize_mga_in_direction: cross-component dimensions (e.g. Generator wind and StorageUnit battery) sum LinearExpressions with mismatched 'name' coordinates via sum(...), raising ValueError under linopy v1 semantics instead of merging.",
+   "pypsa/optimization/mga.py, build_linexpr_from_weights: nominal weights on a component with an inactive extendable asset reindex coeffs onto all c.extendables while m[f\"{c}-{attr}\"] excludes inactive assets, causing a 'name' coordinate mismatch ValueError under linopy v1."
+  ]
+ },
+ "fint1-sqlfluff-sqlfluff-9184": {
+  "solved_before": true,
+  "p_correct": 20,
+  "faults": [
+   "src/sqlfluff/rules/structure/ST01.py, Rule_ST01._eval: on unindented column-0 'else /* c */ null', indent is empty, so WhitespaceSegment('') has empty raw and LintFix.create_after raises AssertionError instead of preserving the comment.",
+   "src/sqlfluff/rules/structure/ST01.py, Rule_ST01._eval: on 'else -- c' followed by 'null end' on the same line, re-homing '-- c' adds no trailing newline, commenting out 'end' and producing invalid SQL.",
+   "src/sqlfluff/rules/structure/ST01.py, Rule_ST01._eval: when a comment sits between the last WHEN and ELSE (e.g. trailing '-- w' on WHEN), create_after(last_when[0], ...) inserts the ELSE comment before '-- w', detaching or reordering existing comments."
+  ]
+ },
+ "fint1-crossgl-crosstl-3771": {
+  "solved_before": false,
+  "p_correct": 35,
+  "faults": [
+   "scalar_brace_values.py, zero_empty_scalar_initializers: for 'enum Wide : uint' and 'Wide w = {};', emits uint 0u while GLSL/HLSL/Metal/WGSL declare int/i32, producing invalid GLSL 'int w = 0u;' and WGSL 'i32(0u)' instead of matching zero.",
+   "scalar_brace_values.py, zero_empty_scalar_initializers: payload enum 'enum Shape { Circle(float), Empty }' with 'Shape s = {};' is treated as int, rewriting '{}' to '0' for a struct-lowered enum instead of preserving '{}'.",
+   "scalar_brace_values.py, zero_empty_scalar_initializers: targeting cuda with 'enum Mode { First, Second }; Mode m = {};' emits invalid C++ 'Mode m = 0;' because cuda_codegen keeps type Mode instead of lowering it to int."
+  ]
+ },
+ "fint1-apache-iceberg-python-4088": {
+  "solved_before": true,
+  "p_correct": 70,
+  "faults": [
+   "pyiceberg/catalog/rest/__init__.py, _response_to_view and pyiceberg/view/__init__.py, View.__init__: omitting metadata-location in View(id, meta) or REST response produces empty string '' instead of None.",
+   "pyiceberg/view/__init__.py, View.__eq__: comparing two Views with same name and metadata but different metadata_location ('s3://a' vs 's3://b') returns True instead of False, unlike Table.__eq__."
+  ]
+ },
+ "fint1-getmoto-moto-10409": {
+  "solved_before": false,
+  "p_correct": 10,
+  "faults": [
+   "moto/settings.py, sqs_enforce_strict_queue_purge_behaviour: only checks invented env var MOTO_SQS_ENFORCE_STRICT_PURGE (unnamed in task) and ignores default_user_config, so @mock_aws(config=...) or any other env var name still raises PurgeQueueInProgress on rapid purge_queue calls.",
+   "moto/sqs/models.py, SQSBackend.purge_queue: imports sqs_enforce_strict_queue_purge_behaviour by value from ..settings, so patching moto.settings.sqs_enforce_strict_queue_purge_behaviour to False has no effect and a second purge_queue within 60s still raises PurgeQueueInProgress."
+  ]
+ },
+ "fint1-unit8co-darts-3327": {
+  "solved_before": true,
+  "p_correct": 75,
+  "faults": [
+   "darts/models/forecasting/sklearn_model.py, SKLearnModel.get_estimator: unfitted LinearRegressionModel.get_estimator(0, 0) indexes self.input_dim[\"target\"] while input_dim is None, raising TypeError instead of ValueError or returning the unfitted model.",
+   "darts/models/forecasting/sklearn_model.py, SKLearnModel.get_estimator: fitted LinearRegressionModel(output_chunk_length=2).get_estimator(0.5, 0) passes 0 <= horizon < 2 without an int check, returning self.model instead of raising ValueError."
+  ]
+ },
+ "fint1-reata-sqllineage-863": {
+  "solved_before": false,
+  "p_correct": 25,
+  "faults": [
+   "sqllineage/core/parser/__init__.py, SourceHandlerMixin.end_of_query_cleanup: on INSERT INTO tgt (x, y) SELECT a, b FROM t1 UNION ALL BY NAME SELECT b, a FROM t2, t1 maps to tgt.x,tgt.y while t2 skips write_columns, mapping to tgt.a,tgt.b instead.",
+   "sqllineage/core/parser/sqlfluff/extractors/cte.py, CteExtractor.extract: for SELECT * FROM c1 UNION ALL BY NAME SELECT * FROM c2 over CTEs c1(a,b) and c2(b,a), expand_wildcard runs with by_name=False, mapping c2.b->tgt.a and c2.a->tgt.b positionally.",
+   "sqllineage/core/holders.py, SubQueryLineageHolder._replace_wildcard: on INSERT INTO tgt (x, y) SELECT * FROM t1 UNION ALL BY NAME SELECT * FROM t2 (with t1(a,b), t2(b,a) metadata), by_name=True disables positional target mapping, creating tgt.a,tgt.b instead of mapping to tgt.x,tgt.y."
+  ]
+ }
+}

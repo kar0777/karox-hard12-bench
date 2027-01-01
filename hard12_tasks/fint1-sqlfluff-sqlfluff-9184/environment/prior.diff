@@ -1,0 +1,66 @@
+diff --git a/src/sqlfluff/rules/structure/ST01.py b/src/sqlfluff/rules/structure/ST01.py
+index 74ac337..2a98ca3 100644
+--- a/src/sqlfluff/rules/structure/ST01.py
++++ b/src/sqlfluff/rules/structure/ST01.py
+@@ -2,6 +2,7 @@
+ 
+ from typing import Optional
+ 
++from sqlfluff.core.parser import BaseSegment, NewlineSegment, WhitespaceSegment
+ from sqlfluff.core.rules import BaseRule, LintFix, LintResult, RuleContext
+ from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
+ from sqlfluff.utils.functional import FunctionalContext, sp
+@@ -70,9 +71,21 @@ class Rule_ST01(BaseRule):
+                 start_seg=else_clause[0],
+                 loop_while=sp.or_(sp.is_type("whitespace", "newline"), sp.is_meta()),
+             )
+-            return LintResult(
+-                anchor=context.segment,
+-                fixes=[LintFix.delete(else_clause[0])]
+-                + [LintFix.delete(seg) for seg in before_else],
+-            )
++            fixes = [LintFix.delete(else_clause[0])]
++            fixes += [LintFix.delete(seg) for seg in before_else]
++
++            # Comments inside the ELSE clause would be lost along with it.
++            # Re-home them on their own line after the last WHEN clause.
++            comments = else_clause.children(sp.is_type("comment"))
++            last_when = children.last(sp.is_type("when_clause"))
++            if comments and last_when:
++                indent = "".join(
++                    seg.raw for seg in before_else if seg.is_type("whitespace")
++                )
++                new_segments: list[BaseSegment] = []
++                for comment in comments:
++                    new_segments += [NewlineSegment(), WhitespaceSegment(indent)]
++                    new_segments.append(comment)
++                fixes.append(LintFix.create_after(last_when[0], new_segments))
++            return LintResult(anchor=context.segment, fixes=fixes)
+         return None
+diff --git a/test/fixtures/rules/std_rule_cases/ST01.yml b/test/fixtures/rules/std_rule_cases/ST01.yml
+index 4d3c79c..573a8c8 100644
+--- a/test/fixtures/rules/std_rule_cases/ST01.yml
++++ b/test/fixtures/rules/std_rule_cases/ST01.yml
+@@ -65,3 +65,22 @@ else_expression:
+             else iff(wing_type is not null, 'tweet', 'invalid')
+         end
+     from x
++
++redundant_else_null_preserves_comment:
++  fail_str: |
++    select
++        case
++            when name = 'cat' then 'meow'
++            when name = 'dog' then 'woof'
++            else /* keep default */ null
++        end
++    from x
++
++  fix_str: |
++    select
++        case
++            when name = 'cat' then 'meow'
++            when name = 'dog' then 'woof'
++            /* keep default */
++        end
++    from x
