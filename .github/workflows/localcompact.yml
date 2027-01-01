@@ -21,3 +21,4 @@ jobs:
           sleep 3; ollama pull qwen3.5:4b >/dev/null 2>&1; lscpu | grep "Model name"
           pip install -q wheels/karox6-6.0.0b13.dev8-py3-none-any.whl
           python local/compact/measure.py ${{ matrix.s }}
+# dev8
