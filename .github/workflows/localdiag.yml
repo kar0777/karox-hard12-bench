@@ -1,0 +1,23 @@
+# What Ollama says about the memory of these machines (KaroX chooses its window from it).
+name: localdiag
+on:
+  push:
+    branches: [devin/bench]
+    paths: [.github/workflows/localdiag.yml]
+jobs:
+  diag:
+    strategy:
+      fail-fast: false
+      matrix: {n: [1, 2, 3, 4]}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          curl -fsSL https://ollama.com/install.sh | sh >/dev/null 2>&1 || true
+          sleep 3; lscpu | grep "Model name"; free -m | head -2; lspci | grep -i "vga\|3d\|display" || true
+          ollama pull qwen3.5:4b >/dev/null 2>&1
+          for c in 65536 32768 16384; do
+            curl -s localhost:11434/api/generate -d "{\"model\":\"qwen3.5:4b\",\"options\":{\"num_ctx\":$c},\"stream\":false}" | cut -c1-300; echo
+            curl -s localhost:11434/api/ps; echo; free -m | sed -n 2p
+          done
+          sudo journalctl -u ollama --no-pager | grep -i "compute\|vram\|memory\|offload\|vulkan" | tail -30
