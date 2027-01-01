@@ -2,31 +2,21 @@ name: winflake
 on:
   push:
     branches: [devin/bench]
-    paths: ["scripts/winflake_plugin.py", ".github/workflows/winflake.yml"]
+    paths: ["scripts/pid_reuse_probe.py", ".github/workflows/winflake.yml"]
 permissions:
   contents: read
-env:
-  REF: c9a65f3fb2866d81a6f2761cdc93fd7c6057d0f5
-  ROUNDS: "16"
 jobs:
-  test:
-    strategy:
-      fail-fast: false
-      matrix: {n: [1, 2, 3, 4, 5, 6, 7, 8], py: ["3.13"]}
+  reuse:
+    strategy: {fail-fast: false, matrix: {n: [1, 2]}}
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-        with: {path: bench}
+        with: {path: bench, persist-credentials: false}
       - uses: actions/checkout@v4
-        with: {repository: kar0777/KaroX, ref: "${{ env.REF }}", path: karox}
-      - uses: astral-sh/setup-uv@v6
+        with: {repository: kar0777/KaroX, ref: c9a65f3fb2866d81a6f2761cdc93fd7c6057d0f5, path: karox, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
       - shell: bash
-        working-directory: karox
-        run: |
-          uv sync -q --python ${{ matrix.py }}
-          cp ../bench/scripts/winflake_plugin.py tests/winflake_plugin.py
-          for i in $(seq $ROUNDS); do
-            uv run -q pytest -q -p tests.winflake_plugin -p no:cacheprovider -W ignore --tb=line tests/test_finalcheck_later.py tests/test_finalcheck_meanwhile.py -k "repair or edit_after or undo or late_pass or leaving" 2>&1 | grep -aE "passed|failed|^FAILED" || true
-          done
-          grep -c "=== ok" winflake.log; echo TRACE; grep -v "=== ok" winflake.log || true; grep "=== ok" winflake.log | sort -k3 -rn | head -3
+        env: {PYTHONPATH: karox/src}
+        run: python bench/scripts/pid_reuse_probe.py
