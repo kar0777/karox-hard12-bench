@@ -14,10 +14,10 @@ jobs:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - uses: actions/checkout@v4
-        with: {repository: kar0777/KaroX, ref: 0abd51ca8507eedd00089428c0ee11a53b62e5f3, path: karox, persist-credentials: false}
+        with: {repository: kar0777/KaroX, ref: 47a53bea59d9664e0f64302a0faf556883938529, path: karox, persist-credentials: false}
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - env: {K: "${{ secrets.FREEINFERENCE_API_KEY }}", PYTHONPATH: "karox/src:karox"}
         run: |
           pip install -q ./karox pytest
-          for run in "trap new" "plain new" "plain old" "trap new" "trap old" "plain new"; do echo "=== $run"; timeout 900 python -X utf8 scripts/later_probe.py $run || echo "RESULT $run FAILED"; done
+          for run in "trap new" "plain new" "trap new" "plain new"; do echo "=== $run"; timeout 900 python -X utf8 scripts/later_probe.py $run || echo "RESULT $run FAILED"; done
