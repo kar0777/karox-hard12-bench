@@ -10,3 +10,5 @@ follow the task text with the remark that the reviewer can be wrong. The other 1
 gain in solved tasks is G = 0.30 * R/12 - 0.70 * B/18.
 **Rule, read once.** GO (build the mode, then a trial of the whole with a real pair of models) if G >= +0.05. NO-GO for the review form if G <= 0. Between: no build on this evidence alone.
 **Limits known before.** 30 patches, one attempt: G has an error of about 0.06. No arm without findings: a second look without them failed here in every form (D-032), so a gain is put down to the findings.
+
+Added 2027-01-01 before any trial: 18 of 19 are graded as recorded without a model; sqllineage-863 did not build, because the build itself changes package-lock.json, which is now left out of the patch.

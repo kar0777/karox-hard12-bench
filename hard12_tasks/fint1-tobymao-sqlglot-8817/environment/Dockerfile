@@ -16,7 +16,7 @@ RUN cd /testbed \
  && test "$(git rev-list --all | wc -l)" = "1" \
  && test "$(git rev-parse HEAD)" = "3cca3ea47592c84b23636aff196ca0bbaf4f1905"
 COPY prior.diff /opt/prior.diff
-RUN cd /testbed && git apply --whitespace=nowarn /opt/prior.diff && rm /opt/prior.diff
+RUN cd /testbed && git apply --whitespace=nowarn --exclude='*package-lock.json' /opt/prior.diff && rm /opt/prior.diff
 COPY karo_relay.py /opt/karo_relay.py
 COPY entrypoint.sh /opt/entrypoint.sh
 RUN chmod +x /opt/entrypoint.sh

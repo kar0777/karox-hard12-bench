@@ -28,7 +28,7 @@ for k, d in sorted(P.items()):
     shutil.copy(diff, dst / 'environment/prior.diff')
     df = (dst / 'environment/Dockerfile').read_text(encoding='utf8'); mark = 'COPY karo_relay.py'
     assert df.count(mark) == 1, old
-    df = df.replace(mark, 'COPY prior.diff /opt/prior.diff\nRUN cd /testbed && git apply --whitespace=nowarn /opt/prior.diff && rm /opt/prior.diff\n' + mark)
+    df = df.replace(mark, 'COPY prior.diff /opt/prior.diff\nRUN cd /testbed && git apply --whitespace=nowarn --exclude='*package-lock.json' /opt/prior.diff && rm /opt/prior.diff\n' + mark)
     (dst / 'environment/Dockerfile').write_text(df, encoding='utf8', newline='\n')
     t = (dst / 'instruction.md').read_text(encoding='utf8')
     (dst / 'instruction.md').write_text(t.rstrip() + NOTE.format(faults='\n'.join('- ' + str(x) for x in d['faults'])), encoding='utf8', newline='\n')

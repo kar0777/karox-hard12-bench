@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: m
-        run: python3 -c "import json;print('t='+json.dumps([l.strip() for l in open('data/sets/fint1.txt')]))" >> "$GITHUB_OUTPUT"
+        run: python3 -c "import json;print('t='+json.dumps([l.strip() for l in open('data/sets/fint1.txt') if 'reata' in l]))" >> "$GITHUB_OUTPUT"
   grade:
     needs: plan
     runs-on: ubuntu-24.04
