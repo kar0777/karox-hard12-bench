@@ -1,0 +1,41 @@
+# Does Karo Glimmer 30B (its own Windows program) work with karox local at all? No graphics card here.
+name: glimmer
+on:
+  push:
+    paths: [.github/workflows/glimmer.yml]
+jobs:
+  cpu:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults: {run: {shell: bash}}
+    env: {PYTHONUTF8: "1", HF_HUB_DISABLE_PROGRESS_BARS: "1"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Package
+        run: |
+          uv tool install -q --python 3.12 wheels/karox6-6.0.0b13.dev13-py3-none-any.whl
+          df -h /d /c | cat
+          uvx --from huggingface_hub hf download Karo-Gore/Muse-Glimmer-1.5-30B-6GB-GGUF --include "windows/*" --local-dir /d/g > /dev/null
+          cd /d/g/windows && ls -la && sha256sum *.gguf *.exe && cat SHA256.txt
+      - name: Speed on the processor
+        run: |
+          cd /d/g/windows
+          timeout 600 ./llama-bench.exe --list-devices 2>&1 | tail -5
+          timeout 900 ./llama-bench.exe -m Karo-Glimmer-30B.gguf -ngl 0 -p 64 -n 8 -r 1 2>&1 | tail -15 || echo "exit $?"
+      - name: Server and one fix
+        run: |
+          cd /d/g/windows
+          (./llama-server.exe -m Karo-Glimmer-30B.gguf --lora Karo-Glimmer-30B-adapter.gguf -ngl 0 -fit off -np 1 -cram 0 --host 127.0.0.1 --port 8080 -c 32768 --temp 0.7 --top-k 64 --top-p 0.95 --min-p 0.05 --reasoning-budget 8000 --chat-template-kwargs '{"reasoning_effort":"medium"}' > /d/serve.log 2>&1 &)
+          for i in $(seq 120); do curl -s http://127.0.0.1:8080/health | grep -q ok && break; sleep 2; done; curl -s http://127.0.0.1:8080/health; echo
+          tail -15 /d/serve.log
+          mkdir -p /d/p && cd /d/p && git init -q
+          printf 'def add(a, b):\n    return a - b\n\n\ndef mean(values):\n    return add(sum(values), 0) / (len(values) - 1)\n' > calc.py
+          printf 'from calc import add, mean\n\n\ndef test_add():\n    assert add(2, 3) == 5\n\n\ndef test_mean():\n    assert mean([1, 2, 3]) == 2\n' > test_calc.py
+          git add -A; git -c user.name=t -c user.email=t@t commit -qm x
+          karox local run --max-seconds 3000 "test_calc.py fails. Fix calc.py." < /dev/null || echo "exit $?"
+          git diff
+          python -c "import test_calc as t; t.test_add(); t.test_mean(); print('TESTS OK')" || true
+          cat ~/.karox6/sessions/*/session.jsonl | grep -oE '"(input_tokens|cached_tokens|output_tokens|ttft_s)": [0-9.]+' | paste -sd' ' | head -c 3000
+      - if: always()
+        run: tail -40 /d/serve.log
