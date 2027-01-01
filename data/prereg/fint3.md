@@ -11,3 +11,7 @@ fint1 (Gemini Neon), so a difference to fint1 is not the packing alone.
 **Rule, read once.** GO (build fint with this review) if G >= +0.05 and the review costs at most $0.15 a task at list prices (tokens of issue, pack and instructions, answer with thinking estimated at 4,000).
 NO-GO if G <= 0. Between: open, no build on this evidence alone.
 **Limits known before.** 30 patches, error of G about 0.06. A GO allows an optional mode and then a paid comparison of a real pair, which needs the user's yes.
+
+Added 2027-01-01 after the reviews, before any repair: one reviewer wrote the verdicts of R07 and R08 under each other's number (the files named in the faults are in the other pack); they were swapped back.
+What the reviewers opened was checked in their records: only issue.md and pack.txt. Faults in 9 of 12 failed and 6 of 18 solved patches (fint1's reviewer, who had the whole project: 10 and 9).
+AUC of p_correct 0.81 (escal2 with the whole project 0.72, escal1 with the patch alone 0.66 and 0.72). Price of a review: 7,800 tokens in on average, so $0.11 (Opus 5.6) or $0.06 (Sonnet 5.6) with 4,000 tokens out.

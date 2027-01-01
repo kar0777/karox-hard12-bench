@@ -33,3 +33,4 @@ jobs:
           got = open('logs/verifier/reward.txt').read().strip() == '1'
           print('RESULT', n, 'recorded', want, 'graded', got, 'same' if want == got else 'DIFFERENT')
           P
+# fint3
