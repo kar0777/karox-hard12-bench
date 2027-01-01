@@ -1,4 +1,4 @@
-# What Ollama says about the memory of these machines (KaroX chooses its window from it).
+# Why KaroX took a window of 16,384 in 8 of 14 runs of local1: its own choice, traced.
 name: localdiag
 on:
   push:
@@ -8,16 +8,41 @@ jobs:
   diag:
     strategy:
       fail-fast: false
-      matrix: {n: [1, 2, 3, 4]}
+      matrix: {n: [1, 2, 3, 4, 5, 6]}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: wheels}
       - run: |
-          curl -fsSL https://ollama.com/install.sh | sh >/dev/null 2>&1 || true
-          sleep 3; lscpu | grep "Model name"; free -m | head -2; lspci | grep -i "vga\|3d\|display" || true
-          ollama pull qwen3.5:4b >/dev/null 2>&1
-          for c in 65536 32768 16384; do
-            curl -s localhost:11434/api/generate -d "{\"model\":\"qwen3.5:4b\",\"options\":{\"num_ctx\":$c},\"stream\":false}" | cut -c1-300; echo
-            curl -s localhost:11434/api/ps; echo; free -m | sed -n 2p
-          done
-          sudo journalctl -u ollama --no-pager | grep -i "compute\|vram\|memory\|offload\|vulkan" | tail -30
+          curl -fsSL https://ollama.com/install.sh | OLLAMA_VERSION=0.40.26 sh >/dev/null 2>&1 || true
+          sudo mkdir -p /etc/systemd/system/ollama.service.d
+          printf '[Service]\nEnvironment="OLLAMA_NUM_PARALLEL=1"\nEnvironment="OLLAMA_CONTEXT_LENGTH=65536"\n' | sudo tee /etc/systemd/system/ollama.service.d/o.conf >/dev/null
+          sudo systemctl daemon-reload; sudo systemctl restart ollama; sleep 3
+          ollama pull qwen3.5:4b >/dev/null 2>&1; lscpu | grep "Model name"
+          pip install -q wheels/karox6-6.0.0b13.dev1-py3-none-any.whl
+          cat > t.py <<'PY'
+          import asyncio, json, time, httpx
+          from karox6.providers import ollama as o
+          R = "http://127.0.0.1:11434"; real = o._post
+          async def traced(http, root, path, body):
+              t = time.time()
+              try: out = await real(http, root, path, body)
+              except Exception as e: print("  FAILED", body.get("options"), type(e).__name__, str(e)[:400], round(time.time()-t, 1)); raise
+              if path != "/api/show": print("  loaded", body.get("options"), str(out)[:120], round(time.time()-t, 1))
+              return out
+          o._post = traced
+          async def main():
+              async with httpx.AsyncClient(timeout=600) as h:
+                  for n in range(8):
+                      if n % 2:
+                          body = {"model": "qwen3.5:4b", "messages": [{"role": "user", "content": "word " * 4000 + "Say hi."}], "max_tokens": 20}
+                          print("  /v1", (await h.post(R + "/v1/chat/completions", json=body)).status_code)
+                      for m in (await h.get(R + "/api/ps")).json()["models"]: await h.post(R + "/api/generate", json={"model": m["name"], "keep_alive": 0})
+                      while (await h.get(R + "/api/ps")).json()["models"]: await asyncio.sleep(.3)
+                      print(n, (await o.prepare(h, R, "qwen3.5:4b", None)).window, flush=True)
+                      print("  ps", [(m["context_length"], m["size"], m["size_vram"]) for m in (await h.get(R + "/api/ps")).json()["models"]])
+          asyncio.run(main())
+          PY
+          python t.py; free -m | sed -n 2p
+          sudo journalctl -u ollama --no-pager | grep -i "level=\(warn\|error\)\|system memory\|requires" | tail -20
