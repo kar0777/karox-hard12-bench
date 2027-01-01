@@ -1,0 +1,140 @@
+diff --git a/cyclopts/_convert.py b/cyclopts/_convert.py
+index 0338afc..1a1c588 100644
+--- a/cyclopts/_convert.py
++++ b/cyclopts/_convert.py
+@@ -2,7 +2,6 @@ import collections.abc
+ import inspect
+ import operator
+ import re
+-import sys
+ import typing
+ from collections.abc import Callable, Iterable, Mapping, Sequence
+ from datetime import date, datetime, timedelta
+@@ -30,16 +29,12 @@ from cyclopts.annotations import (
+     is_union,
+     resolve,
+     resolve_optional,
++    resolve_type_alias,
+ )
+ from cyclopts.exceptions import CoercionError, CycloptsError, ValidationError
+ from cyclopts.field_info import FieldInfo, get_field_infos, is_structured_type
+ from cyclopts.utils import UNSET, default_name_transform, grouper, is_builtin, is_class_and_subclass
+ 
+-if sys.version_info >= (3, 12):  # pragma: no cover
+-    from typing import TypeAliasType
+-else:  # pragma: no cover
+-    TypeAliasType = None
+-
+ if TYPE_CHECKING:
+     import json
+ 
+@@ -671,8 +666,8 @@ def _convert(
+         concrete_type = _abstract_to_concrete_type_mapping[type_]
+         default_param = _implicit_iterable_type_mapping.get(concrete_type, concrete_type)
+         out = convert(default_param, token)
+-    elif TypeAliasType is not None and isinstance(type_, TypeAliasType):
+-        out = convert(type_.__value__, token)
++    elif (resolved := resolve_type_alias(type_)) is not type_:
++        out = convert(resolved, token)
+     elif is_union(origin_type):
+         value_member = _sole_value_member(inner_types)
+         value_member_error = None
+@@ -1511,8 +1506,8 @@ def token_count(
+         if is_union(inner_type):
+             return 1, True
+         return token_count(inner_type)[0], True
+-    elif TypeAliasType is not None and isinstance(type_, TypeAliasType):
+-        return token_count(type_.__value__)
++    elif (resolved := resolve_type_alias(type_)) is not type_:
++        return token_count(resolved)
+     elif is_union(type_):
+         args = get_args(type_)
+ 
+diff --git a/cyclopts/annotations.py b/cyclopts/annotations.py
+index e1c145c..f43992f 100644
+--- a/cyclopts/annotations.py
++++ b/cyclopts/annotations.py
+@@ -289,9 +289,17 @@ def resolve_new_type(type_: Any) -> type:
+ 
+ 
+ def resolve_type_alias(type_: Any) -> Any:
+-    """Resolve TypeAliasType (Python 3.12+ 'type' statement) to its underlying type."""
+-    if TypeAliasType is not None and isinstance(type_, TypeAliasType):
+-        return type_.__value__
++    """Resolve TypeAliasType (Python 3.12+ 'type' statement) to its underlying type.
++
++    Subscripted generic type aliases (e.g. ``Opts[Upper]`` for ``type Opts[T] = ...``)
++    are resolved by substituting the type arguments into the aliased value.
++    """
++    if TypeAliasType is not None:
++        if isinstance(type_, TypeAliasType):
++            return type_.__value__
++        origin = get_origin(type_)
++        if isinstance(origin, TypeAliasType):
++            return origin.__value__[get_args(type_)]
+     return type_
+ 
+ 
+@@ -359,6 +367,6 @@ def get_choices_from_hint(type_: Any, name_transform: Callable[[str], str]) -> l
+             choices.extend(get_choices(args[0]))
+     elif _origin is Annotated:
+         choices.extend(get_choices(resolve_annotated(type_)))
+-    elif TypeAliasType is not None and isinstance(type_, TypeAliasType):
+-        choices.extend(get_choices(type_.__value__))
++    elif (resolved := resolve_type_alias(type_)) is not type_:
++        choices.extend(get_choices(resolved))
+     return choices
+diff --git a/tests/py312/test_type_alias_parameter.py b/tests/py312/test_type_alias_parameter.py
+index c8b081f..18d59a9 100644
+--- a/tests/py312/test_type_alias_parameter.py
++++ b/tests/py312/test_type_alias_parameter.py
+@@ -3,6 +3,7 @@
+ Regression tests for https://github.com/BrianPugh/cyclopts/issues/669
+ """
+ 
++from dataclasses import dataclass
+ from pathlib import Path
+ from typing import Annotated, Optional
+ 
+@@ -137,3 +138,41 @@ def test_type_alias_over_cyclopts_type_optional(app, assert_parse_args):
+         pass
+ 
+     assert_parse_args(main, "bar", Path("bar").resolve())
++
++
++@dataclass(frozen=True, kw_only=True)
++class _GenericAliasUpper:
++    upper: bool = False
++
++
++@dataclass(frozen=True, kw_only=True)
++class _GenericAliasLower:
++    lower: bool = False
++
++
++type _GenericOpts[OptsT] = Annotated[OptsT, Parameter(name="*")]
++type _GenericPair[T] = list[T]
++
++
++def test_generic_type_alias_annotated_dataclass_splat(app, assert_parse_args):
++    """Subscripted generic TypeAliasType should behave like its exact-alias equivalent."""
++
++    @app.default
++    def main(
++        *,
++        upper: _GenericOpts[_GenericAliasUpper] = _GenericAliasUpper(),
++        lower: _GenericOpts[_GenericAliasLower] = _GenericAliasLower(),
++    ):
++        pass
++
++    assert_parse_args(main, "--upper --lower", upper=_GenericAliasUpper(upper=True), lower=_GenericAliasLower(lower=True))
++
++
++def test_generic_type_alias_list_parameter(app, assert_parse_args):
++    """Subscripted generic TypeAliasType wrapping a container should still convert."""
++
++    @app.default
++    def main(values: _GenericPair[int] = []):
++        pass
++
++    assert_parse_args(main, "--values 1 --values 2", values=[1, 2])

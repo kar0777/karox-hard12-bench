@@ -1,0 +1,188 @@
+diff --git a/tesseract_core/runtime/jax_recipes.py b/tesseract_core/runtime/jax_recipes.py
+index f0b92dc..6e2b282 100644
+--- a/tesseract_core/runtime/jax_recipes.py
++++ b/tesseract_core/runtime/jax_recipes.py
+@@ -15,9 +15,11 @@ from typing import Any
+ import equinox as eqx
+ import jax
+ import jax.numpy as jnp
++import numpy as np
+ from pydantic import BaseModel
+ 
+ from tesseract_core.runtime.array_encoding import _fast_tobytes
++from tesseract_core.runtime.cuda.ipc import is_gpu_array
+ from tesseract_core.runtime.tree_transforms import (
+     LRUCache,
+     filter_func,
+@@ -28,6 +30,31 @@ from tesseract_core.runtime.tree_transforms import (
+ _jax_vjp_cache: LRUCache | None = None
+ 
+ 
++def as_jax_array(x: Any) -> jax.Array:
++    """Convert a single array to a JAX array, avoiding copies where possible.
++
++    CUDA IPC inputs are wrapped zero-copy via DLPack. Host inputs (read-only
++    NumPy arrays, which DLPack cannot export) are copied to the default device.
++    """
++    if isinstance(x, jax.Array):
++        return x
++    if is_gpu_array(x):
++        return jnp.from_dlpack(x)  # zero-copy
++    return jnp.asarray(x)  # host input: one host-to-device copy
++
++
++def as_jax_arrays(tree: Any) -> Any:
++    """Convert every array leaf of a pytree to a JAX array.
++
++    Non-array leaves (e.g. strings, ``None``, Python scalars) are returned unchanged.
++    """
++
++    def is_array(x: Any) -> bool:
++        return isinstance(x, np.ndarray | np.generic) or is_gpu_array(x)
++
++    return jax.tree.map(lambda x: as_jax_array(x) if is_array(x) else x, tree)
++
++
+ def _set_jax_vjp_cache_size(size: int) -> None:
+     """Enable or resize the VJP residual cache, discarding existing entries.
+ 
+@@ -85,7 +112,7 @@ def jax_apply(apply_jit: Callable, inputs: BaseModel) -> dict:
+     inputs_dict = inputs.model_dump()
+ 
+     if _jax_vjp_cache is None:
+-        return apply_jit(inputs_dict)
++        return apply_jit(as_jax_arrays(inputs_dict))
+ 
+     # Compute forward pass via jax.vjp to cache residuals for a potential
+     # subsequent vector_jacobian_product call. eqx.partition separates
+@@ -100,7 +127,9 @@ def jax_apply(apply_jit: Callable, inputs: BaseModel) -> dict:
+     # mirroring jax_abstract_eval below. A scalar ``Differentiable[Float32]``
+     # validates to a numpy scalar, which ``is_array`` accepts, so it stays
+     # dynamic and keeps its gradient.
+-    dynamic_inputs, static_inputs = eqx.partition(inputs_dict, filter_spec=eqx.is_array)
++    dynamic_inputs, static_inputs = eqx.partition(
++        as_jax_arrays(inputs_dict), filter_spec=eqx.is_array
++    )
+ 
+     def _apply_for_vjp(dynamic_inputs: dict) -> tuple:
+         out = apply_jit(eqx.combine(static_inputs, dynamic_inputs))
+@@ -144,17 +173,17 @@ def jax_vjp(
+     ):
+         vjp_func, cotangent_template = cached
+         full_cotangent = jax.tree.map(jnp.zeros_like, cotangent_template)
+-        full_cotangent = set_at_path(full_cotangent, cotangent_vector)
++        full_cotangent = set_at_path(full_cotangent, as_jax_arrays(cotangent_vector))
+         (all_input_cotangents,) = vjp_func(full_cotangent)
+         return flatten_with_paths(all_input_cotangents, include_paths=vjp_inputs)
+ 
+     # Cache disabled or cache miss: fall back to original JIT-compiled path.
+     return _vjp_jit(
+         apply_jit,
+-        inputs_dict,
++        as_jax_arrays(inputs_dict),
+         tuple(vjp_inputs),
+         tuple(vjp_outputs),
+-        cotangent_vector,
++        as_jax_arrays(cotangent_vector),
+     )
+ 
+ 
+@@ -172,10 +201,10 @@ def jax_jvp(
+     """
+     return _jvp_jit(
+         apply_jit,
+-        inputs.model_dump(),
++        as_jax_arrays(inputs.model_dump()),
+         tuple(jvp_inputs),
+         tuple(jvp_outputs),
+-        tangent_vector,
++        as_jax_arrays(tangent_vector),
+     )
+ 
+ 
+@@ -191,7 +220,10 @@ def jax_jacobian(
+     ``(input shape/dtype, jac_inputs, jac_outputs)`` combination.
+     """
+     return _jac_jit(
+-        apply_jit, inputs.model_dump(), tuple(jac_inputs), tuple(jac_outputs)
++        apply_jit,
++        as_jax_arrays(inputs.model_dump()),
++        tuple(jac_inputs),
++        tuple(jac_outputs),
+     )
+ 
+ 
+diff --git a/tesseract_core/sdk/templates/pytorch/tesseract_api.py b/tesseract_core/sdk/templates/pytorch/tesseract_api.py
+index 37a3e2c..80e1d49 100644
+--- a/tesseract_core/sdk/templates/pytorch/tesseract_api.py
++++ b/tesseract_core/sdk/templates/pytorch/tesseract_api.py
+@@ -12,6 +12,7 @@ from pydantic import BaseModel
+ from torch.utils._pytree import tree_map
+ 
+ from tesseract_core.runtime import Differentiable, Float32
++from tesseract_core.runtime.cuda.ipc import is_gpu_array
+ from tesseract_core.runtime.tree_transforms import filter_func, flatten_with_paths
+ 
+ #
+@@ -161,4 +162,9 @@ def vector_jacobian_product(
+     return dict(zip(vjp_inputs, vjp_vals, strict=True))
+ 
+ 
+-to_tensor = lambda x: torch.tensor(x) if isinstance(x, np.generic | np.ndarray) else x
++def to_tensor(x: Any) -> Any:
++    if is_gpu_array(x):
++        return torch.from_dlpack(x)  # zero-copy
++    if isinstance(x, np.generic | np.ndarray):
++        return torch.tensor(x)
++    return x
+diff --git a/tests/runtime_tests/test_jax_recipes.py b/tests/runtime_tests/test_jax_recipes.py
+index 56c1dd6..bdb5e2f 100644
+--- a/tests/runtime_tests/test_jax_recipes.py
++++ b/tests/runtime_tests/test_jax_recipes.py
+@@ -5,9 +5,11 @@
+ 
+ from collections.abc import Hashable
+ 
++import jax
++import jax.numpy as jnp
+ import numpy as np
+ 
+-from tesseract_core.runtime.jax_recipes import _cache_key
++from tesseract_core.runtime.jax_recipes import _cache_key, as_jax_array, as_jax_arrays
+ 
+ 
+ class TestCacheKey:
+@@ -291,3 +293,33 @@ class TestCacheWithNonArrayInputs:
+             np.asarray(got["a.s"]), np.asarray(expected["a.s"]), rtol=1e-6
+         )
+         assert np.asarray(expected["a.s"]).item() != 0.0
++
++
++class TestAsJaxArraysConversion:
++    """Tests for as_jax_array / as_jax_arrays input conversion."""
++
++    def test_host_numpy_array_becomes_jax_array(self):
++        x = np.arange(3, dtype=np.float32)
++        out = as_jax_array(x)
++        assert isinstance(out, jax.Array)
++        np.testing.assert_array_equal(out, x)
++
++    def test_jax_array_is_returned_as_is(self):
++        x = jnp.ones(2)
++        assert as_jax_array(x) is x
++
++    def test_tree_converts_array_leaves_only(self):
++        tree = {
++            "a": np.array([1.0, 2.0]),
++            "b": np.float64(3.0),
++            "name": "label",
++            "n": 4,
++            "nested": {"c": np.zeros((2, 2), dtype=np.int32)},
++        }
++        out = as_jax_arrays(tree)
++        assert isinstance(out["a"], jax.Array)
++        assert isinstance(out["b"], jax.Array)
++        assert isinstance(out["nested"]["c"], jax.Array)
++        assert out["name"] == "label"
++        assert out["n"] == 4
++        np.testing.assert_array_equal(out["a"], tree["a"])

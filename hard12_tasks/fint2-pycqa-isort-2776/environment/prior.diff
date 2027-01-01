@@ -1,0 +1,57 @@
+diff --git a/isort/output.py b/isort/output.py
+index 0b0729b..d148b7b 100644
+--- a/isort/output.py
++++ b/isort/output.py
+@@ -395,6 +395,26 @@ def _build_as_imports(
+                 removed=config.ignore_comments,
+                 comment_prefix=config.comment_prefix,
+             )
++            if (
++                len(lines) == 1
++                and opening_comment
++                and len(lines[0]) + len(opening_comment) > config.line_length
++            ):
++                # The import fits on its own, but not together with the opening-line
++                # comment. Wrap it again so the comment stays on the "import (" line
++                # without pushing that line past the configured line length.
++                output.append(
++                    wrap.import_statement(
++                        import_start,
++                        [as_import],
++                        comments=opening_line_comments
++                        + ([specific_comment] if specific_comment else []),
++                        line_separator=line_separator,
++                        config=config,
++                    )
++                )
++                straight_comments = []
++                continue
+             if opening_comment:
+                 lines[0] += opening_comment
+             output.append(line_separator.join(lines))
+diff --git a/tests/unit/test_regressions.py b/tests/unit/test_regressions.py
+index 8df7a2b..5822f0b 100644
+--- a/tests/unit/test_regressions.py
++++ b/tests/unit/test_regressions.py
+@@ -3228,3 +3228,21 @@ def test_grid_wrap_with_trailing_comma_keeps_a_dotted_from_import_valid(
+         )
+         == result
+     )
++
++
++def test_aliased_import_with_opening_noqa_comment_is_wrapped_within_line_length() -> None:
++    """An aliased import that only fits without its opening-line comment must be wrapped."""
++    to_sort = (
++        "from some.package.with_a_rather_long_module_name import SomeLongClassName as alias  "
++        "# noqa: N813\n"
++    )
++    expected = (
++        "from some.package.with_a_rather_long_module_name import (  # noqa: N813\n"
++        "    SomeLongClassName as alias,\n"
++        ")\n"
++    )
++    result = isort.code(to_sort, profile="black")
++
++    assert result == expected
++    assert max(len(line) for line in result.splitlines()) <= 88
++    assert isort.code(result, profile="black") == result

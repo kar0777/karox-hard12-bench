@@ -1,0 +1,104 @@
+diff --git a/pyfakefs/fake_path.py b/pyfakefs/fake_path.py
+index 2993b53..9081010 100644
+--- a/pyfakefs/fake_path.py
++++ b/pyfakefs/fake_path.py
+@@ -18,8 +18,11 @@ from __future__ import annotations
+ 
+ import errno
+ import functools
++import genericpath
+ import inspect
++import ntpath
+ import os
++import posixpath
+ import sys
+ from collections.abc import Callable
+ from stat import (
+@@ -79,6 +82,8 @@ class FakePathModule:
+         """
+         dir_list = [
+             "abspath",
++            "basename",
++            "commonpath",
+             "dirname",
+             "exists",
+             "expanduser",
+@@ -99,6 +104,7 @@ class FakePathModule:
+             "relpath",
+             "split",
+             "splitdrive",
++            "splitext",
+             "samefile",
+             "sameopenfile",
+         ]
+@@ -488,6 +494,28 @@ class FakePathModule:
+         """Returns the first part of the result of `split()`."""
+         return self.split(path)[0]
+ 
++    def basename(self, path: AnyStr) -> AnyStr:
++        """Returns the second part of the result of `split()`."""
++        return self.split(path)[1]
++
++    def splitext(self, path: AnyStr) -> tuple[AnyStr, AnyStr]:
++        """Split the extension from the path, using the path separators
++        of the fake filesystem."""
++        path = make_string_path(path)
++        sep = matching_string(path, self.filesystem.path_separator)
++        altsep = self.filesystem.alternative_path_separator
++        if altsep is not None:
++            altsep = matching_string(path, altsep)
++        extsep = matching_string(path, ".")
++        return genericpath._splitext(path, sep, altsep, extsep)
++
++    def commonpath(self, paths: Any) -> AnyStr:
++        """Return the longest common sub-path of the sequence of paths,
++        using the path rules of the fake filesystem."""
++        if self.filesystem.is_windows_fs:
++            return ntpath.commonpath(paths)
++        return posixpath.commonpath(paths)
++
+     def expanduser(self, path: AnyStr) -> AnyStr:
+         """Return the argument with an initial component of ~ or ~user
+         replaced by that user's home directory.
+diff --git a/pyfakefs/tests/fake_filesystem_test.py b/pyfakefs/tests/fake_filesystem_test.py
+index b0a3e6c..235434f 100644
+--- a/pyfakefs/tests/fake_filesystem_test.py
++++ b/pyfakefs/tests/fake_filesystem_test.py
+@@ -1605,6 +1605,37 @@ class SplitPathTest(PathManipulationTestBase):
+         self.assertEqual(("|a||b", "c"), self.filesystem.splitpath("|a||b||c"))
+ 
+ 
++class WindowsSimulatedPathFunctionsTest(TestCase):
++    """Tests basename, splitext and commonpath of os.path on a simulated
++    Windows filesystem, which must accept both '\\' and '/' as separators."""
++
++    def setUp(self):
++        self.filesystem = fake_filesystem.FakeFilesystem(path_separator="\\")
++        self.filesystem.alternative_path_separator = "/"
++        self.filesystem.is_windows_fs = True
++        self.path = fake_os.FakeOsModule(self.filesystem).path
++
++    def test_basename_with_mixed_separators(self):
++        self.assertEqual("t.x", self.path.basename("C:\\a/foo\\t.x"))
++        self.assertEqual("t.x", self.path.basename("C:\\a\\foo\\t.x"))
++        self.assertEqual("", self.path.basename("C:\\a\\foo\\"))
++
++    def test_splitext_with_dot_in_directory(self):
++        self.assertEqual(("C:\\a.b\\foo", ""), self.path.splitext("C:\\a.b\\foo"))
++        self.assertEqual(
++            ("C:\\a.b\\foo", ".x"), self.path.splitext("C:\\a.b\\foo.x")
++        )
++        self.assertEqual(("C:\\a\\.bashrc", ""), self.path.splitext("C:\\a\\.bashrc"))
++
++    def test_commonpath_with_mixed_separators(self):
++        self.assertEqual(
++            "C:\\a", self.path.commonpath(["C:\\a\\b", "C:/a\\c"])
++        )
++        self.assertEqual(
++            "c:\\A\\b", self.path.commonpath(["c:\\A\\b", "C:\\a\\B"])
++        )
++
++
+ class JoinPathTest(PathManipulationTestBase):
+     """Tests JoinPath (which mimics os.path.join) using | as path separator."""
+ 

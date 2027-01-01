@@ -1,0 +1,102 @@
+diff --git a/haystack/logging.py b/haystack/logging.py
+index d32af45..686c4eb 100644
+--- a/haystack/logging.py
++++ b/haystack/logging.py
+@@ -116,7 +116,7 @@ class PatchedLogger(typing.Protocol):
+         msg: str,
+         *,
+         _: Any = None,
+-        exc_info: Any = None,
++        exc_info: Any = True,
+         stack_info: Any = False,
+         stacklevel: int = 1,
+         **kwargs: Any,
+@@ -273,7 +273,6 @@ def getLogger(name: str) -> PatchedLogger:
+     logger.warning = patch_log_method_to_kwargs_only(logger.warning)  # type: ignore
+     logger.error = patch_log_method_to_kwargs_only(logger.error)  # type: ignore
+     logger.critical = patch_log_method_to_kwargs_only(logger.critical)  # type: ignore
+-    logger.exception = patch_log_method_to_kwargs_only(logger.exception)  # type: ignore
+     logger.fatal = patch_log_method_to_kwargs_only(logger.fatal)  # type: ignore
+     logger.log = patch_log_with_level_method_to_kwargs_only(logger.log)  # type: ignore
+ 
+diff --git a/test/test_logging.py b/test/test_logging.py
+index 15322a5..297c3ae 100644
+--- a/test/test_logging.py
++++ b/test/test_logging.py
+@@ -943,3 +943,76 @@ class TestFindCallerMatchesStructlog:
+ 
+         # ... and nothing must be written to stdout.
+         assert capsys.readouterr().out == ""
++
++
++class TestHaystackGetLoggerExceptionTraceback:
++    @staticmethod
++    def _raise_and_log(logger, **kwargs) -> None:
++        try:
++            raise ValueError("boom from haystack getLogger")
++        except ValueError:
++            logger.exception("Something failed", **kwargs)
++
++    def test_exception_includes_traceback_in_json(self, capfd: CaptureFixture) -> None:
++        haystack_logging.configure_logging(use_json=True)
++        logger = haystack_logging.getLogger("haystack.test_logging_exc_traceback_json")
++
++        self._raise_and_log(logger)
++
++        parsed_output = json.loads(capfd.readouterr().err)
++        assert parsed_output["event"] == "Something failed"
++        assert parsed_output["level"] == "error"
++        assert parsed_output["exception"][0]["exc_type"] == "ValueError"
++        assert parsed_output["exception"][0]["exc_value"] == "boom from haystack getLogger"
++
++    def test_exception_includes_traceback_in_console(self, capfd: CaptureFixture) -> None:
++        haystack_logging.configure_logging(use_json=False)
++        logger = haystack_logging.getLogger("haystack.test_logging_exc_traceback_console")
++
++        self._raise_and_log(logger)
++
++        output = capfd.readouterr().err
++        assert "Something failed" in output
++        assert "Traceback" in output
++        assert "boom from haystack getLogger" in output
++
++    def test_exception_respects_explicit_exc_info_false(self, capfd: CaptureFixture) -> None:
++        haystack_logging.configure_logging(use_json=True)
++        logger = haystack_logging.getLogger("haystack.test_logging_exc_traceback_false")
++
++        self._raise_and_log(logger, exc_info=False)
++
++        parsed_output = json.loads(capfd.readouterr().err)
++        assert parsed_output["event"] == "Something failed"
++        assert "exception" not in parsed_output
++
++    def test_exception_outside_except_block_has_no_traceback(self, caplog: LogCaptureFixture) -> None:
++        logger = haystack_logging.getLogger("haystack.test_logging_exc_traceback_outside")
++
++        with caplog.at_level(logging.ERROR):
++            logger.exception("No active exception")
++
++        # stdlib resolves `exc_info=True` to an empty exc_info tuple when no exception is being handled
++        assert caplog.records[0].exc_info == (None, None, None)
++
++    def test_other_levels_are_unchanged(self, caplog: LogCaptureFixture) -> None:
++        logger = haystack_logging.getLogger("haystack.test_logging_exc_traceback_levels")
++
++        with caplog.at_level(logging.DEBUG):
++            logger.error("an error")
++
++        assert caplog.records[0].exc_info is None
++
++    def test_stdlib_logger_with_same_name_gets_traceback(self, caplog: LogCaptureFixture) -> None:
++        name = "haystack.test_logging_exc_traceback_stdlib"
++        haystack_logging.getLogger(name)
++        stdlib_logger = logging.getLogger(name)
++
++        with caplog.at_level(logging.ERROR):
++            try:
++                raise ValueError("stdlib boom")
++            except ValueError:
++                stdlib_logger.exception("stdlib failed")
++
++        assert caplog.records[0].exc_info is not None
++        assert caplog.records[0].exc_info[0] is ValueError

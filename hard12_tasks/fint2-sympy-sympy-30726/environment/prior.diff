@@ -1,0 +1,31 @@
+diff --git a/sympy/polys/numberfields/basis.py b/sympy/polys/numberfields/basis.py
+index 18b2ebc..9b7fffc 100644
+--- a/sympy/polys/numberfields/basis.py
++++ b/sympy/polys/numberfields/basis.py
+@@ -218,7 +218,7 @@ def round_two(T, radicals=None):
+         #  Theory says only first m columns of the U//p*H term below are needed.
+         #  Could be slightly more efficient to use only those. Maybe `Submodule`
+         #  class should support a slice operator?
+-        H = H.add(U // p * H, hnf_modulus=D_modulus)
++        H = H.add(U // p * H, hnf_modulus=D_modulus * (p * H.denom) ** n)
+         if e <= m:
+             continue
+         # A second, and possibly more, enlargements for p will be needed.
+diff --git a/sympy/polys/numberfields/tests/test_basis.py b/sympy/polys/numberfields/tests/test_basis.py
+index 0d2738e..b499dd0 100644
+--- a/sympy/polys/numberfields/tests/test_basis.py
++++ b/sympy/polys/numberfields/tests/test_basis.py
+@@ -84,3 +84,13 @@ def test_AlgebraicField_integral_basis():
+     assert B1 == [1, S.Half + alpha/2]
+     assert B2 == [k.ext.field_element([1]),
+                   k.ext.field_element([S.Half, S.Half])]
++
++
++def test_round_two_multi_prime_enlargement_discriminant():
++    K = QQ.algebraic_field(sqrt(2), sqrt(5))
++    assert K.discriminant() == 1600
++    assert len(K.integral_basis()) == 4
++    K = QQ.algebraic_field(sqrt(2), sqrt(3), sqrt(5))
++    assert K.discriminant() == 3317760000
++    K = QQ.algebraic_field(sqrt(3), sqrt(5))
++    assert K.discriminant() == 3600

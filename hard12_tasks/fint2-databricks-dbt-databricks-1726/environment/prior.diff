@@ -1,0 +1,90 @@
+diff --git a/dbt/adapters/databricks/column.py b/dbt/adapters/databricks/column.py
+index 6aa32e9..0f5e69c 100644
+--- a/dbt/adapters/databricks/column.py
++++ b/dbt/adapters/databricks/column.py
+@@ -1,4 +1,5 @@
+ import json
++import re
+ from dataclasses import dataclass
+ from typing import Any, ClassVar, Optional
+ 
+@@ -139,6 +140,36 @@ class DatabricksColumn(SparkColumn):
+     def data_type(self) -> str:
+         return self.translate_type(self.dtype)
+ 
++    @property
++    def _base_type_name(self) -> str:
++        """The bare type name, e.g. 'decimal' for 'decimal(10,2)' and 'array' for 'array<int>'."""
++        match = re.match(r"\s*([a-z0-9_]+)", self.dtype.lower())
++        return match.group(1) if match else ""
++
++    def is_string(self) -> bool:
++        return self._base_type_name in ("string", "varchar", "char")
++
++    def is_integer(self) -> bool:
++        return self._base_type_name in (
++            "tinyint",
++            "byte",
++            "smallint",
++            "short",
++            "int",
++            "integer",
++            "bigint",
++            "long",
++        )
++
++    def is_float(self) -> bool:
++        return self._base_type_name in ("float", "real", "double")
++
++    def is_numeric(self) -> bool:
++        return self._base_type_name in ("decimal", "dec", "numeric")
++
++    def is_number(self) -> bool:
++        return any([self.is_integer(), self.is_numeric(), self.is_float()])
++
+     @property
+     def quoted(self) -> str:
+         """Return the properly quoted column name.
+diff --git a/tests/unit/test_column.py b/tests/unit/test_column.py
+index 7c8ea6e..0ae9210 100644
+--- a/tests/unit/test_column.py
++++ b/tests/unit/test_column.py
+@@ -290,3 +290,38 @@ class TestDatabricksColumn:
+             type_info = {"name": type_name}
+             result = DatabricksColumn._parse_type_from_json(type_info)
+             assert result == type_name
++
++
++class TestDatabricksColumnTypeChecks:
++    @pytest.mark.parametrize("dtype", ["string", "STRING", "varchar(10)", "char(3)"])
++    def test_is_string(self, dtype):
++        column = DatabricksColumn.create("name", dtype)
++        assert column.is_string()
++        assert not column.is_number()
++
++    @pytest.mark.parametrize("dtype", ["int", "bigint", "long", "smallint", "tinyint"])
++    def test_is_integer_is_number(self, dtype):
++        column = DatabricksColumn.create("id", dtype)
++        assert column.is_integer()
++        assert column.is_number()
++        assert not column.is_string()
++
++    @pytest.mark.parametrize("dtype", ["float", "double", "real"])
++    def test_is_float_is_number(self, dtype):
++        column = DatabricksColumn.create("amount", dtype)
++        assert column.is_float()
++        assert column.is_number()
++        assert not column.is_numeric()
++
++    @pytest.mark.parametrize("dtype", ["decimal", "decimal(10,2)", "DECIMAL(5, 2)"])
++    def test_is_numeric_is_number(self, dtype):
++        column = DatabricksColumn.create("price", dtype)
++        assert column.is_numeric()
++        assert column.is_number()
++        assert not column.is_float()
++
++    @pytest.mark.parametrize("dtype", ["boolean", "date", "timestamp", "array<string>"])
++    def test_other_types_are_not_classified(self, dtype):
++        column = DatabricksColumn.create("other", dtype)
++        assert not column.is_string()
++        assert not column.is_number()

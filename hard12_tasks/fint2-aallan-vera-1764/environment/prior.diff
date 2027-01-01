@@ -1,0 +1,79 @@
+diff --git a/tests/test_tester.py b/tests/test_tester.py
+index d1db470..b012b07 100644
+--- a/tests/test_tester.py
++++ b/tests/test_tester.py
+@@ -2,6 +2,8 @@
+ 
+ from __future__ import annotations
+ 
++import pytest
++
+ from vera.tester import TestResult, FunctionTestResult
+ from tests import pipeline
+ 
+@@ -373,6 +375,40 @@ public fn nat_fn(@Nat -> @Nat)
+ # =====================================================================
+ 
+ 
++class TestTrialArgumentLabels:
++    """A trial's arguments are labelled in De Bruijn order: `@T.0` is the
++    most recently bound `T`, the last parameter of that type."""
++
++    def test_same_type_parameters_labelled_from_the_right(
++        self, monkeypatch: pytest.MonkeyPatch,
++    ) -> None:
++        from vera import ast, codegen
++        from vera.naming import EMPTY_ALIAS_ENV
++        from vera.tester import _run_trials
++
++        source = """\
++public fn pair(@Nat, @Nat -> @Int)
++  requires(@Nat.1 <= 0 && @Nat.0 >= 5 && @Nat.0 <= 9)
++  ensures(true)
++  effects(pure)
++{
++  0
++}
++"""
++        program = pipeline.parse(source).program
++        decl = next(tld.decl for tld in program.declarations
++                    if isinstance(tld.decl, ast.FnDecl)
++                    and tld.decl.name == "pair")
++
++        def fake_execute(*_args: object, **_kwargs: object) -> None:
++            raise RuntimeError("contract failed")
++
++        monkeypatch.setattr(codegen, "execute", fake_execute)
++        results = _run_trials(
++            None, "pair", [[0, 5]], [], decl, EMPTY_ALIAS_ENV)
++        assert [t.args for t in results] == [{"@Nat.1": 0, "@Nat.0": 5}]
++
++
+ class TestFnFilter:
+     """The fn_name parameter should filter to a single function."""
+ 
+diff --git a/vera/tester.py b/vera/tester.py
+index c65c3dc..57cd15e 100644
+--- a/vera/tester.py
++++ b/vera/tester.py
+@@ -2277,13 +2277,14 @@ def _run_trials(
+     results: list[TrialResult] = []
+     for args in inputs:
+         # Build descriptive arg dict
++        # De Bruijn order: `@T.0` is the most recently bound `T`, the last
++        # parameter of that type, so each type counts from the right.
+         arg_dict: dict[str, int | float | str] = {}
+-        slot_counts: dict[str, int] = {}
+-        for param_te, val in zip(decl.params, args):
+-            tname = _type_expr_to_slot_name(param_te, scope)
+-            idx = slot_counts.get(tname, 0)
+-            arg_dict[f"@{tname}.{idx}"] = val
+-            slot_counts[tname] = idx + 1
++        tnames = [_type_expr_to_slot_name(param_te, scope)
++                  for param_te in decl.params]
++        for i, (tname, val) in enumerate(zip(tnames, args)):
++            later = sum(1 for t in tnames[i + 1:] if t == tname)
++            arg_dict[f"@{tname}.{later}"] = val
+ 
+         try:
+             if needs_raw:

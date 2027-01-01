@@ -1,0 +1,72 @@
+diff --git a/virtualizarr/manifests/indexing.py b/virtualizarr/manifests/indexing.py
+index 54d8104..2637016 100644
+--- a/virtualizarr/manifests/indexing.py
++++ b/virtualizarr/manifests/indexing.py
+@@ -551,8 +551,8 @@ def _shift_manifest_byte_ranges(
+     Return a new ``ChunkManifest`` whose virtual chunk references point to a uniform
+     sub-range of each original chunk: ``offset += offset_delta`` and ``length = new_length``.
+ 
+-    Used by the uncompressed-axis-0 sub-chunk path, where every surviving chunk shares the
+-    same byte layout and therefore the same byte adjustment.
++    Used by the uncompressed sub-chunk path, where every surviving chunk (virtual or inlined)
++    shares the same byte layout and therefore the same byte adjustment.
+     """
+     new_offsets = cast(
+         "np.ndarray[Any, np.dtype[np.uint64]]",
+@@ -562,12 +562,16 @@ def _shift_manifest_byte_ranges(
+         "np.ndarray[Any, np.dtype[np.uint64]]",
+         np.full_like(manifest._lengths, np.uint64(new_length)),
+     )
+-    # paths and any inlined-chunk dict carry through unchanged: inlined chunks aren't
+-    # involved here (this path is only taken for uncompressed virtual references).
++    # Inlined chunks of an uncompressed array hold the same raw bytes as the chunk they
++    # would otherwise reference, so they receive the same trim as virtual references.
++    new_inlined = {
++        coords: data[offset_delta : offset_delta + new_length]
++        for coords, data in manifest._inlined.items()
++    }
+     return ChunkManifest.from_arrays(
+         paths=manifest._paths,
+         offsets=new_offsets,
+         lengths=new_lengths,
+-        inlined=dict(manifest._inlined),
++        inlined=new_inlined,
+         validate_paths=False,
+     )
+diff --git a/virtualizarr/tests/test_manifests/test_array.py b/virtualizarr/tests/test_manifests/test_array.py
+index 4679679..848f6bf 100644
+--- a/virtualizarr/tests/test_manifests/test_array.py
++++ b/virtualizarr/tests/test_manifests/test_array.py
+@@ -1547,6 +1547,32 @@ class TestSubChunkSlicingUncompressed:
+         with pytest.raises(SubChunkIndexingError, match="split individual chunks"):
+             marr[1:3, :]
+ 
++    def test_sub_chunk_slice_trims_inlined_chunk(self, array_v3_metadata):
++        # Inlined chunks of an uncompressed array hold raw bytes in the same layout as a
++        # virtual reference, so a sub-chunk slice must trim them as well.
++        data = np.arange(10, dtype="<i4")
++        metadata = array_v3_metadata(
++            shape=(10,),
++            chunks=(10,),
++            data_type=data.dtype,
++            codecs=[self.BYTES_CODEC],
++        )
++        manifest = ChunkManifest(
++            entries={
++                "0": {"path": "", "offset": 0, "length": 40, "data": data.tobytes()}
++            }
++        )
++        marr = ManifestArray(metadata=metadata, chunkmanifest=manifest)
++
++        sliced = marr[2:5]
++
++        assert sliced.shape == (3,)
++        assert sliced.manifest.dict()["0"]["data"] == data[2:5].tobytes()
++        np.testing.assert_array_equal(
++            np.frombuffer(sliced.manifest.dict()["0"]["data"], dtype="<i4"),
++            np.array([2, 3, 4], dtype="<i4"),
++        )
++
+ 
+ def test_to_xarray(array_v3_metadata):
+     chunks = (5, 10)

@@ -1,0 +1,282 @@
+{
+ "fint2-pypsa-pypsa-2117": {
+  "solved_before": true,
+  "p_correct": 80,
+  "faults": [
+   "Other piecewise paths like Slopes or efficiency may call add_piecewise_formulation elsewhere, and flattening a real MultiIndex could mismatch variables or heterogeneous masks across linopy versions."
+  ]
+ },
+ "fint2-databricks-dbt-databricks-1726": {
+  "solved_before": false,
+  "p_correct": 80,
+  "faults": [
+   "Overriding Column type checks without super() drops dbt-core aliases like text, character, character varying, float4, float8, and serial, which hidden tests may expect to remain true."
+  ]
+ },
+ "fint2-sympy-sympy-30699": {
+  "solved_before": true,
+  "p_correct": 86,
+  "faults": [
+   "Unseen rs_nth_root logic may mishandle rational QQ precision in helpers or prec <= 0 cases (e.g. negative n with prec=0, or non-unit constant term)."
+  ]
+ },
+ "fint2-aallan-vera-1764": {
+  "solved_before": true,
+  "p_correct": 92,
+  "faults": [
+   "Another unseen trial or counterexample formatting path in vera/tester.py may still label arguments left to right, or text output tests may expect a different key order."
+  ]
+ },
+ "fint2-a2aproject-a2a-python-1458": {
+  "solved_before": true,
+  "p_correct": 94,
+  "faults": [
+   "Another compat transport method or path parameter not visible in the diff might still interpolate an unquoted identifier."
+  ]
+ },
+ "fint2-crossgl-crosstl-3771": {
+  "solved_before": false,
+  "p_correct": 68,
+  "faults": [
+   "For unsigned-underlying enums (e.g. enum Wide : uint), emitting 0u produces invalid GLSL (int w = 0u;) because backends still emit int; self-typedef enums or assignments also miss."
+  ]
+ },
+ "fint2-pipecat-ai-pipecat-6198": {
+  "solved_before": true,
+  "p_correct": 88,
+  "faults": [
+   "Unseen control flow in _process_context or minor upstream PR review differences (such as pause_turn handling, dict stop_details, or log wording/event emission) could diverge from hidden tests."
+  ]
+ },
+ "fint2-brianpugh-cyclopts-1008": {
+  "solved_before": false,
+  "p_correct": 12,
+  "faults": [
+   "The nested-dict branch (elif dispatch_origin is dict) in _convert_entry still drops annotated_type_, so validators and converters on non-empty or CLI-JSON nested dict values never run."
+  ]
+ },
+ "fint2-sympy-sympy-30726": {
+  "solved_before": true,
+  "p_correct": 78,
+  "faults": [
+   "Subsequent enlargement steps in round_two below line 224 or other Submodule.add callers (unseen in diff) may also pass an unscaled hnf_modulus."
+  ]
+ },
+ "fint2-graphistry-pygraphistry-2255": {
+  "solved_before": true,
+  "p_correct": 74,
+  "faults": [
+   "Missed .isin() at hop.py:1118 or untouched modules like chain.py/predicates, or passing a non-Series domain (list, ndarray, Polars) to isin_ids where .isna() fails."
+  ]
+ },
+ "fint2-python-markdown-markdown-1685": {
+  "solved_before": true,
+  "p_correct": 85,
+  "faults": [
+   "A 2000-deep list still repeats O(size) parsing across ~200 levels, which may remain too slow under a tight timeout, or another list extension path may recurse."
+  ]
+ },
+ "fint2-vprusso-toqito-2004": {
+  "solved_before": true,
+  "p_correct": 90,
+  "faults": [
+   "Setting a ModuleType lacking the named attribute on channel_props raises AttributeError, or a hidden test expects another toqito subpackage or submodule attribute access."
+  ]
+ },
+ "fint2-agentscope-ai-qwenpaw-8512": {
+  "solved_before": false,
+  "p_correct": 45,
+  "faults": [
+   "Regex only matches lowercase 5xx, missing status_code=429/4xx (suggested in issue and used by sibling regex), case variants, and HTTP-400 upstream_error wrappers."
+  ]
+ },
+ "fint2-zauberzeug-nicegui-6372": {
+  "solved_before": true,
+  "p_correct": 45,
+  "faults": [
+   "Timer callbacks awaiting an inner @await_on_shutdown function are still cancelled, repeating timers hang direct teardown() without is_stopping, and client.py/events.py lose protection before first await."
+  ]
+ },
+ "fint2-microsoft-fabric-cicd-1165": {
+  "solved_before": false,
+  "p_correct": 86,
+  "faults": [
+   "Recursing into all dict values still scans parameters or request bodies if they contain activity-like dicts, and unseen code or tests may expect dpath or non-activity inputs."
+  ]
+ },
+ "fint2-pasteurlabs-tesseract-core-802": {
+  "solved_before": true,
+  "p_correct": 85,
+  "faults": [
+   "_cache_key still receives unconverted IpcDeviceArray when VJP cache is enabled, or Any may not be imported in the PyTorch template."
+  ]
+ },
+ "fint2-uxarray-uxarray-1875": {
+  "solved_before": false,
+  "p_correct": 82,
+  "faults": [
+   "Always accesses face_edge_connectivity even when slicing n_edge (failing on faceless grids or mutating uxgrid), and does not cover Grid.isel or subset paths."
+  ]
+ },
+ "fint2-python-markdown-markdown-1648": {
+  "solved_before": false,
+  "p_correct": 55,
+  "faults": [
+   "Regex inline_tag_re on cleandoc mishandles autolinks, tags inside earlier comments, > in attributes, or whitespace blank lines, and misses plain-paragraph or blank-line comments."
+  ]
+ },
+ "fint2-nesquena-hermes-webui-8417": {
+  "solved_before": false,
+  "p_correct": 88,
+  "faults": [
+   "Other insights queries or frontend views outside the modified block might still double-count cache reads or omit cache_write_tokens normalization."
+  ]
+ },
+ "fint2-zarr-developers-virtualizarr-1154": {
+  "solved_before": true,
+  "p_correct": 85,
+  "faults": [
+   "Inlined chunks still get non-zero offsets from _shift_manifest_byte_ranges, which could break manifest dict assertions or serialization, and another sub-chunk path might exist outside this helper."
+  ]
+ },
+ "fint2-deepset-ai-haystack-13189": {
+  "solved_before": false,
+  "p_correct": 94,
+  "faults": [
+   "Tests expecting logger.exception itself to be wrapped, or testing fatal/warn line numbers or custom loggers whose exception does not delegate to error, could fail."
+  ]
+ },
+ "fint2-pytest-dev-pyfakefs-1350": {
+  "solved_before": false,
+  "p_correct": 90,
+  "faults": [
+   "Unseen FakePathModule.split edge cases like drive-relative or UNC paths could diverge from ntpath.basename, or commonpath might ignore custom separator or case-sensitivity settings."
+  ]
+ },
+ "fint2-microsoft-fabric-cicd-1158": {
+  "solved_before": false,
+  "p_correct": 78,
+  "faults": [
+   "Only no-match preservation was added, not file-extension filtering, so a matching or wildcard find_key on a .py or .sql file parsing as YAML still corrupts it."
+  ]
+ },
+ "fint2-open-telemetry-opentelemetry-python-5650": {
+  "solved_before": true,
+  "p_correct": 94,
+  "faults": [
+   "Adding a required fourth parameter to _validate_arguments could break unseen direct callers, or an existing test might pass export_timeout_millis=0."
+  ]
+ },
+ "fint2-a2aproject-a2a-python-1424": {
+  "solved_before": true,
+  "p_correct": 75,
+  "faults": [
+   "Pagination fields (page_size, page_token) on ListTaskPushNotificationConfigsRequest are not passed as query params, and REST03Handler's actual response format was mocked rather than tested end-to-end."
+  ]
+ },
+ "fint2-conan-io-conan-20510": {
+  "solved_before": false,
+  "p_correct": 15,
+  "faults": [
+   "_is_expr returns True for single non-SPDX words like Proprietary, rejects valid GPL-2.0+ WITH expressions, and skips SPDX license ID validation."
+  ]
+ },
+ "fint2-graphistry-pygraphistry-2386": {
+  "solved_before": true,
+  "p_correct": 72,
+  "faults": [
+   "Unseen callers may rely on non-Series (e.g. Index/DataFrame), is_polars_series module check may still accept Polars DataFrames, and unrelated baseline counts were tightened."
+  ]
+ },
+ "fint2-vitalik-django-ninja-1817": {
+  "solved_before": true,
+  "p_correct": 90,
+  "faults": [
+   "Unseen DjangoGetter code around dict/mapping lookups or unusual alias strings (like underscore-prefixed or malformed template syntax) could behave unexpectedly on untested paths."
+  ]
+ },
+ "fint2-pycqa-isort-2776": {
+  "solved_before": true,
+  "p_correct": 83,
+  "faults": [
+   "Checking line_length ignores wrap_length, combining specific_comment onto the opening line may misplace or mishandle it, and continue could skip unseen loop cleanup."
+  ]
+ },
+ "fint2-sqlfluff-sqlfluff-8789": {
+  "solved_before": true,
+  "p_correct": 82,
+  "faults": [
+   "Private underscore macros in the same file are absent from macro_template.module, inline SQL macros remain unwrapped, and unseen jinja.py might have another DbtMacroWrapper site."
+  ]
+ },
+ "fint2-getmoto-moto-10409": {
+  "solved_before": false,
+  "p_correct": 5,
+  "faults": [
+   "The issue never specified the env var name; hidden tests likely expect a different setting name, moto config option, or default opt-in behavior than MOTO_SQS_ENFORCE_STRICT_PURGE."
+  ]
+ },
+ "fint2-tobymao-sqlglot-8817": {
+  "solved_before": false,
+  "p_correct": 45,
+  "faults": [
+   "input_type_preserved is checked at parse time via is_type(DATE), missing schema-annotated columns, TO_DATE/CURRENT_DATE, or nested DATE_TRUNC; TRUNC on TIMESTAMP also emits a redundant cast."
+  ]
+ },
+ "fint2-pypsa-pypsa-2189": {
+  "solved_before": false,
+  "p_correct": 88,
+  "faults": [
+   "Unseen lines in build_linexpr_from_weights or other MGA merges may still trigger Linopy v1 coordinate mismatches on time-varying or subset weights."
+  ]
+ },
+ "fint2-brianpugh-cyclopts-1010": {
+  "solved_before": false,
+  "p_correct": 93,
+  "faults": [
+   "A sibling path such as pydantic.dataclasses (__pydantic_config__) or another validate_by_name check elsewhere in cyclopts might still miss the implied validate_by_name=True."
+  ]
+ },
+ "fint2-reata-sqllineage-863": {
+  "solved_before": false,
+  "p_correct": 62,
+  "faults": [
+   "CteExtractor expands CTE wildcards without by_name (reverting to positional matching), and explicit target column lists (INSERT INTO tgt (c1, c2)) misalign later BY NAME branches."
+  ]
+ },
+ "fint2-crossgl-crosstl-4222": {
+  "solved_before": false,
+  "p_correct": 78,
+  "faults": [
+   "Array-of-vector struct members (e.g. vec2<T> a[4]) may bypass concrete_generic_vector_type or lose array bounds, and string returns skip backend-specific type_name_string formatting."
+  ]
+ },
+ "fint2-vitalik-django-ninja-1794": {
+  "solved_before": true,
+  "p_correct": 82,
+  "faults": [
+   "Only queryset.filter is wrapped, not sync/async queryset evaluation, so evaluation-time errors (e.g. OverflowError/DataError) or uncaught pre-parse_qs decode errors could still return 500."
+  ]
+ },
+ "fint2-mitmproxy-mitmproxy-8489": {
+  "solved_before": true,
+  "p_correct": 85,
+  "faults": [
+   "Whitespace around weekday names fails rhs.isalpha(), and short non-date Expires values followed by comma-separated text without '=' still get merged."
+  ]
+ },
+ "fint2-brianpugh-cyclopts-1031": {
+  "solved_before": false,
+  "p_correct": 42,
+  "faults": [
+   "origin.__value__[get_args(type_)] crashes on identity, constant, or unused-param aliases, swaps reordered type parameters, and only resolves one alias level."
+  ]
+ },
+ "fint2-sqlfluff-sqlfluff-8615": {
+  "solved_before": false,
+  "p_correct": 74,
+  "faults": [
+   "_position_segments backward search does not skip tag metas when a fix inserts right before the spanning token, and is_inside_following_segment only checks siblings within one parent."
+  ]
+ }
+}

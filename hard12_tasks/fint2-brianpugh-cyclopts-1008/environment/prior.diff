@@ -1,0 +1,170 @@
+diff --git a/cyclopts/_convert.py b/cyclopts/_convert.py
+index 3d9fe00..38d1cb0 100644
+--- a/cyclopts/_convert.py
++++ b/cyclopts/_convert.py
+@@ -44,6 +44,7 @@ if TYPE_CHECKING:
+     import json
+ 
+     from cyclopts.argument import Token
++    from cyclopts.parameter import Parameter
+ 
+ 
+ T = TypeVar("T")
+@@ -854,20 +855,25 @@ def _convert(
+         # e.g.:
+         #    Uint8 = Annotated[int, ...]
+         #    rgb: tuple[Uint8, Uint8, Uint8]
+-        try:
+-            for validator in cparam.validator:  # pyright: ignore
+-                if isinstance(validator, str):
+-                    validator = getattr(type_, validator)
+-                if inspect.ismethod(validator):
+-                    validator(out)
+-                else:
+-                    validator(type_, out)
+-        except (AssertionError, ValueError, TypeError) as e:
+-            raise ValidationError(exception_message=e.args[0] if e.args else "", value=out) from e
++        _run_validators(cparam, type_, out)
+ 
+     return out
+ 
+ 
++def _run_validators(cparam: "Parameter", type_: Any, out: Any) -> None:
++    """Run ``cparam``'s validators on the converted value ``out`` of (unannotated) ``type_``."""
++    try:
++        for validator in cparam.validator:  # pyright: ignore
++            if isinstance(validator, str):
++                validator = getattr(type_, validator)
++            if inspect.ismethod(validator):
++                validator(out)
++            else:
++                validator(type_, out)
++    except (AssertionError, ValueError, TypeError) as e:
++        raise ValidationError(exception_message=e.args[0] if e.args else "", value=out) from e
++
++
+ def convert(
+     type_: Any,
+     tokens: Sequence[str] | Sequence["Token"] | NestedCliArgs,
+@@ -957,10 +963,19 @@ def _convert_empty_container(type_: Any, token: "Token", convert: Callable, conv
+         origin = get_origin(resolved) or resolved
+         origin = _abstract_to_concrete_type_mapping.get(origin, origin)
+         is_iterable = origin in ITERABLE_TYPES
++        # The plain empty results below bypass ``_convert``, so run the type's own ``Parameter`` validators here.
+         if isinstance(value, dict) and origin is dict:
+-            return {}
+-        if isinstance(value, list) and is_iterable:
+-            return convert_tuple(resolved) if origin is tuple else origin()
++            out = {}
++        elif isinstance(value, list) and is_iterable:
++            out = convert_tuple(resolved) if origin is tuple else origin()
++        else:
++            out = None
++        if out is not None:
++            if annotations:
++                from cyclopts.parameter import Parameter
++
++                _run_validators(Parameter.from_annotation(Annotated[(resolved, *annotations)])[1], resolved, out)
++            return out
+         element = next(iter(get_args(resolved)), str) if is_iterable else resolved
+         if isinstance(value, dict) and is_structured_type(element):
+             text = token.evolve(value="{}", implicit_value=UNSET)
+@@ -1047,15 +1062,16 @@ def _convert_entry(
+     convert_priv = partial(_convert, converter=converter, name_transform=name_transform, name=name)
+     convert_tuple = partial(_convert_tuple, converter=converter, name_transform=name_transform, name=name)
+ 
+-    lone = _lone_token(tokens)
+-    if lone and isinstance(lone.implicit_value, dict | list) and not lone.implicit_value:
+-        return _convert_empty_container(type_, lone, convert_priv, convert_tuple)
+-
+     # ``_convert`` applies a type's own ``Parameter`` metadata (converter/validator), but
+     # ``resolve`` discards it. Stash the metadata so it can be re-attached to the
+-    # *normalized* type for the scalar dispatch below; this is what lets a container's
++    # *normalized* type for the dispatch below; this is what lets a container's
+     # value type carry its own ``Parameter``, e.g. ``dict[str, PositiveInt]``.
+     annotations_ = get_args(type_)[1:] if is_annotated(type_) else ()
++
++    lone = _lone_token(tokens)
++    if lone and isinstance(lone.implicit_value, dict | list) and not lone.implicit_value:
++        return _convert_empty_container(type_, lone, convert_priv, convert_tuple)
++
+     type_ = resolve(type_, optional=False)
+ 
+     if type_ is Any:
+@@ -1101,10 +1117,12 @@ def _convert_entry(
+         args = get_args(dispatch_type)
+         tokens = _json_object_tokens(lone, dispatch_type, Any if untyped or len(args) != 2 else args[1])
+ 
++    # Re-attach the stashed metadata so a container's own ``Parameter`` (e.g. ``list[int]``'s validator) applies.
++    annotated_type_ = Annotated[(type_, *annotations_)] if annotations_ else type_
+     if origin_type is tuple:
+-        return convert_tuple(type_, *tokens)  # pyright: ignore
++        return convert_priv(annotated_type_, tokens)  # pyright: ignore
+     elif dispatch_origin in ITERABLE_TYPES:
+-        return convert_priv(type_, tokens)  # pyright: ignore
++        return convert_priv(annotated_type_, tokens)  # pyright: ignore
+     elif dispatch_origin is dict:
+         if not isinstance(tokens, dict):
+             raise ValueError  # Programming error
+@@ -1131,7 +1149,6 @@ def _convert_entry(
+         # token-aware probing below resolves the union per-first-token and would
+         # otherwise convert element-wise, producing a value outside the union.
+         tokens_per_element, consume_all = token_count(type_)
+-        annotated_type_ = Annotated[(type_, *annotations_)] if annotations_ else type_
+         if consume_all:
+             return convert_priv(annotated_type_, tokens)  # pyright: ignore
+         elif len(tokens) == 1:
+diff --git a/tests/config/test_dict.py b/tests/config/test_dict.py
+index 857052f..8f59cc3 100644
+--- a/tests/config/test_dict.py
++++ b/tests/config/test_dict.py
+@@ -1312,6 +1312,49 @@ def test_config_dict_empty_dict_annotated_union_validator():
+     assert validated == [Options()]
+ 
+ 
++def test_config_dict_container_value_type_parameter_validator_applies():
++    """A container value type's own ``Parameter`` validator runs for ``dict[str, list[int]]`` entries, empty or not."""
++    validated = []
++
++    def validator(_, value):
++        validated.append(value)
++        if not value:
++            raise ValueError("must not be empty")
++
++    ids = Annotated[list[int], Parameter(validator=validator)]
++    app = App(config=Dict({"x": {"k": [1]}}), result_action="return_value")
++
++    @app.default
++    def main(x: dict[str, ids]):
++        return x
++
++    assert app([]) == {"k": [1]}
++    assert validated == [[1]]
++
++    validated.clear()
++    app = App(config=Dict({"x": {"k": []}}), result_action="return_value")
++
++    @app.default
++    def main2(x: dict[str, ids]):
++        return x
++
++    with pytest.raises(SystemExit):
++        app([])
++    assert validated == [[]]
++
++
++def test_config_dict_container_value_type_parameter_converter_applies():
++    """A container value type's own ``Parameter`` converter applies to ``dict[str, list[int]]`` entries."""
++    ids = Annotated[list[int], Parameter(converter=lambda _, tokens: len(tokens[0].value))]
++    app = App(config=Dict({"x": {"k": ["abc", "de"]}}), result_action="return_value")
++
++    @app.default
++    def main(x: dict[str, ids]):
++        return x
++
++    assert app([]) == {"k": [3, 2]}
++
++
+ def test_config_dict_empty_dict_missing_field_names_key():
+     """A required field missing from ``k = {}`` is reported under the dict key, like ``--x.k {}`` does."""
+     from dataclasses import dataclass

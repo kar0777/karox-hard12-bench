@@ -1,0 +1,60 @@
+diff --git a/src/fabric_cicd/_parameter/_utils.py b/src/fabric_cicd/_parameter/_utils.py
+index 3b7d105..1c75733 100644
+--- a/src/fabric_cicd/_parameter/_utils.py
++++ b/src/fabric_cicd/_parameter/_utils.py
+@@ -670,6 +670,7 @@ def replace_key_value(
+     # Extract the jsonpath expression from the find_key attribute of the param_dict
+     jsonpath_expr = parse(param_dict["find_key"])
+     replace_value_dict = process_environment_key(workspace_obj.environment, param_dict["replace_value"])
++    replaced = False
+     for match in jsonpath_expr.find(data):
+         # If the env is present in the replace_value array perform the replacement
+         if env in replace_value_dict:
+@@ -679,12 +680,18 @@ def replace_key_value(
+                 if isinstance(processed_value, str):
+                     processed_value = extract_replace_value(workspace_obj, processed_value)
+                 match.full_path.update(data, processed_value)
++                replaced = True
+                 logger.debug(
+                     f"Value: {match.value} found at path: {match.full_path} to be replaced with value: {processed_value}"
+                 )
+             except Exception as match_e:
+                 raise ValueError(match_e) from match_e
+ 
++    # Leave the content untouched when nothing was replaced, so files that only happen to parse
++    # as JSON/YAML (e.g. notebook .py files) and comments in real YAML files are preserved
++    if not replaced:
++        return content
++
+     return yaml.dump(data, default_flow_style=False, allow_unicode=True) if is_yaml else json.dumps(data)
+ 
+ 
+diff --git a/tests/test_parameter_utils.py b/tests/test_parameter_utils.py
+index 86aff37..77eb0e9 100644
+--- a/tests/test_parameter_utils.py
++++ b/tests/test_parameter_utils.py
+@@ -1355,6 +1355,24 @@ class TestParameterUtilities:
+         result_data = json.loads(result)
+         assert result_data["server"]["host"] == "prod-server.example.com"
+ 
++    def test_replace_key_value_unmatched_notebook_py_content_unchanged(self, mock_workspace):
++        """Notebook .py content that parses as a YAML mapping is returned unchanged when find_key matches nothing."""
++        notebook = (
++            "# Fabric notebook source\n\n# META {\n# META   \"kernel_info\": {\"name\": \"synapse_pyspark\"}\n# META }\n\n"
++            "# CELL ********************\n\n"
++            'for p in ["a", "b"]:\n    spark.conf.set(p, globals()[p])\n'
++        )
++        param_dict = {"find_key": "$.schedules[*].enabled", "replace_value": {"dev": False}}
++
++        assert replace_key_value(mock_workspace, param_dict, notebook, "dev", is_yaml=True) == notebook
++
++    def test_replace_key_value_unmatched_yaml_content_unchanged(self, mock_workspace):
++        """Real YAML content with no matching find_key is returned byte-for-byte, keeping its comments."""
++        yaml_content = "# keep this comment\nserver:\n  host: localhost\n"
++        param_dict = {"find_key": "$.missing.key", "replace_value": {"dev": "x"}}
++
++        assert replace_key_value(mock_workspace, param_dict, yaml_content, "dev", is_yaml=True) == yaml_content
++
+     def test_replace_key_value_environment_not_found(self, mock_workspace):
+         """Tests replace_key_value when environment is not in the replace_value dictionary."""
+         test_json = '{"server": {"host": "localhost", "port": 8080}}'

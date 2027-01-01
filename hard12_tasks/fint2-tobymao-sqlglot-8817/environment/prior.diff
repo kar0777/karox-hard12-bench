@@ -1,0 +1,106 @@
+diff --git a/sqlglot/generators/duckdb.py b/sqlglot/generators/duckdb.py
+index 8a9c0be..b58f76f 100644
+--- a/sqlglot/generators/duckdb.py
++++ b/sqlglot/generators/duckdb.py
+@@ -4604,10 +4604,8 @@ class DuckDBGenerator(generator.Generator):
+         else:
+             result = self.func("DATE_TRUNC", unit, date)
+ 
+-        if (
+-            expression.args.get("input_type_preserved")
+-            and date.is_type(*exp.DataType.TEMPORAL_TYPES)
+-            and not (is_date_unit(unit) and date.is_type(exp.DType.DATE))
++        if expression.args.get("input_type_preserved") and date.is_type(
++            *exp.DataType.TEMPORAL_TYPES
+         ):
+             return self.sql(exp.Cast(this=result, to=date.type))
+ 
+@@ -4664,9 +4662,7 @@ class DuckDBGenerator(generator.Generator):
+                 result = self.func("DATE_TRUNC", unit, date_time)
+                 return self.sql(exp.Cast(this=result, to=timestamp.type))
+ 
+-            if timestamp.is_type(*exp.DataType.TEMPORAL_TYPES) and not (
+-                date_unit and timestamp.is_type(exp.DType.DATE)
+-            ):
++            if timestamp.is_type(*exp.DataType.TEMPORAL_TYPES):
+                 return self.sql(exp.Cast(this=result, to=timestamp.type))
+ 
+         return result
+diff --git a/sqlglot/parsers/snowflake.py b/sqlglot/parsers/snowflake.py
+index 79ba468..c503984 100644
+--- a/sqlglot/parsers/snowflake.py
++++ b/sqlglot/parsers/snowflake.py
+@@ -223,12 +223,21 @@ def _date_trunc_to_time(args: list) -> exp.DateTrunc | exp.TimestampTrunc:
+     trunc.set("unit", unit)
+     is_time_input = trunc.this.is_type(exp.DType.TIME, exp.DType.TIMETZ)
+     if (isinstance(trunc, exp.TimestampTrunc) and is_date_unit(unit) or is_time_input) or (
+-        isinstance(trunc, exp.DateTrunc) and not is_date_unit(unit)
++        isinstance(trunc, exp.DateTrunc)
++        and (not is_date_unit(unit) or trunc.this.is_type(exp.DType.DATE))
+     ):
+         trunc.set("input_type_preserved", True)
+     return trunc
+ 
+ 
++def _build_trunc(args: list, dialect: Dialect) -> exp.DateTrunc | exp.Trunc | exp.Anonymous:
++    trunc = build_trunc(args, dialect, date_trunc_requires_part=False, fractions_supported=True)
++    # Snowflake returns the input's type for date truncation, which DuckDB's DATE_TRUNC does not
++    if isinstance(trunc, exp.DateTrunc) and trunc.this.is_type(*exp.DataType.TEMPORAL_TYPES):
++        trunc.set("input_type_preserved", True)
++    return trunc
++
++
+ def _build_regexp_extract(expr_type: type[E]) -> t.Callable[[list, Dialect], E]:
+     def _builder(args: list, dialect: Dialect) -> E:
+         return expr_type(
+@@ -639,12 +648,8 @@ class SnowflakeParser(parser.Parser):
+         "TIMESTAMP_FROM_PARTS": _build_timestamp_from_parts,
+         "TIMESTAMPNTZFROMPARTS": _build_timestamp_from_parts,
+         "TIMESTAMP_NTZ_FROM_PARTS": _build_timestamp_from_parts,
+-        "TRUNC": lambda args, dialect: build_trunc(
+-            args, dialect, date_trunc_requires_part=False, fractions_supported=True
+-        ),
+-        "TRUNCATE": lambda args, dialect: build_trunc(
+-            args, dialect, date_trunc_requires_part=False, fractions_supported=True
+-        ),
++        "TRUNC": _build_trunc,
++        "TRUNCATE": _build_trunc,
+         "TRY_DECRYPT": lambda args: exp.Decrypt(
+             this=seq_get(args, 0),
+             passphrase=seq_get(args, 1),
+diff --git a/tests/dialects/test_snowflake.py b/tests/dialects/test_snowflake.py
+index 84f56d1..850204a 100644
+--- a/tests/dialects/test_snowflake.py
++++ b/tests/dialects/test_snowflake.py
+@@ -4035,7 +4035,7 @@ class TestSnowflake(Validator):
+             "DATE_TRUNC('YEAR', CAST('2024-06-15' AS DATE))",
+             write={
+                 "snowflake": "DATE_TRUNC('YEAR', CAST('2024-06-15' AS DATE))",
+-                "duckdb": "DATE_TRUNC('YEAR', CAST('2024-06-15' AS DATE))",
++                "duckdb": "CAST(DATE_TRUNC('YEAR', CAST('2024-06-15' AS DATE)) AS DATE)",
+             },
+         )
+         self.validate_all(
+@@ -4079,6 +4079,22 @@ class TestSnowflake(Validator):
+             },
+         )
+ 
++        # DATE_TRUNC / TRUNC on a DATE returns a DATE in Snowflake, but DuckDB's DATE_TRUNC returns a TIMESTAMP
++        self.validate_all(
++            "DATE_TRUNC('MONTH', CAST('2024-05-09' AS DATE))",
++            write={
++                "snowflake": "DATE_TRUNC('MONTH', CAST('2024-05-09' AS DATE))",
++                "duckdb": "CAST(DATE_TRUNC('MONTH', CAST('2024-05-09' AS DATE)) AS DATE)",
++            },
++        )
++        self.validate_all(
++            "TRUNC(CAST('2024-05-09' AS DATE), 'MONTH')",
++            write={
++                "snowflake": "DATE_TRUNC('MONTH', CAST('2024-05-09' AS DATE))",
++                "duckdb": "CAST(DATE_TRUNC('MONTH', CAST('2024-05-09' AS DATE)) AS DATE)",
++            },
++        )
++
+         # DuckDB does not support DATE_TRUNC(time_part, time), so we add a dummy date to generate DATE_TRUNC(time_part, date) --> DATE in DuckDB
+         # Then it is casted to a time (HH:MM:SS) to match Snowflake.
+         self.validate_all(

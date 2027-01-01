@@ -1,0 +1,125 @@
+diff --git a/nicegui/background_tasks.py b/nicegui/background_tasks.py
+index e5f868a..7d7ce89 100644
+--- a/nicegui/background_tasks.py
++++ b/nicegui/background_tasks.py
+@@ -1,7 +1,7 @@
+ """inspired from https://quantlane.com/blog/ensure-asyncio-task-exceptions-get-logged/"""
+ import asyncio
+ from collections.abc import Awaitable, Callable, Coroutine, Generator
+-from contextlib import AbstractContextManager, nullcontext, suppress
++from contextlib import AbstractContextManager, contextmanager, nullcontext, suppress
+ from typing import Any, TypeVar, cast, overload
+ 
+ from . import core
+@@ -170,6 +170,23 @@ def await_on_shutdown(func: F) -> F:
+     return cast(F, wrapper)
+ 
+ 
++@contextmanager
++def keep_on_shutdown(task: asyncio.Task, awaitable: Any) -> Generator[None, None, None]:
++    """Keep a task from being cancelled during shutdown while it awaits an ``await_on_shutdown`` awaitable.
++
++    The task is only kept if the awaitable carries the marker; it is released again when the block is left.
++    (For internal use only.)
++    """
++    protected = isinstance(awaitable, _AwaitOnShutdown)
++    if protected:
++        _await_tasks_on_shutdown.add(task)
++    try:
++        yield
++    finally:
++        if protected:
++            _await_tasks_on_shutdown.discard(task)
++
++
+ def _ensure_coroutine(awaitable: Awaitable[Any]) -> Coroutine[Any, Any, Any]:
+     """Convert an awaitable to a coroutine if it isn't already one."""
+     if asyncio.iscoroutine(awaitable):
+diff --git a/nicegui/timer.py b/nicegui/timer.py
+index 3eb9b5d..d8b6740 100644
+--- a/nicegui/timer.py
++++ b/nicegui/timer.py
+@@ -76,7 +76,7 @@ class Timer:
+             with self._get_context():
+                 await asyncio.sleep(self.interval)
+                 if self.active and not self._should_stop():
+-                    self._current_invocation = asyncio.create_task(self._invoke_callback())
++                    self._current_invocation = asyncio.create_task(self._invoke_callback(asyncio.current_task()))
+                     await self._current_invocation
+         finally:
+             self._cleanup()
+@@ -92,8 +92,11 @@ class Timer:
+                     try:
+                         start = time.time()
+                         if self.active:
+-                            self._current_invocation = asyncio.create_task(self._invoke_callback())
++                            invocation = self._invoke_callback(asyncio.current_task())
++                            self._current_invocation = asyncio.create_task(invocation)
+                             await self._current_invocation
++                        if self._should_stop():
++                            break
+                         dt = time.time() - start
+                         await asyncio.sleep(self.interval - dt)
+                     except asyncio.CancelledError:
+@@ -104,13 +107,15 @@ class Timer:
+         finally:
+             self._cleanup()
+ 
+-    async def _invoke_callback(self) -> None:
++    async def _invoke_callback(self, loop_task: asyncio.Task) -> None:
+         with self._get_context():
+             try:
+                 assert self.callback is not None
+                 result = self.callback()
+                 if helpers.should_await(result):
+-                    await result
++                    # keep the loop task alive, because cancelling it would also cancel the awaited callback
++                    with background_tasks.keep_on_shutdown(loop_task, result):
++                        await result
+             except Exception as e:
+                 core.app.handle_exception(e)
+ 
+diff --git a/tests/test_background_tasks.py b/tests/test_background_tasks.py
+index 7d7d8cf..84186b5 100644
+--- a/tests/test_background_tasks.py
++++ b/tests/test_background_tasks.py
+@@ -74,6 +74,39 @@ async def test_awaiting_background_tasks_on_shutdown(user: User, strategy: str):
+     assert run == {'one', 'two', 'four'}
+ 
+ 
++@pytest.mark.parametrize('entry_point', ['on_click', 'on_click_lambda', 'on_connect', 'timer', 'timer_lambda'])
++async def test_await_on_shutdown_keeps_handlers_of_client_context_alive(user: User, entry_point: str):
++    events: list[str] = []
++
++    @background_tasks.await_on_shutdown
++    async def work(*args) -> None:
++        try:
++            await asyncio.sleep(0.2)
++            events.append(entry_point)
++        except asyncio.CancelledError:
++            events.append(f'{entry_point} cancelled')
++
++    @ui.page('/')
++    def page():
++        if entry_point == 'on_click':
++            ui.button('Run', on_click=work)
++        if entry_point == 'on_click_lambda':
++            ui.button('Run', on_click=lambda: work())
++        if entry_point == 'timer':
++            ui.timer(0.01, work, once=True)
++        if entry_point == 'timer_lambda':
++            ui.timer(0.01, lambda: work(), once=True)
++        if entry_point == 'on_connect':
++            ui.context.client.on_connect(work)
++
++    await user.open('/')
++    if entry_point.startswith('on_click'):
++        user.find('Run').click()
++    await asyncio.sleep(0.05)  # the handler is in flight, but not yet finished
++    await background_tasks.teardown()
++    assert events == [entry_point]
++
++
+ @pytest.mark.parametrize('create', [background_tasks.create, background_tasks.create_lazy])
+ async def test_inner_async_function_is_awaited_on_shutdown(user: User, create: Callable):
+     events: list[str] = []

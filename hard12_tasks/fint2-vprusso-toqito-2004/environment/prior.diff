@@ -1,0 +1,59 @@
+diff --git a/toqito/channel_props/__init__.py b/toqito/channel_props/__init__.py
+index 0674af1..cfbded9 100644
+--- a/toqito/channel_props/__init__.py
++++ b/toqito/channel_props/__init__.py
+@@ -1,6 +1,7 @@
+ """Channel properties module."""
+ 
+ from importlib import import_module
++from types import ModuleType
+ import sys
+ 
+ __all__ = [
+@@ -19,6 +20,20 @@ __all__ = [
+ ]
+ 
+ 
++class _ChannelPropsModule(ModuleType):
++    """Module type that keeps the functions in `__all__` from being shadowed by their submodules."""
++
++    def __setattr__(self, name: str, value: object) -> None:
++        # Importing a submodule sets it as an attribute of this package, which would hide
++        # the function of the same name. Store the function instead.
++        if name in __all__ and isinstance(value, ModuleType):
++            value = getattr(value, name)
++        super().__setattr__(name, value)
++
++
++sys.modules[__name__].__class__ = _ChannelPropsModule
++
++
+ def __getattr__(name: str) -> object:
+     if name not in __all__:
+         raise AttributeError(f"module '{__name__}' has no attribute '{name}'")
+diff --git a/toqito/channel_props/tests/test_package_attribute_shadowing.py b/toqito/channel_props/tests/test_package_attribute_shadowing.py
+new file mode 100644
+index 0000000..5b482ce
+--- /dev/null
++++ b/toqito/channel_props/tests/test_package_attribute_shadowing.py
+@@ -0,0 +1,20 @@
++"""Test that channel_props functions are not shadowed by their submodules."""
++
++import subprocess
++import sys
++
++import pytest
++
++
++@pytest.mark.parametrize("name", ["channel_dim", "choi_rank", "is_unitary", "is_positive"])
++def test_channel_props_function_not_shadowed_by_submodule(name):
++    """Importing a submodule first must not make the package attribute a module."""
++    code = (
++        "import toqito.channel_ops  # imports toqito.channel_props.channel_dim\n"
++        "import types\n"
++        "from toqito.channel_props import %s as f\n"
++        "assert not isinstance(f, types.ModuleType), type(f)\n"
++        "assert callable(f)\n"
++    ) % name
++    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
++    assert result.returncode == 0, result.stderr

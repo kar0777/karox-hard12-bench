@@ -1,0 +1,45 @@
+diff --git a/test/core/test_dataarray.py b/test/core/test_dataarray.py
+index dcd4230..fb2a2b7 100644
+--- a/test/core/test_dataarray.py
++++ b/test/core/test_dataarray.py
+@@ -750,3 +750,24 @@ class TestUxDataArrayToXarray:
+         self.assert_same_encodings(new, old)
+         xr.testing.assert_identical(new.load(), old.load())
+         opened.close()
++
++
++
++def test_isel_edge_centered_without_face_edge_connectivity():
++    """Ensures isel() on edge-centered data works when the face-edge connectivity
++    has not been populated yet, for face and node indexers.
++    Regression test for a KeyError on '_subgrid_edge_indices'.
++    """
++    arr = ux.tutorial.open_dataset("quad-hexagon-random-edge")["random_data_edge"]
++    assert "face_edge_connectivity" not in arr.uxgrid._ds
++
++    # reference result, computed after the connectivity has been populated
++    ref = ux.tutorial.open_dataset("quad-hexagon-random-edge")["random_data_edge"]
++    ref.uxgrid.face_edge_connectivity
++
++    for indexer in [{"n_face": 0}, {"n_node": 0}]:
++        result = ux.tutorial.open_dataset("quad-hexagon-random-edge")["random_data_edge"].isel(**indexer)
++        expected = ref.isel(**indexer)
++        assert result.dims == ("n_edge",)
++        assert result.uxgrid.n_edge == expected.uxgrid.n_edge
++        np.testing.assert_array_equal(result.values, expected.values)
+diff --git a/uxarray/core/dataarray.py b/uxarray/core/dataarray.py
+index 5815d27..e6016d7 100644
+--- a/uxarray/core/dataarray.py
++++ b/uxarray/core/dataarray.py
+@@ -2234,6 +2234,11 @@ class UxDataArray(UxSupportsArithmetic, xr.DataArray):
+ 
+             _crash_if_1d_xarray_indexer_dim_in_uxarray_obj(self, grid_dim, grid_indexer)
+ 
++            # edge-centered data can only be sliced if the grid records which edges
++            # belong to each face, so ensure that connectivity is populated first
++            if self._edge_centered():
++                self.uxgrid.face_edge_connectivity
++
+             sliced_grid = self.uxgrid.isel(
+                 **{grid_dim: grid_indexer}, inverse_indices=inverse_indices
+             )

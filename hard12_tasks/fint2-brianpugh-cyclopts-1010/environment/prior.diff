@@ -1,0 +1,23 @@
+diff --git a/cyclopts/field_info.py b/cyclopts/field_info.py
+index 0bb3959..31cae7c 100644
+--- a/cyclopts/field_info.py
++++ b/cyclopts/field_info.py
+@@ -182,10 +182,15 @@ def _pydantic_field_infos(model) -> dict[str, FieldInfo]:
+             # recommended in pydantic 2.11+ and is slated for removal in pydantic v3, so
+             # we honor both across the supported pydantic range. pydantic forbids both
+             # validate_by_* being False, so at least one name is always registered.
+-            validate_by_name = model.model_config.get("validate_by_name", False) or model.model_config.get(
+-                "populate_by_name", False
+-            )
+             validate_by_alias = model.model_config.get("validate_by_alias", True)
++            # ``validate_by_alias=False`` implies ``validate_by_name=True``. Newer pydantic
++            # versions normalize this in the core schema config only, so the raw
++            # ``model_config`` may not contain ``validate_by_name`` at all.
++            validate_by_name = (
++                model.model_config.get("validate_by_name", False)
++                or model.model_config.get("populate_by_name", False)
++                or not validate_by_alias
++            )
+ 
+             if validate_by_name:
+                 names.append(python_name)

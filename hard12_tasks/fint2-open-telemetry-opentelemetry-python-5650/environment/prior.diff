@@ -1,0 +1,96 @@
+diff --git a/opentelemetry-sdk/src/opentelemetry/sdk/_logs/_internal/export/__init__.py b/opentelemetry-sdk/src/opentelemetry/sdk/_logs/_internal/export/__init__.py
+index ea02d8e..8360da4 100644
+--- a/opentelemetry-sdk/src/opentelemetry/sdk/_logs/_internal/export/__init__.py
++++ b/opentelemetry-sdk/src/opentelemetry/sdk/_logs/_internal/export/__init__.py
+@@ -284,7 +284,9 @@ class BatchLogRecordProcessor(LogRecordProcessor):
+         if export_timeout_millis is None:
+             export_timeout_millis = BatchLogRecordProcessor._default_export_timeout_millis()
+ 
+-        BatchLogRecordProcessor._validate_arguments(max_queue_size, schedule_delay_millis, max_export_batch_size)
++        BatchLogRecordProcessor._validate_arguments(
++            max_queue_size, schedule_delay_millis, max_export_batch_size, export_timeout_millis
++        )
+         # Initializes BatchProcessor
+         self._batch_processor = BatchProcessor(
+             exporter,
+@@ -379,7 +381,7 @@ class BatchLogRecordProcessor(LogRecordProcessor):
+             return _DEFAULT_EXPORT_TIMEOUT_MILLIS
+ 
+     @staticmethod
+-    def _validate_arguments(max_queue_size, schedule_delay_millis, max_export_batch_size):
++    def _validate_arguments(max_queue_size, schedule_delay_millis, max_export_batch_size, export_timeout_millis):
+         if max_queue_size <= 0:
+             raise ValueError("max_queue_size must be a positive integer.")
+ 
+@@ -391,3 +393,6 @@ class BatchLogRecordProcessor(LogRecordProcessor):
+ 
+         if max_export_batch_size > max_queue_size:
+             raise ValueError("max_export_batch_size must be less than or equal to max_queue_size.")
++
++        if export_timeout_millis <= 0:
++            raise ValueError("export_timeout_millis must be positive.")
+diff --git a/opentelemetry-sdk/src/opentelemetry/sdk/trace/export/__init__.py b/opentelemetry-sdk/src/opentelemetry/sdk/trace/export/__init__.py
+index 19a6902..d73bfbe 100644
+--- a/opentelemetry-sdk/src/opentelemetry/sdk/trace/export/__init__.py
++++ b/opentelemetry-sdk/src/opentelemetry/sdk/trace/export/__init__.py
+@@ -180,7 +180,9 @@ class BatchSpanProcessor(SpanProcessor):
+         if export_timeout_millis is None:
+             export_timeout_millis = BatchSpanProcessor._default_export_timeout_millis()
+ 
+-        BatchSpanProcessor._validate_arguments(max_queue_size, schedule_delay_millis, max_export_batch_size)
++        BatchSpanProcessor._validate_arguments(
++            max_queue_size, schedule_delay_millis, max_export_batch_size, export_timeout_millis
++        )
+ 
+         self._batch_processor = BatchProcessor(
+             span_exporter,
+@@ -274,7 +276,7 @@ class BatchSpanProcessor(SpanProcessor):
+             return _DEFAULT_EXPORT_TIMEOUT_MILLIS
+ 
+     @staticmethod
+-    def _validate_arguments(max_queue_size, schedule_delay_millis, max_export_batch_size):
++    def _validate_arguments(max_queue_size, schedule_delay_millis, max_export_batch_size, export_timeout_millis):
+         if max_queue_size <= 0:
+             raise ValueError("max_queue_size must be a positive integer.")
+ 
+@@ -287,6 +289,9 @@ class BatchSpanProcessor(SpanProcessor):
+         if max_export_batch_size > max_queue_size:
+             raise ValueError("max_export_batch_size must be less than or equal to max_queue_size.")
+ 
++        if export_timeout_millis <= 0:
++            raise ValueError("export_timeout_millis must be positive.")
++
+ 
+ class ConsoleSpanExporter(SpanExporter):
+     """Implementation of :class:`SpanExporter` that prints spans to the
+diff --git a/opentelemetry-sdk/tests/logs/test_export.py b/opentelemetry-sdk/tests/logs/test_export.py
+index 3cfa825..176e66a 100644
+--- a/opentelemetry-sdk/tests/logs/test_export.py
++++ b/opentelemetry-sdk/tests/logs/test_export.py
+@@ -635,6 +635,10 @@ class TestBatchLogRecordProcessor(unittest.TestCase):
+             max_queue_size=100,
+             max_export_batch_size=101,
+         )
++        # zero and negative export_timeout_millis
++        for export_timeout_millis in (0, -500):
++            with self.assertRaisesRegex(ValueError, "export_timeout_millis must be positive."):
++                BatchLogRecordProcessor(exporter, export_timeout_millis=export_timeout_millis)
+         BatchLogRecordProcessor(exporter, schedule_delay_millis=0).shutdown()
+ 
+     @patch.dict("os.environ", {OTEL_PYTHON_SDK_INTERNAL_METRICS_ENABLED: "true"})
+diff --git a/opentelemetry-sdk/tests/trace/export/test_export.py b/opentelemetry-sdk/tests/trace/export/test_export.py
+index c5623dc..8423c08 100644
+--- a/opentelemetry-sdk/tests/trace/export/test_export.py
++++ b/opentelemetry-sdk/tests/trace/export/test_export.py
+@@ -327,6 +327,11 @@ class TestBatchSpanProcessor(unittest.TestCase):
+             schedule_delay_millis=-500,
+         )
+ 
++        # zero and negative export_timeout_millis
++        for export_timeout_millis in (0, -500):
++            with self.assertRaisesRegex(ValueError, "export_timeout_millis must be positive."):
++                export.BatchSpanProcessor(mock.Mock(), export_timeout_millis=export_timeout_millis)
++
+         # zero max_export_batch_size
+         self.assertRaises(
+             ValueError,

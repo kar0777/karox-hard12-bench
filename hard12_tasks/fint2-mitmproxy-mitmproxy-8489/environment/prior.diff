@@ -1,0 +1,49 @@
+diff --git a/mitmproxy/net/http/cookies.py b/mitmproxy/net/http/cookies.py
+index 0c615fe..786ca84 100644
+--- a/mitmproxy/net/http/cookies.py
++++ b/mitmproxy/net/http/cookies.py
+@@ -162,11 +162,18 @@ def _read_set_cookie_pairs(s: str, off=0) -> tuple[list[TPairs], int]:
+                 # We actually bank on the fact that the expires value WILL
+                 # contain a comma. Things will fail, if they don't.
+ 
+-                # '3' is just a heuristic we use to determine whether we've
+-                # only read a part of the expires value and we should read more.
+-                if len(rhs) <= 3:
+-                    trail, off = _read_value(s, off + 1, ";,")
+-                    rhs = rhs + "," + trail
++                # We only continue reading if the value was terminated by a
++                # comma (not a semicolon, which starts a new attribute), and
++                # the value looks like the first part of a date: either a
++                # short token (e.g. "Mon") or a weekday name (e.g. "Wednesday").
++                # '3' is just a heuristic for the short case.
++                # If the text after the comma is a new "name=value" pair, it
++                # belongs to the next cookie and must not be consumed.
++                if off < len(s) and s[off] == "," and (len(rhs) <= 3 or rhs.isalpha()):
++                    trail, trail_off = _read_value(s, off + 1, ";,")
++                    if "=" not in trail:
++                        rhs = rhs + "," + trail
++                        off = trail_off
+ 
+             # as long as there's a "=", we consider it a pair
+             pairs.append((lhs, rhs))
+diff --git a/test/mitmproxy/net/http/test_cookies.py b/test/mitmproxy/net/http/test_cookies.py
+index edd4653..dcdeef7 100644
+--- a/test/mitmproxy/net/http/test_cookies.py
++++ b/test/mitmproxy/net/http/test_cookies.py
+@@ -299,3 +299,16 @@ def test_group_cookies():
+     for c, expected in groups:
+         observed = cookies.group_cookies(cookies.parse_cookie_header(c))
+         assert observed == expected
++
++
++def test_parse_set_cookie_short_expires_not_merged_with_attributes():
++    assert cookies.parse_set_cookie_header("session=abc; Expires=0; Secure; HttpOnly") == [
++        ("session", "abc", cookies.CookieAttrs([("Expires", "0"), ("Secure", None), ("HttpOnly", None)]))
++    ]
++    assert cookies._read_set_cookie_pairs("a=b; expires=0, c=d") == (
++        [[("a", "b"), ("expires", "0")], [("c", "d")]],
++        len("a=b; expires=0, c=d") + 1,
++    )
++    assert cookies.parse_set_cookie_header(
++        "a=b; Expires=Wednesday, 21-Oct-2026 07:28:00 GMT; path=/"
++    ) == [("a", "b", cookies.CookieAttrs([("Expires", "Wednesday, 21-Oct-2026 07:28:00 GMT"), ("path", "/")]))]

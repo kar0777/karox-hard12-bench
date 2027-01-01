@@ -1,0 +1,148 @@
+diff --git a/src/pipecat/services/anthropic/llm.py b/src/pipecat/services/anthropic/llm.py
+index d9a20fc..9b760e1 100644
+--- a/src/pipecat/services/anthropic/llm.py
++++ b/src/pipecat/services/anthropic/llm.py
+@@ -569,6 +569,25 @@ class AnthropicLLMService(LLMService[AnthropicLLMAdapter]):
+         )
+         return params
+ 
++    def _handle_stop_reason(self, delta):
++        """Log why Claude stopped generating, when it stopped for a notable reason.
++
++        Anything other than a normal stop leaves the turn short of what the model
++        would otherwise have said: the request was refused, or the output hit the
++        token limit or the context window. Whatever text did arrive is still
++        passed downstream.
++
++        Args:
++            delta: The ``delta`` of a ``message_delta`` stream event.
++        """
++        stop_reason = getattr(delta, "stop_reason", None)
++        if stop_reason in (None, "end_turn", "tool_use", "stop_sequence"):
++            return
++
++        category = getattr(getattr(delta, "stop_details", None), "category", None)
++        detail = f" ({category})" if category else ""
++        logger.warning(f"{self}: response incomplete, the model stopped for {stop_reason}{detail}")
++
+     @traced_llm
+     async def _process_context(self, context: LLMContext):
+         # Usage tracking. We track the usage reported by Anthropic in prompt_tokens and
+@@ -682,6 +701,9 @@ class AnthropicLLMService(LLMService[AnthropicLLMAdapter]):
+                             )
+                         )
+ 
++                if event.type == "message_delta":
++                    self._handle_stop_reason(event.delta)
++
+                 # Usage counts are cumulative: message_start reports them so far
+                 # and message_delta for the whole message, so each replaces the
+                 # last. A field a message_delta leaves out keeps its earlier value.
+diff --git a/tests/test_anthropic_stop_reason.py b/tests/test_anthropic_stop_reason.py
+new file mode 100644
+index 0000000..2604a4a
+--- /dev/null
++++ b/tests/test_anthropic_stop_reason.py
+@@ -0,0 +1,102 @@
++#
++# Copyright (c) 2024-2026, Daily
++#
++# SPDX-License-Identifier: BSD 2-Clause License
++#
++
++"""Tests for stop_reason handling in AnthropicLLMService."""
++
++from contextlib import contextmanager
++from types import SimpleNamespace
++from unittest.mock import patch
++
++import pytest
++from loguru import logger
++
++from pipecat.processors.aggregators.llm_context import LLMContext
++from pipecat.services.anthropic.llm import AnthropicLLMService
++
++
++@contextmanager
++def _captured_warnings():
++    """Collect warning-level log messages emitted within the block."""
++    messages = []
++    sink_id = logger.add(lambda m: messages.append(m.record["message"]), level="WARNING")
++    try:
++        yield messages
++    finally:
++        logger.remove(sink_id)
++
++
++def _message_delta(stop_reason, category=None):
++    """Build a message_delta stream event with the given stop reason."""
++    stop_details = SimpleNamespace(category=category) if category else None
++    return SimpleNamespace(
++        type="message_delta",
++        delta=SimpleNamespace(stop_reason=stop_reason, stop_details=stop_details),
++        usage=None,
++    )
++
++
++async def _stream(*events):
++    """Run a context through the service against a canned event stream.
++
++    Returns:
++        Any warnings logged while streaming.
++    """
++    service = AnthropicLLMService(api_key="test-key")
++
++    async def capture_frame(frame, direction=None):
++        return None
++
++    async def fake_stream(api_call, params):
++        async def generator():
++            for event in events:
++                yield event
++
++        return generator()
++
++    with (
++        patch.object(service, "push_frame", capture_frame),
++        patch.object(service, "_create_message_stream", fake_stream),
++        _captured_warnings() as warnings,
++    ):
++        await service._process_context(LLMContext())
++
++    return warnings
++
++
++@pytest.mark.asyncio
++async def test_normal_stop_logs_no_warning():
++    """An end_turn stop is an ordinary completion and logs nothing."""
++    warnings = await _stream(_message_delta("end_turn"))
++
++    assert warnings == []
++
++
++@pytest.mark.asyncio
++async def test_tool_use_stop_logs_no_warning():
++    """A tool_use stop is expected and logs nothing."""
++    warnings = await _stream(_message_delta("tool_use"))
++
++    assert warnings == []
++
++
++@pytest.mark.asyncio
++async def test_refusal_logs_the_reason_and_category():
++    """A refused turn names the refusal category rather than ending silently."""
++    warnings = await _stream(_message_delta("refusal", category="reasoning_extraction"))
++
++    assert len(warnings) == 1
++    assert warnings[0].endswith(
++        "response incomplete, the model stopped for refusal (reasoning_extraction)"
++    )
++
++
++@pytest.mark.asyncio
++async def test_max_tokens_stop_logs_the_reason():
++    """Hitting max_tokens is logged, since the turn is cut short."""
++    warnings = await _stream(_message_delta("max_tokens"))
++
++    assert len(warnings) == 1
++    assert "max_tokens" in warnings[0]

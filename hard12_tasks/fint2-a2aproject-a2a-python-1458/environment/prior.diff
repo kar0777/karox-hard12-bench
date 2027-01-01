@@ -1,0 +1,150 @@
+diff --git a/src/a2a/compat/v0_3/rest_transport.py b/src/a2a/compat/v0_3/rest_transport.py
+index e8bf5db..a125113 100644
+--- a/src/a2a/compat/v0_3/rest_transport.py
++++ b/src/a2a/compat/v0_3/rest_transport.py
+@@ -4,6 +4,7 @@ import logging
+ 
+ from collections.abc import AsyncGenerator
+ from typing import Any, NoReturn
++from urllib.parse import quote
+ 
+ import httpx
+ 
+@@ -58,6 +59,11 @@ _A2A_ERROR_NAME_TO_CLS = {
+ }
+ 
+ 
++def _quote_id(value: str) -> str:
++    """Percent-encodes an id so it stays a single URL path segment."""
++    return quote(value, safe='')
++
++
+ @trace_class(kind=SpanKind.CLIENT)
+ class CompatRestTransport(ClientTransport):
+     """A backward compatible REST transport for A2A v0.3."""
+@@ -163,7 +169,7 @@ class CompatRestTransport(ClientTransport):
+ 
+         response_data = await self._execute_request(
+             'GET',
+-            f'/v1/tasks/{request.id}',
++            f'/v1/tasks/{_quote_id(request.id)}',
+             context=context,
+             params=params,
+         )
+@@ -192,7 +198,7 @@ class CompatRestTransport(ClientTransport):
+         """Requests the agent to cancel a specific task."""
+         response_data = await self._execute_request(
+             'POST',
+-            f'/v1/tasks/{request.id}:cancel',
++            f'/v1/tasks/{_quote_id(request.id)}:cancel',
+             context=context,
+         )
+         resp_proto = ParseDict(
+@@ -221,7 +227,7 @@ class CompatRestTransport(ClientTransport):
+         )
+         response_data = await self._execute_request(
+             'POST',
+-            f'/v1/tasks/{request.task_id}/pushNotificationConfigs',
++            f'/v1/tasks/{_quote_id(request.task_id)}/pushNotificationConfigs',
+             context=context,
+             json=MessageToDict(req_proto),
+         )
+@@ -243,7 +249,7 @@ class CompatRestTransport(ClientTransport):
+         """Retrieves the push notification configuration for a specific task."""
+         response_data = await self._execute_request(
+             'GET',
+-            f'/v1/tasks/{request.task_id}/pushNotificationConfigs/{request.id}',
++            f'/v1/tasks/{_quote_id(request.task_id)}/pushNotificationConfigs/{_quote_id(request.id)}',
+             context=context,
+         )
+         resp_proto = ParseDict(
+@@ -264,7 +270,7 @@ class CompatRestTransport(ClientTransport):
+         """Lists push notification configurations for a specific task."""
+         response_data = await self._execute_request(
+             'GET',
+-            f'/v1/tasks/{request.task_id}/pushNotificationConfigs',
++            f'/v1/tasks/{_quote_id(request.task_id)}/pushNotificationConfigs',
+             context=context,
+         )
+         resp_proto = ParseDict(
+@@ -287,7 +293,7 @@ class CompatRestTransport(ClientTransport):
+         """Deletes the push notification configuration for a specific task."""
+         await self._execute_request(
+             'DELETE',
+-            f'/v1/tasks/{request.task_id}/pushNotificationConfigs/{request.id}',
++            f'/v1/tasks/{_quote_id(request.task_id)}/pushNotificationConfigs/{_quote_id(request.id)}',
+             context=context,
+         )
+ 
+@@ -310,7 +316,7 @@ class CompatRestTransport(ClientTransport):
+         try:
+             async for event in self._send_stream_request(
+                 subscribe_method,
+-                f'/v1/tasks/{request.id}:subscribe',
++                f'/v1/tasks/{_quote_id(request.id)}:subscribe',
+                 context=context,
+             ):
+                 yield event
+diff --git a/tests/compat/v0_3/test_rest_transport.py b/tests/compat/v0_3/test_rest_transport.py
+index 6124e1a..4aa09ad 100644
+--- a/tests/compat/v0_3/test_rest_transport.py
++++ b/tests/compat/v0_3/test_rest_transport.py
+@@ -906,3 +906,58 @@ async def test_compat_rest_transport_execute_request(
+     mock_send_http_request.assert_called_once_with(
+         transport.httpx_client, mock_request, transport._handle_http_error
+     )
++
++
++@pytest.mark.asyncio
++async def test_compat_rest_transport_percent_encodes_ids_in_paths(transport):
++    """Ids with reserved characters must stay a single path segment."""
++    captured: list[str] = []
++
++    class _StopAfterPath(Exception):
++        pass
++
++    async def capture_path(method, path, context=None, **kwargs):
++        captured.append(path)
++        raise _StopAfterPath
++
++    async def capture_stream(method, path, context=None, **kwargs):
++        captured.append(path)
++        raise _StopAfterPath
++        yield  # pragma: no cover - makes this an async generator
++
++    transport._execute_request = capture_path
++    transport._send_stream_request = capture_stream
++
++    task_id = 't1?x#frag%20'
++    quoted_task = 't1%3Fx%23frag%2520'
++    config_id = 'alerts#ops'
++    quoted_config = 'alerts%23ops'
++
++    calls = [
++        transport.get_task(GetTaskRequest(id=task_id)),
++        transport.cancel_task(CancelTaskRequest(id=task_id)),
++        transport.create_task_push_notification_config(
++            TaskPushNotificationConfig(task_id=task_id, id=config_id)
++        ),
++        transport.get_task_push_notification_config(
++            GetTaskPushNotificationConfigRequest(task_id=task_id, id=config_id)
++        ),
++        transport.list_task_push_notification_configs(
++            ListTaskPushNotificationConfigsRequest(task_id=task_id)
++        ),
++    ]
++    for call in calls:
++        with pytest.raises(_StopAfterPath):
++            await call
++    with pytest.raises(_StopAfterPath):
++        async for _ in transport.subscribe(SubscribeToTaskRequest(id=task_id)):
++            pass
++
++    assert captured == [
++        f'/v1/tasks/{quoted_task}',
++        f'/v1/tasks/{quoted_task}:cancel',
++        f'/v1/tasks/{quoted_task}/pushNotificationConfigs',
++        f'/v1/tasks/{quoted_task}/pushNotificationConfigs/{quoted_config}',
++        f'/v1/tasks/{quoted_task}/pushNotificationConfigs',
++        f'/v1/tasks/{quoted_task}:subscribe',
++    ]
