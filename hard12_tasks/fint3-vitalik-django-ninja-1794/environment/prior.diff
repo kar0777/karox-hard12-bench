@@ -1,0 +1,117 @@
+diff --git a/ninja/pagination.py b/ninja/pagination.py
+index 74694ef..d1cb484 100644
+--- a/ninja/pagination.py
++++ b/ninja/pagination.py
+@@ -16,10 +16,12 @@ from typing import (
+ )
+ from urllib import parse
+ 
++from django.core.exceptions import ValidationError as DjangoValidationError
+ from django.db.models import QuerySet
+ from django.http import HttpRequest
+ from django.utils.module_loading import import_string
+ from pydantic import BaseModel, field_validator
++from pydantic import ValidationError as PydanticValidationError
+ from typing_extensions import get_args as get_collection_args
+ 
+ from ninja import Field, Query, Router, Schema
+@@ -298,7 +300,10 @@ class CursorPagination(AsyncPaginationBase):
+                 raise ValidationError([{"cursor": "Invalid Cursor"}]) from e
+ 
+             parsed_querystring = parse.parse_qs(decoded, keep_blank_values=True)
+-            return cls.model_validate(parsed_querystring, context=context)
++            try:
++                return cls.model_validate(parsed_querystring, context=context)
++            except PydanticValidationError as e:
++                raise ValidationError([{"cursor": "Invalid Cursor"}]) from e
+ 
+         def encode_as_param(self) -> str:
+             """
+@@ -464,7 +469,10 @@ class CursorPagination(AsyncPaginationBase):
+ 
+         cmp = "gte" if cursor.r == self._order_attribute_reversed else "lte"
+         filters = {f"{self._order_attribute}__{cmp}": cursor.p}
+-        return queryset.filter(**filters)
++        try:
++            return queryset.filter(**filters)
++        except (DjangoValidationError, ValueError, TypeError) as e:
++            raise ValidationError([{"cursor": "Invalid Cursor"}]) from e
+ 
+     def paginate_queryset(
+         self, queryset: QuerySet, pagination: Input, request: HttpRequest, **params: Any
+diff --git a/tests/test_pagination_cursor.py b/tests/test_pagination_cursor.py
+index 7ba1fee..b7a0d49 100644
+--- a/tests/test_pagination_cursor.py
++++ b/tests/test_pagination_cursor.py
+@@ -1,3 +1,4 @@
++from base64 import b64encode
+ from datetime import date, timedelta
+ from http import HTTPStatus
+ from typing import List
+@@ -249,9 +250,9 @@ def test_cursor_pagination_end_date_offset_backwards():
+ 
+     # Verify results are sorted by start_date when iterating backwards
+     start_dates = [result["start_date"] for result in all_results_backwards]
+-    assert start_dates == sorted(
+-        start_dates
+-    ), "Results should be sorted by start_date when iterating backwards"
++    assert start_dates == sorted(start_dates), (
++        "Results should be sorted by start_date when iterating backwards"
++    )
+ 
+ 
+ def test_cursor_pagination_default_page_size():
+@@ -678,9 +679,9 @@ async def test_async_cursor_pagination_end_date_offset_backwards():
+ 
+     # Verify results are sorted by start_date when iterating backwards
+     start_dates = [result["start_date"] for result in all_results_backwards]
+-    assert start_dates == sorted(
+-        start_dates
+-    ), "Results should be sorted by start_date when iterating backwards"
++    assert start_dates == sorted(start_dates), (
++        "Results should be sorted by start_date when iterating backwards"
++    )
+ 
+ 
+ @pytest.mark.skipif(
+@@ -749,6 +750,40 @@ async def test_async_cursor_pagination_invalid_cursor():
+     assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+ 
+ 
++MALFORMED_CURSOR_QUERYSTRINGS = [
++    "o=abc",
++    "o=-1",
++    "o=100000",
++    "r=maybe",
++    "p=zzz",
++]
++
++
++@pytest.mark.parametrize("querystring", MALFORMED_CURSOR_QUERYSTRINGS)
++def test_cursor_pagination_base64_valid_malformed_cursor(querystring):
++    """Base64-valid cursors with malformed contents must return 422, not 500."""
++    encoded = b64encode(querystring.encode("ascii")).decode("ascii")
++
++    response = client.get(f"/cursor_events?cursor={encoded}&page_size=3")
++
++    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
++    assert response.json() == {"detail": [{"cursor": "Invalid Cursor"}]}
++
++
++@pytest.mark.asyncio
++@pytest.mark.parametrize("querystring", MALFORMED_CURSOR_QUERYSTRINGS)
++async def test_async_cursor_pagination_base64_valid_malformed_cursor(querystring):
++    """Async: base64-valid cursors with malformed contents must return 422."""
++    encoded = b64encode(querystring.encode("ascii")).decode("ascii")
++
++    response = await async_client.get(
++        f"/async_cursor_events?cursor={encoded}&page_size=3"
++    )
++
++    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
++    assert response.json() == {"detail": [{"cursor": "Invalid Cursor"}]}
++
++
+ @pytest.mark.skipif(
+     django.VERSION < (4, 1), reason="Async QuerySet iteration requires Django 4.1+"
+ )

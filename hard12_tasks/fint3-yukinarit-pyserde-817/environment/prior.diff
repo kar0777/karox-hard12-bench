@@ -1,0 +1,167 @@
+diff --git a/serde/compat.py b/serde/compat.py
+index 1cd0b02..60cbec1 100644
+--- a/serde/compat.py
++++ b/serde/compat.py
+@@ -390,8 +390,8 @@ def iter_types(cls: type[Any]) -> list[type[Any]]:
+             if args and len(args) >= 2:
+                 recursive(args[0])
+                 recursive(args[1])
+-        elif is_pep695_type_alias(cls):
+-            recursive(cls.__value__)
++        elif is_pep695_type_alias(cls) or is_pep695_generic_alias(cls):
++            recursive(unwrap_pep695_type_alias(cls))
+         else:
+             lst.add(cls)
+ 
+@@ -414,8 +414,8 @@ def iter_unions(cls: TypeLike) -> list[TypeLike]:
+             lst.append(cls)
+             for arg in type_args(cls):
+                 recursive(arg)
+-        elif is_pep695_type_alias(cls):
+-            recursive(cls.__value__)
++        elif is_pep695_type_alias(cls) or is_pep695_generic_alias(cls):
++            recursive(unwrap_pep695_type_alias(cls))
+         if is_dataclass(cls):
+             stack.append(cls)
+             if isinstance(cls, type):
+@@ -460,8 +460,8 @@ def iter_literals(cls: type[Any]) -> list[TypeLike]:
+         if is_union(cls):
+             for arg in type_args(cls):
+                 recursive(arg)
+-        elif is_pep695_type_alias(cls):
+-            recursive(cls.__value__)
++        elif is_pep695_type_alias(cls) or is_pep695_generic_alias(cls):
++            recursive(unwrap_pep695_type_alias(cls))
+         if is_dataclass(cls):
+             stack.append(cls)
+             if isinstance(cls, type):
+@@ -1059,6 +1059,29 @@ def is_pep695_type_alias(typ: Any) -> bool:
+     return isinstance(typ, _PEP695_TYPES)
+ 
+ 
++def is_pep695_generic_alias(typ: Any) -> bool:
++    """
++    Test if the type is a parameterized PEP695 type alias e.g. `Polygon[float]` for `type Polygon[T] = ...`.
++    """
++    return is_pep695_type_alias(get_origin(typ))
++
++
++def unwrap_pep695_type_alias(typ: Any) -> Any:
++    """
++    Get the aliased type of a PEP695 type alias.
++    For a parameterized alias e.g. `Polygon[float]`, the type arguments are substituted.
++
++    >>> type Foo[T] = tuple[T, T]
++    >>> unwrap_pep695_type_alias(Foo[int])
++    tuple[int, int]
++    """
++    if is_pep695_type_alias(typ):
++        return typ.__value__
++    if is_pep695_generic_alias(typ):
++        return get_origin(typ).__value__[get_args(typ)]
++    return typ
++
++
+ @cache
+ def get_type_var_names(cls: type[Any]) -> list[str] | None:
+     """
+diff --git a/serde/de.py b/serde/de.py
+index d11fb45..f901e1a 100644
+--- a/serde/de.py
++++ b/serde/de.py
+@@ -61,6 +61,8 @@ from .compat import (
+     is_union,
+     is_variable_tuple,
+     is_pep695_type_alias,
++    is_pep695_generic_alias,
++    unwrap_pep695_type_alias,
+     iter_literals,
+     iter_types,
+     iter_unions,
+@@ -564,8 +566,8 @@ def from_obj(
+ 
+     # A PEP 695 type alias (``type T = Foo | Bar``) is a TypeAliasType, not the
+     # aliased type itself, so unwrap it to recognize e.g. a union.
+-    if is_pep695_type_alias(c):
+-        c = c.__value__  # type: ignore[attr-defined]
++    if is_pep695_type_alias(c) or is_pep695_generic_alias(c):
++        c = unwrap_pep695_type_alias(c)
+ 
+     # It is possible that the parser already generates the correct data type requested
+     # by the caller. Hence, it should be checked early to avoid doing anymore work.
+@@ -1020,8 +1022,8 @@ class Renderer:
+             res = "None"
+         elif is_any(arg.type) or is_ellipsis(arg.type):
+             res = arg.data
+-        elif is_pep695_type_alias(arg.type):
+-            res = self.render(dataclasses.replace(arg, type=arg.type.__value__))
++        elif is_pep695_type_alias(arg.type) or is_pep695_generic_alias(arg.type):
++            res = self.render(dataclasses.replace(arg, type=unwrap_pep695_type_alias(arg.type)))
+         elif is_primitive(arg.type):
+             # For subclasses for primitives e.g. class FooStr(str), coercing is always enabled
+             res = self.primitive(arg, not is_primitive_subclass(arg.type))
+diff --git a/serde/se.py b/serde/se.py
+index 3b77de2..4faaa87 100644
+--- a/serde/se.py
++++ b/serde/se.py
+@@ -60,6 +60,8 @@ from .compat import (
+     is_union,
+     is_variable_tuple,
+     is_pep695_type_alias,
++    is_pep695_generic_alias,
++    unwrap_pep695_type_alias,
+     iter_types,
+     iter_unions,
+     type_args,
+@@ -420,8 +422,8 @@ def to_obj(
+ 
+         # A PEP 695 type alias (``type T = Foo | Bar``) is a TypeAliasType, not
+         # the aliased type itself, so unwrap it to recognize e.g. a union.
+-        if c is not None and is_pep695_type_alias(c):
+-            c = c.__value__
++        if c is not None and (is_pep695_type_alias(c) or is_pep695_generic_alias(c)):
++            c = unwrap_pep695_type_alias(c)
+ 
+         # If a class in the argument is a non-dataclass class e.g. Union[Foo, Bar],
+         # pyserde generates a wrapper (de)serializable dataclass on the fly,
+@@ -988,8 +990,8 @@ class Renderer:
+         elif is_class_var(arg.type):
+             arg.type = type_args(arg.type)[0]
+             res = self.render(arg)
+-        elif is_pep695_type_alias(arg.type):
+-            res = self.render(dataclasses.replace(arg, type=arg.type.__value__))
++        elif is_pep695_type_alias(arg.type) or is_pep695_generic_alias(arg.type):
++            res = self.render(dataclasses.replace(arg, type=unwrap_pep695_type_alias(arg.type)))
+         else:
+             raise SerdeError(f"Unsupported type: {typename(arg.type)}")
+ 
+diff --git a/tests/test_type_alias.py b/tests/test_type_alias.py
+index 6d0f5e3..89676fd 100644
+--- a/tests/test_type_alias.py
++++ b/tests/test_type_alias.py
+@@ -172,3 +172,25 @@ class Config:
+     value = Config(name="test")
+     assert {"name": "test"} == to_dict(value)
+     assert value == from_dict(Config, {"name": "test"})
++
++
++@pytest.mark.skipif(sys.version_info < (3, 12), reason=_PEP695_REASON)
++def test_pep695_generic_type_alias_subscripted() -> None:
++    ns: dict[str, object] = {"serde": serde}
++    exec(
++        """
++type Point[T] = tuple[T, T]
++type Polygon[T] = tuple[Point[T], ...]
++
++@serde
++class Figure:
++    name: str
++    polygon: Polygon[float]
++""",
++        ns,
++    )
++    FigureClass = typing.cast(type, ns["Figure"])
++
++    value = FigureClass("test", ((0.0, 0.0), (1.0, 1.73), (-1.0, 1.73)))
++    assert {"name": "test", "polygon": ((0.0, 0.0), (1.0, 1.73), (-1.0, 1.73))} == to_dict(value)
++    assert value == from_dict(FigureClass, to_dict(value))

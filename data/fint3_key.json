@@ -1,0 +1,114 @@
+{
+ "fint3-python-markdown-markdown-1648": {
+  "solved_before": false,
+  "p_correct": 58,
+  "faults": [
+   "markdown/htmlparser.py handle_comment: a comment containing a blank line inside an open inline tag, e.g. `<picture>\\n<!-- a\\n\\nb -->\\n<img src=\"x\">\\n</picture>`, is now appended raw to cleandoc instead of being stashed. The block parser then splits the comment at the blank line into two paragraphs, so its text is shown as escaped content. Before the change the comment was stashed whole. It should be stashed inline, without added blank lines.",
+   "markdown/htmlparser.py in_open_inline_tag: inline_tag_re also matches autolinks and tags in code spans. For `See <https://example.com>\\n<!-- note -->` it takes `https` as an open tag (likewise for `` `<picture>` `` in backticks), so the following line's comment is no longer a standalone block and ends up inside the `<p>`. Previously it was a separate raw block. Autolinks and code spans must not count as open tags.",
+   "markdown/extensions/md_in_html.py: the bug remains inside `<div markdown=\"1\">`. There the content is collected for mdstack, not in `cleandoc`, which in_open_inline_tag inspects, so `<picture>\\n<!-- c -->\\n<img src=\"x\">\\n</picture>` within that div returns False; HTMLExtractorExtra.handle_empty_tag gets is_block=True and adds `\\n\\n` after the comment, splitting the picture across paragraphs. It should stay in one paragraph."
+  ]
+ },
+ "fint3-conan-io-conan-20510": {
+  "solved_before": false,
+  "p_correct": 15,
+  "faults": [
+   "conan/tools/sbom/cyclonedx.py, _is_expr: a single token without any operator is accepted. For license = 'Proprietary' (or 'my-custom-license', not in the SPDX id list) parse_compound consumes the one token and returns True, so _calculate_licenses emits {'expression': 'Proprietary'}. Before the change it gave {'license': {'name': 'Proprietary'}}, which is still the right result: unknown one-word text is a named license. Require an operator (AND/OR/WITH), or known ids, before calling the text an expression.",
+   "conan/tools/sbom/cyclonedx.py, _is_expr.parse_simple: WITH is only consumed when the id has no '+' ('and not or_later'). For 'GPL-2.0+ WITH Classpath-exception-2.0', a valid SPDX expression (the grammar allows 'license-id+' before WITH), parse_simple returns after 'GPL-2.0+', parse_compound stops at WITH, index != len(tokens), and the result is False. The license becomes a 'name' where it was correctly an 'expression' before. Drop the 'not or_later' condition."
+  ]
+ },
+ "fint3-agentscope-ai-qwenpaw-8512": {
+  "solved_before": false,
+  "p_correct": 56,
+  "faults": [
+   "providers/error_utils.py, _GATEWAY_STATUS_CODE_RE accepts only 5xx, whereas the issue proposes `status_code\\s*=\\s*([1-5]\\d{2})` and the sibling streaming regex accepts 1xx-5xx. A bare openai.APIError('status_code=429, ...') from the same gateway yields extract_status_code() == None, so classify_model_error gives `unknown` with no retry or fallback, instead of `rate_limited`. Likewise status_code=401/404 text is not classified as authentication/model_not_found."
+  ]
+ },
+ "fint3-yukinarit-pyserde-817": {
+  "solved_before": true,
+  "p_correct": 45,
+  "faults": [
+   "serde/compat.py unwrap_pep695_type_alias: `__value__[get_args(typ)]` substitutes in order of first appearance in the value, not in the alias's declared parameter order. `type Swap[A, B] = tuple[B, A]`; `Swap[int, str]` becomes `tuple[int, str]` instead of `tuple[str, int]`, so fields are (de)serialized with the wrong types. Arguments must be mapped through the alias's `__type_params__`.",
+   "serde/compat.py unwrap_pep695_type_alias: subscripting `__value__` fails when the value does not use exactly all declared parameters or is a bare TypeVar. `type Id[T] = T` with `Id[int]` raises TypeError (TypeVar is not subscriptable); `type Tagged[T, Tag] = list[T]` with `Tagged[int, str]` raises TypeError (too many arguments); `type Name[T] = str` with `Name[int]` also fails. Expected int, list[int] and str."
+  ]
+ },
+ "fint3-sympy-sympy-30841": {
+  "solved_before": true,
+  "p_correct": 78,
+  "faults": [
+   "sympy/calculus/singularities.py, singularities, new elif branch: solveset(i.exp < 0, symbol, domain) is evaluated even when the base has no zeros. With a plain x = Symbol('x') the default domain is S.Complexes, where solveset raises NotImplementedError for inequalities. So singularities(2**x, x), which returned EmptySet before, now raises 'Methods for determining the singularities of this function have not been developed'. Solve the base first and skip the inequality when it has no zeros; for finite zeros, test the exponent at each zero instead."
+  ]
+ },
+ "fint3-pypsa-pypsa-2189": {
+  "solved_before": false,
+  "p_correct": 64,
+  "faults": [
+   "pypsa/optimization/mga.py, optimize_mga_in_direction (lines 566-571): the objective still combines the per-dimension expressions with Python sum(), i.e. plain `+`, with no join. With linopy.options['semantics']='v1' and dimensions {'x': {'Generator': {'p_nom': {'wind': 1}}}, 'y': {'StorageUnit': {'p_nom': {'battery': 1}}}}, the two expressions have different 'name' labels, so `+` raises the same coordinate-mismatch ValueError (a warning under legacy). They should be combined with merge(..., join='outer') or .add(..., join='outer'), or each reduced with .sum() first."
+  ]
+ },
+ "fint3-sqlfluff-sqlfluff-9184": {
+  "solved_before": true,
+  "p_correct": 76,
+  "faults": [
+   "src/sqlfluff/rules/structure/ST01.py, Rule_ST01._eval: an inline comment can swallow END. Input: `case when a then 'x'\\n    else -- keep\\n    null end`. The newline after `-- keep` is a child of the deleted else_clause, and only the comment is re-created, with a newline before it but none after. The fix yields `'x'\\n    -- keep end`, so END is commented out and the SQL is broken. When the moved comment is an inline one and no newline follows the ELSE clause, a newline must be added after it."
+  ]
+ },
+ "fint3-boxed-mutmut-605": {
+  "solved_before": true,
+  "p_correct": 82,
+  "faults": [
+   "src/mutmut/mutation/mutators.py, operator_number: the Integer branch now also goes through math.isfinite(new_value). For an int too large for a float (an integer literal with 310+ digits, e.g. a 2048-bit RSA modulus written in decimal) math.isfinite raises OverflowError 'int too large to convert to float', so mutant creation crashes. Before the change this literal was mutated fine to its value + 1. Only check finiteness for cst.Float; integers should always yield the mutant."
+  ]
+ },
+ "fint3-zauberzeug-nicegui-6372": {
+  "solved_before": true,
+  "p_correct": 70,
+  "faults": [
+   "nicegui/client.py, Client.handle_exception (line 510): this client-context dispatch path still hides the marker. Input: a handler decorated with `@background_tasks.await_on_shutdown` registered via `ui.on_exception(handler)`, in flight at shutdown. `background_tasks.create(helpers.await_with_context(result, self.content))` passes a fresh coroutine, so `isinstance(awaitable, _AwaitOnShutdown)` is false and the task is cancelled. It should be kept: pass `result` itself with `context=self.content` to `create()`."
+  ]
+ },
+ "fint3-reata-sqllineage-863": {
+  "solved_before": false,
+  "p_correct": 10,
+  "faults": [
+   "core/parser/__init__.py end_of_query_cleanup: with a target column list (or write columns known from metadata), `INSERT INTO tgt (x, y) SELECT a, b FROM t1 UNION ALL BY NAME SELECT b, a FROM t2` maps t1.a->x, t1.b->y, but the BY NAME group skips write_columns completely and creates tgt.b and tgt.a. Expected: match t2's columns by name to the first query's output columns, then apply the target list by position: t2.a->x, t2.b->y.",
+   "extractors/cte.py CteExtractor.extract still calls holder.expand_wildcard(...) without by_name. `INSERT INTO tgt WITH c1 AS (SELECT a, b FROM t1), c2 AS (SELECT b, a FROM t2) SELECT * FROM c1 UNION ALL BY NAME SELECT * FROM c2`: SelectExtractor defers CTE wildcards (resolve_cte=False), then this later expansion matches by position because the column counts are equal, giving tgt.a <- c2.b and tgt.b <- c2.a. Expected a<-a, b<-b."
+  ]
+ },
+ "fint3-vitalik-django-ninja-1794": {
+  "solved_before": true,
+  "p_correct": 74,
+  "faults": [
+   "ninja/pagination.py, paginate_queryset and apaginate_queryset: the issue asks to guard filter AND evaluation (sync and async), but only queryset.filter() in _find_position is wrapped. list(queryset[...]) and the async comprehension stay unguarded. filter() is lazy, so a value rejected only when the query runs still gives 500: cursor=b64('p=%00') with a CharField ordering on PostgreSQL/psycopg2 raises ValueError (NUL in string literal) at list(...). Expected 422 [{\"cursor\": \"Invalid Cursor\"}]; wrap both evaluations in the same except."
+  ]
+ },
+ "fint3-crossgl-crosstl-4222": {
+  "solved_before": false,
+  "p_correct": 58,
+  "faults": [
+   "crosstl/translator/codegen/generic_struct_utils.py, generic_struct_specialized_fields: only a direct `vecN<T>` member is handled; an array of them is not. For `struct VBox<T> { vec2<T> a[2]; }` with VBox<float>, the member type is an array node whose element is the vector, so the code falls back to generic_struct_member_type_name, which spells it `T2[2]`; substituting `T` cannot repair that and `T2 a[2];` is still declared. Expected `float2 a[2];`. The element must be substituted as a node, as generic_vector_deduction.py (line 203 comment) already does for function types."
+  ]
+ },
+ "fint3-brianpugh-cyclopts-1031": {
+  "solved_before": false,
+  "p_correct": 60,
+  "faults": [
+   "cyclopts/annotations.py, resolve_type_alias: `origin.__value__[get_args(type_)]` substitutes by the order in which type variables appear in the value, not by the alias's declared `__type_params__`. Input: `type Swap[K, V] = dict[V, K]`, annotation `Swap[int, str]`. Result is `dict[int, str]`; it should be `dict[str, int]`, so keys and values are converted to the wrong types. Arguments must be mapped to `origin.__type_params__` and then applied in the order of the value's `__parameters__`.",
+   "cyclopts/annotations.py, resolve_type_alias: subscripting `__value__` crashes when the value is not itself subscriptable with all the arguments. `type Same[T] = T` with `Same[int]` subscripts a TypeVar and raises TypeError; `type Tagged[T] = Annotated[str, Parameter(name='*')]` or `= str` with `Tagged[int]` raises TypeError because the value has no free parameters. Expected: `int` and the unchanged value respectively. Handle a bare TypeVar value and unused alias parameters."
+  ]
+ },
+ "fint3-crossgl-crosstl-3771": {
+  "solved_before": false,
+  "p_correct": 56,
+  "faults": [
+   "parsers/snowflake.py, _build_trunc: input_type_preserved is set only if the argument is already temporal at parse time. For `TRUNC(d, 'MONTH')` with d a column, build_trunc returns DateTrunc because the unit is text, but d is untyped then, so the flag is never set. After annotate_types with schema d DATE, DuckDB datetrunc_sql still emits plain DATE_TRUNC('MONTH', d), a TIMESTAMP. DATE_TRUNC('MONTH', d) does get the cast. Set the flag for every DateTrunc; the generator already checks the type.",
+   "parsers/snowflake.py, _date_trunc_to_time: `DATE_TRUNC('HOUR', d)` where d is a DATE column (not a literal CAST) becomes TimestampTrunc, and the flag is set for TimestampTrunc only when the unit is a date unit. Even after annotate_types marks d as DATE, DuckDB timestamptrunc_sql emits DATE_TRUNC('HOUR', d) without a cast, giving a TIMESTAMP. The issue explicitly requires a time part on a known DATE to return DATE: CAST(DATE_TRUNC('HOUR', d) AS DATE)."
+  ]
+ },
+ "fint3-tobymao-sqlglot-8817": {
+  "solved_before": false,
+  "p_correct": 50,
+  "faults": [
+   "scalar_brace_values.py, zero_empty_scalar_initializers/_scalar_name: for `enum Wide : uint { Low, High }` with `Wide w = {};` the zero literal is built as uint, but generators declare the enum variable as `int`. GLSL output is therefore `int w = 0u;` (the change's own test expects it for opengl). GLSL has no implicit uint-to-int conversion, so the shader does not compile. The zero must match the emitted declaration type: `int w = 0;`."
+  ]
+ }
+}

@@ -1,0 +1,15 @@
+hard12_tasks/fint3-python-markdown-markdown-1648
+hard12_tasks/fint3-conan-io-conan-20510
+hard12_tasks/fint3-agentscope-ai-qwenpaw-8512
+hard12_tasks/fint3-yukinarit-pyserde-817
+hard12_tasks/fint3-sympy-sympy-30841
+hard12_tasks/fint3-pypsa-pypsa-2189
+hard12_tasks/fint3-sqlfluff-sqlfluff-9184
+hard12_tasks/fint3-boxed-mutmut-605
+hard12_tasks/fint3-zauberzeug-nicegui-6372
+hard12_tasks/fint3-reata-sqllineage-863
+hard12_tasks/fint3-vitalik-django-ninja-1794
+hard12_tasks/fint3-crossgl-crosstl-4222
+hard12_tasks/fint3-brianpugh-cyclopts-1031
+hard12_tasks/fint3-crossgl-crosstl-3771
+hard12_tasks/fint3-tobymao-sqlglot-8817

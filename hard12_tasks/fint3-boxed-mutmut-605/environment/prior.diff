@@ -1,0 +1,59 @@
+diff --git a/src/mutmut/mutation/mutators.py b/src/mutmut/mutation/mutators.py
+index 40b074d..a156ce0 100644
+--- a/src/mutmut/mutation/mutators.py
++++ b/src/mutmut/mutation/mutators.py
+@@ -1,5 +1,7 @@
+ """This module contains the mutations for indidvidual nodes, e.g. replacing a != b with a == b."""
+ 
++import cmath
++import math
+ import re
+ from collections.abc import Callable
+ from collections.abc import Iterable
+@@ -23,9 +25,14 @@ NON_ESCAPE_SEQUENCE = re.compile(r"((?<!\\)[^\\]+)")
+ 
+ def operator_number(node: cst.BaseNumber) -> Iterable[cst.BaseNumber]:
+     if isinstance(node, cst.Integer | cst.Float):
+-        yield node.with_changes(value=repr(node.evaluated_value + 1))
++        new_value = node.evaluated_value + 1
++        # Literals such as 1e999 evaluate to inf, and inf + 1 has no valid literal repr
++        if math.isfinite(new_value):
++            yield node.with_changes(value=repr(new_value))
+     elif isinstance(node, cst.Imaginary):
+-        yield node.with_changes(value=repr(node.evaluated_value + 1j))
++        new_value = node.evaluated_value + 1j
++        if cmath.isfinite(new_value):
++            yield node.with_changes(value=repr(new_value))
+     else:
+         print("Unexpected number type", node)
+ 
+diff --git a/tests/mutation/test_mutation.py b/tests/mutation/test_mutation.py
+index 0ff0d19..9506f5b 100644
+--- a/tests/mutation/test_mutation.py
++++ b/tests/mutation/test_mutation.py
+@@ -2055,3 +2055,25 @@ class TestRegisterMutantResult:
+             )
+ 
+         assert unknown not in data.exit_code_by_key
++
++
++@pytest.mark.parametrize(
++    "source",
++    [
++        "a = 1e999",
++        "a = -1e999",
++        "a = 1.5e400",
++        "a = 1e999j",
++    ],
++)
++def test_number_literal_overflowing_to_infinity_is_not_mutated_into_invalid_literal(source):
++    mutants = mutants_for_source(source)
++
++    assert all("inf" not in mutant for mutant in mutants)
++    assert all(mutant.startswith("a = ") for mutant in mutants)
++
++
++def test_number_literal_overflowing_to_infinity_still_mutates_other_parts():
++    mutants = mutants_for_source("a = 1e999")
++
++    assert mutants == ["a = None"]
