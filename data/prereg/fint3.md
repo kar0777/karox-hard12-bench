@@ -6,7 +6,7 @@ calls them, where else the words of the change stand; median about 4,000 tokens)
 **Data.** The same 30 KaroX patches of duel48h as in fint1 (12 failed, 18 solved), numbered anew in random order. The packer was written without looking at outcomes; two packs were read for form only.
 **Reviewer.** Claude Opus 5.6 as subagents of the author's session, five patches each, allowed to read only issue.md and pack.txt of its patches. Blind: no outcome, no hidden tests. Another reviewer than in
 fint1 (Gemini Neon), so a difference to fint1 is not the packing alone.
-**Repair.** As fint1: karox6 6.0.0b15 (fint1: b13) with GLM-5.3-Flash on FreeInference, one attempt, parallel 1, same text. Patches without a fault are not repaired.
+**Repair.** As fint1: karox6 6.0.0b13, the wheel of fint1 and fint2, with GLM-5.3-Flash on FreeInference, one attempt, parallel 1, same text. Patches without a fault are not repaired.
 **Measure.** R = failed patches solved afterwards, of 12; B = solved ones broken, of 18. G = 0.30 * R/12 - 0.70 * B/18.
 **Rule, read once.** GO (build fint with this review) if G >= +0.05 and the review costs at most $0.15 a task at list prices (tokens of issue, pack and instructions, answer with thinking estimated at 4,000).
 NO-GO if G <= 0. Between: open, no build on this evidence alone.
