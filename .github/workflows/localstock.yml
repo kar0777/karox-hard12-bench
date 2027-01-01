@@ -1,0 +1,40 @@
+# local2: the same as local.yml with Ollama as it is installed, without a setting (data/prereg/local2.md).
+name: localstock
+on:
+  push:
+    branches: [devin/bench]
+    paths: [.github/workflows/localstock.yml]
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  local:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    env:
+      LOCAL_LIMIT: "1800"
+      LOCAL_WINDOW: ""
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            local
+            wheels
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q pytest && bash local/setup.sh "$PWD/wheels/karox6-6.0.0b13.dev9-py3-none-any.whl"
+      - run: PATH=$HOME/.local/bin:$PATH python local/run.py ${{ matrix.chunk }} 20 "$PWD/out"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: localstock-${{ matrix.chunk }}
+          path: out

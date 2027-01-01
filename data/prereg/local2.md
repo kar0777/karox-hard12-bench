@@ -13,3 +13,10 @@ Everything else is as in local1.md (model, agents, versions, limit, counting), e
 first ten of the twenty exercises, and KaroX 6.0.0b13.dev2 (differs from dev1 only in the
 chat). KaroX asks Ollama for its window itself; that is the difference under test, so this is
 no comparison of how well the agents work on equal terms, and must not be quoted as one.
+
+**Changed before the first trial (2027-01-01, 03:30).** KaroX 6.0.0b13.dev9 instead of dev2.
+While local1 ran, its logs showed faults of dev1 that are repaired in dev9: `write` refused an
+unread stub, a mistyped path led nowhere, and the window was halved on Intel machines with AMX,
+whose memory Ollama 0.40.26 reports as a graphics card. 16 of the 20 tasks of local1 had been
+looked at by then, and its KaroX logs were used for the repairs. So KaroX's times here are not
+comparable with its times in local1, and the ten tasks are not unseen for it.
