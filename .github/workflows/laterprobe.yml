@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - uses: actions/checkout@v4
-        with: {repository: kar0777/KaroX, ref: 47a53bea59d9664e0f64302a0faf556883938529, path: karox, persist-credentials: false}
+        with: {repository: kar0777/KaroX, ref: 29feb18cf7c4afe9d5e669b020ca2e56862838e2, path: karox, persist-credentials: false}
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - env: {K: "${{ secrets.FREEINFERENCE_API_KEY }}", PYTHONPATH: "karox/src:karox"}
