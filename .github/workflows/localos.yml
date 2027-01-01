@@ -20,7 +20,7 @@ jobs:
         run: |
           uv tool install --python 3.12 wheels/karox6-6.0.0b13.dev13-py3-none-any.whl
           karox --version
-          karox local run "hi" < /dev/null; echo "exit $?"
+          karox local run "hi" < /dev/null && echo "exit 0" || echo "exit $?"
       - name: Ollama (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -33,11 +33,11 @@ jobs:
         run: brew install ollama
       - name: Installed but not running, then running without a model
         run: |
-          karox local run "hi" < /dev/null; echo "exit $?"
+          karox local run "hi" < /dev/null && echo "exit 0" || echo "exit $?"
           ollama --version
           (ollama serve > serve.log 2>&1 &)
           sleep 8
-          karox local run "hi" < /dev/null; echo "exit $?"
+          karox local run "hi" < /dev/null && echo "exit 0" || echo "exit $?"
           for i in 1 2 3; do ollama pull qwen3.5:4b > /dev/null 2>&1 && break; sleep 10; done
           ollama list
       - name: One fix
