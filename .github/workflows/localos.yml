@@ -1,0 +1,55 @@
+# karox local with a real Ollama on Windows and macOS: found, loaded, one small fix.
+name: localos
+on:
+  push:
+    paths: [.github/workflows/localos.yml]
+jobs:
+  fix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    defaults: {run: {shell: bash}}
+    env: {PYTHONUTF8: "1"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: KaroX before Ollama is there
+        run: |
+          uv tool install --python 3.12 wheels/karox6-6.0.0b13.dev13-py3-none-any.whl
+          karox --version
+          karox local run "hi" < /dev/null; echo "exit $?"
+      - name: Ollama (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://ollama.com/download/ollama-windows-amd64.zip -OutFile o.zip
+          Expand-Archive o.zip C:\ollama
+          "C:\ollama" >> $env:GITHUB_PATH
+      - name: Ollama (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ollama
+      - name: Installed but not running, then running without a model
+        run: |
+          karox local run "hi" < /dev/null; echo "exit $?"
+          ollama --version
+          (ollama serve > serve.log 2>&1 &)
+          sleep 8
+          karox local run "hi" < /dev/null; echo "exit $?"
+          for i in 1 2 3; do ollama pull qwen3.5:4b > /dev/null 2>&1 && break; sleep 10; done
+          ollama list
+      - name: One fix
+        run: |
+          mkdir -p p && cd p && git init -q
+          printf 'def add(a, b):\n    return a - b\n\n\ndef mean(values):\n    return add(sum(values), 0) / (len(values) - 1)\n' > calc.py
+          printf 'from calc import add, mean\n\n\ndef test_add():\n    assert add(2, 3) == 5\n\n\ndef test_mean():\n    assert mean([1, 2, 3]) == 2\n' > test_calc.py
+          git add -A; git -c user.name=t -c user.email=t@t commit -qm x
+          python3 -m pip install -q pytest 2>/dev/null || python -m pip install -q pytest || true
+          karox local run --timeout 1800 "test_calc.py fails. Fix calc.py." < /dev/null || karox run --help | head -40
+          ollama ps
+          git diff
+          python -c "import test_calc as t; t.test_add(); t.test_mean(); print('TESTS OK')" || python3 -c "import test_calc as t; t.test_add(); t.test_mean(); print('TESTS OK')"
+      - if: always()
+        run: grep -iE "error|warn|offload|vram" serve.log | tail -20
