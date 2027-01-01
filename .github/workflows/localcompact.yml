@@ -1,4 +1,4 @@
-# What a checkpoint costs on a small local model, with and without thinking.
+# What a checkpoint costs on a small local model, before and after the change.
 name: localcompact
 on:
   push:
@@ -9,15 +9,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        way: [think, plain]
+        n: [1, 2]
         s: [20270101-003114-7aba4a, 20270101-005756-b2fde9, 20270101-010946-d3f72c]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with: {sparse-checkout: "wheels\nlocal"}
       - run: |
           curl -fsSL https://ollama.com/install.sh | OLLAMA_VERSION=0.40.26 sh >/dev/null 2>&1 || true
           sleep 3; ollama pull qwen3.5:4b >/dev/null 2>&1; lscpu | grep "Model name"
-          pip install -q wheels/karox6-6.0.0b13.dev7-py3-none-any.whl
-          python local/compact/measure.py ${{ matrix.s }} ${{ matrix.way }}
+          pip install -q wheels/karox6-6.0.0b13.dev8-py3-none-any.whl
+          python local/compact/measure.py ${{ matrix.s }}
