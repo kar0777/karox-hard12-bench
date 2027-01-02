@@ -1,0 +1,507 @@
+[
+{
+"id": 907,
+"class": "FAIR",
+"blocking": [],
+"detail": "Issue states the exact fix (ValueError on zero norm, otherwise normalize); F2P tests check only those values."
+},
+{
+"id": 908,
+"class": "UNFAIR",
+"blocking": [
+"tests/utils/test_check_column.py::test_check_column",
+"tests/utils/test_check_column.py::test_check_column_excludes",
+"tests/utils/test_check_column.py::test_check_column_generator_is_reusable",
+"tests/utils/test_check_column.py::test_check_column_single"
+],
+"detail": "Four of seven tests need check_column to return the list of names instead of None; the issue never mentions a return value, and materializing in callers fails."
+},
+{
+"id": 909,
+"class": "FAIR",
+"blocking": [],
+"detail": "Issue gives expected output for -k type; requested order, deduplication and the empty tox section follow existing key handling."
+},
+{
+"id": 910,
+"class": "FAIR",
+"blocking": [],
+"detail": "elem_num_map written on encode and used on read is the first fix the issue names; its alternative (return the permutation) would fail the round-trip tests."
+},
+{
+"id": 911,
+"class": "FAIR",
+"blocking": [],
+"detail": "Issue names both methods, the four params and the helpers to use; tests check the JSON round trip and results."
+},
+{
+"id": 912,
+"class": "FAIR",
+"blocking": [],
+"detail": "Issue prescribes every change and warns about the stubbed-solver test; scaling factors back by the trace gives the expected 2*eye."
+},
+{
+"id": 913,
+"class": "UNFAIR",
+"blocking": [
+"tests/catalog/test_hive.py::test_update_namespace_properties_hive2_rejects_blank_comment",
+"tests/catalog/test_hive.py::test_update_namespace_properties_hive2_rejects_changed_location_with_unchanged_comment",
+"tests/catalog/test_hive.py::test_update_namespace_properties_hive2_rejects_changing_comment_or_location[True-updates0-comment]",
+"tests/catalog/test_hive.py::test_update_namespace_properties_hive2_rejects_changing_comment_or_location[True-updates1-location]",
+"tests/catalog/test_hive.py::test_update_namespace_properties_rejects_clearing_comment_or_location[removals0-updates0-comment]",
+"tests/catalog/test_hive.py::test_update_namespace_properties_rejects_clearing_comment_or_location[removals1-updates1-location]",
+"tests/catalog/test_hive.py::test_update_namespace_properties_rejects_clearing_comment_or_location[removals2-updates2-comment]",
+"tests/catalog/test_hive.py::test_update_namespace_properties_rejects_clearing_comment_or_location[removals3-updates3-comment]",
+"tests/catalog/test_hive.py::test_update_namespace_properties_rejects_clearing_comment_or_location[removals4-updates4-comment]",
+"tests/catalog/test_hive.py::test_update_namespace_properties_rejects_clearing_comment_or_location[removals5-updates5-location]",
+"tests/catalog/test_hive.py::test_update_namespace_properties_rejects_clearing_comment_or_location[removals6-updates6-location]",
+"tests/catalog/test_hive.py::test_update_namespace_properties_rejects_clearing_comment_or_location[removals7-updates7-location]"
+],
+"detail": "All tests match full anchored messages ('Hive cannot remove namespace properties: X', 'Hive 2 cannot change...') that the issue never gives; no pattern visible in the diff context."
+},
+{
+"id": 914,
+"class": "PARTIAL",
+"blocking": [
+"tests/test_translator/test_metal_switched_off_objects.py::test_spirv_writes_the_constant_off_without_a_spec_id"
+],
+"detail": "Translating to SPIR-V is asked, but the test fixes the form: OpConstantFalse without SpecId. Base docstring hints at it; issue also allows a diagnostic, which base already gives."
+},
+{
+"id": 915,
+"class": "PARTIAL",
+"blocking": [
+"tests/test_ecs/test_ecs.py::test_list_clusters_pagination",
+"tests/test_ecs/test_ecs.py::test_list_services_pagination",
+"tests/test_ecs/test_ecs.py::test_list_tasks_pagination"
+],
+"detail": "Issue covers only list_task_definitions; three tests require pagination of list_clusters, list_services and list_tasks, which is never mentioned."
+},
+{
+"id": 916,
+"class": "PARTIAL",
+"blocking": [
+"tests/test_translator/test_hlsl_helper_compute_builtins.py::test_hlsl_compute_entries_pass_their_own_workgroup_size",
+"tests/test_translator/test_hlsl_helper_compute_builtins.py::test_hlsl_compute_helpers_read_the_full_workgroup_size[module]",
+"tests/test_translator/test_hlsl_helper_compute_builtins.py::test_hlsl_compute_helpers_read_the_full_workgroup_size[stage]",
+"tests/test_translator/test_hlsl_helper_compute_builtins.py::test_hlsl_compute_helpers_read_the_host_selected_workgroup_size"
+],
+"detail": "Tests demand a cgl_WorkGroupSize helper parameter plus entry local. Existing threading pass leads there, but inlining the constant or refusing, both allowed by the issue, fail."
+},
+{
+"id": 917,
+"class": "UNFAIR",
+"blocking": [
+"tests/dialects/test_bigquery.py::TestBigQuery::test_warnings"
+],
+"detail": "The only F2P test needs the CTE warning reworded to 'Can't push down alias column names...'; the issue says to keep the current warning."
+},
+{
+"id": 918,
+"class": "UNFAIR",
+"blocking": [
+"tests/runtime_tests/test_finite_difference_helpers.py::TestStepRoundedByInputDtype::test_jvp_divides_by_the_step_along_the_tangent[central]",
+"tests/runtime_tests/test_finite_difference_helpers.py::TestStepRoundedByInputDtype::test_jvp_divides_by_the_step_along_the_tangent[forward]",
+"tests/runtime_tests/test_finite_difference_helpers.py::TestStepRoundedByInputDtype::test_jvp_ignores_components_whose_step_rounds_to_zero",
+"tests/runtime_tests/test_finite_difference_helpers.py::TestStepRoundedByInputDtype::test_jvp_warns_when_rounding_rotates_the_step"
+],
+"detail": "Issue lists three open directions; tests need a least-squares scale the issue does not name, and a RuntimeWarning containing 'off the tangent'."
+},
+{
+"id": 919,
+"class": "PARTIAL",
+"blocking": [
+"test/rules/std_LT02_LT05_test.py::test_rules_std_LT02_LT05_block_comment_after_skipped_line"
+],
+"detail": "Leaving the long line alone is derivable; indenting a short line after a skipped one, against the existing 'matches previous line' rule, is an unmentioned choice."
+},
+{
+"id": 920,
+"class": "FAIR",
+"blocking": [],
+"detail": "Issue names the function and the fix: a missing NaN count on float/double is unknown; tests check exactly that behaviour."
+},
+{
+"id": 921,
+"class": "PARTIAL",
+"blocking": [
+"tests/tox_env/python/virtual_env/test_virtualenv_api.py::test_discovery_pythonpath_unrepresentable_root",
+"tests/tox_env/python/virtual_env/test_virtualenv_api.py::test_discovery_passed_pythonpath[relative]"
+],
+"detail": "Core resolution is derivable; one test needs an exact new error message, another covers pass_env values while the issue speaks only of set_env."
+},
+{
+"id": 922,
+"class": "FAIR",
+"blocking": [],
+"detail": "Issue asks to keep broken links as they are; tests check the link target for also_copy and source paths, sibling copy functions."
+},
+{
+"id": 923,
+"class": "PARTIAL",
+"blocking": [
+"tests/test_issue8982_raw_provider_key_no_lookup.py::test_key_selection_withholds_the_key_for_every_endpoint_field[api]",
+"tests/test_issue8982_raw_provider_key_no_lookup.py::test_key_selection_withholds_the_key_for_every_endpoint_field[url]",
+"tests/test_issue8982_non_string_base_url_no_key.py::test_model_block_non_string_base_url_fills_no_slot[123]",
+"tests/test_issue8982_non_string_base_url_no_key.py::test_model_block_non_string_base_url_fills_no_slot[True]",
+"tests/test_issue8982_non_string_base_url_no_key.py::test_model_block_non_string_base_url_fills_no_slot[malformed2]",
+"tests/test_issue8982_non_string_base_url_no_key.py::test_model_block_non_string_base_url_fills_no_slot[malformed3]",
+"tests/test_issue8982_non_string_base_url_no_key.py::test_resolved_base_url_non_string_fills_no_slot"
+],
+"detail": "Custom-route base_url cases are derivable; tests also need withheld keys for malformed api/url fields and handling of the non-custom model block, which the issue does not mention."
+},
+{
+"id": 924,
+"class": "PARTIAL",
+"blocking": [
+"tests/test_cli_rules.py::TestRenderSharedBrainRules::test_light_mcp_swaps_tool_tokens_only",
+"tests/test_cli_rules.py::TestSharedBrainRulesTemplate::test_identity_parameter_is_named_per_tool_class",
+"tests/test_cli_rules.py::TestSharedBrainRulesTemplate::test_named_identity_parameter_is_declared_by_those_tools[added_by-tools0]",
+"tests/test_cli_rules.py::TestSharedBrainRulesTemplate::test_named_identity_parameter_is_declared_by_those_tools[agent_name-tools1]",
+"tests/test_cli_rules.py::TestSharedBrainRulesTemplate::test_named_identity_parameter_is_declared_by_those_tools[created_by-tools3]",
+"tests/test_cli_rules.py::TestSharedBrainRulesTemplate::test_named_identity_parameter_is_declared_by_those_tools[from_agent-tools2]"
+],
+"detail": "Alias tests follow option A, but six tests need exact new prose such as '`added_by` for drawers and checkpoint', which the issue does not give."
+},
+{
+"id": 925,
+"class": "FAIR",
+"blocking": [],
+"detail": "Issue names the config key, env variable, default and gate location; fall-through for invalid values follows the sibling hooks_auto_save setting (seen via diff context)."
+},
+{
+"id": 926,
+"class": "FAIR",
+"blocking": [],
+"detail": "Issue gives cause, expected single column and a possible fix; tests check only the resulting table."
+},
+{
+"id": 927,
+"class": "PARTIAL",
+"blocking": [
+"tests/dialects/test_snowflake.py::TestSnowflake::test_snowflake"
+],
+"detail": "Conditions as values are described, but the test also needs (key, value) columns to parse; likely fails with the issue's first suggested fix and is never mentioned (parser not visible)."
+},
+{
+"id": 928,
+"class": "FAIR",
+"blocking": [],
+"detail": "Traceback and linked cause point to aborted requests in SocketIoApp; test only checks no ASGI exception is logged and the server still answers."
+},
+{
+"id": 929,
+"class": "FAIR",
+"blocking": [],
+"detail": "Tests check Windows matching behaviour for fnmatch and glob, including from-imports, which pyfakefs already patches for its other fake modules."
+},
+{
+"id": 930,
+"class": "FAIR",
+"blocking": [],
+"detail": "Issue states to keep visible text for links without URL and still format web links; expected strings follow existing formats."
+},
+{
+"id": 931,
+"class": "UNFAIR",
+"blocking": [
+"tests/unit/backup/test_create.py::test_workspace_cancel_is_checked_between_files",
+"tests/unit/backup/test_create_helpers_gap_paths.py::TestAddSkillPool::test_clamps_far_future_mtime_to_the_zip_ceiling"
+],
+"detail": "Two of three tests need unguessable internals: private constant _ZIP_MAX_TIME, and a fake zip accepting only zf.open(info, mode) rather than write or writestr."
+},
+{
+"id": 932,
+"class": "FAIR",
+"blocking": [],
+"detail": "Issue says the old folder's symlink is left behind dangling; tests check removed symlinks are deleted in both orders, discoverable from the dircmp code."
+},
+{
+"id": 933,
+"class": "PARTIAL",
+"blocking": [
+"test/integration/workspace/test_workspace.py::TestDefaultLockfile::test_root_lockfile[ws/pkga-build]",
+"test/integration/workspace/test_workspace.py::TestDefaultLockfile::test_root_lockfile[ws/pkga-install]"
+],
+"detail": "super-install, complete and create are described; two tests need install/build fixed when run from a package subfolder, while the issue says those commands work."
+},
+{
+"id": 934,
+"class": "PARTIAL",
+"blocking": [
+"tests/cli/test_lock.py::test_lock_strict_requires_check"
+],
+"detail": "Strict check behaviour is described; one test needs an error for --strict without --check with the exact text '--strict can only be used with --check'."
+},
+{
+"id": 935,
+"class": "FAIR",
+"blocking": [],
+"detail": "Issue states an unknown value logs a warning and falls back to trace_based; test needs only the bad value in the log."
+},
+{
+"id": 936,
+"class": "FAIR",
+"blocking": [],
+"detail": "Issue states shorter imports first in both sort orders; variants in the test use the same length key and its sibling section_key."
+},
+{
+"id": 937,
+"class": "PARTIAL",
+"blocking": [
+"test/components/converters/test_markdown_to_document.py::TestMarkdownToDocument::test_run_keeps_words_around_line_break_tag_apart[</br>]",
+"test/components/converters/test_markdown_to_document.py::TestMarkdownToDocument::test_run_keeps_words_around_line_break_tag_apart[<BR>]",
+"test/components/converters/test_markdown_to_document.py::TestMarkdownToDocument::test_run_keeps_words_around_line_break_tag_apart[<br",
+"test/components/converters/test_markdown_to_document.py::TestMarkdownToDocument::test_run_keeps_words_around_line_break_tag_apart[<br/>]",
+"test/components/converters/test_markdown_to_document.py::TestMarkdownToDocument::test_run_keeps_words_around_line_break_tag_apart[<br>]"
+],
+"detail": "Tests demand exactly a space outside tables; issue only says words stay separated and hints at newline like hard breaks. The </br> variant is also never mentioned."
+},
+{
+"id": 938,
+"class": "FAIR",
+"blocking": [],
+"detail": "Issue names both faults, the UnicodeError, _ip_is_blocked and the expected False result; tests assert exactly that."
+},
+{
+"id": 939,
+"class": "UNFAIR",
+"blocking": [
+"tests/test_below_head_matrix_1542.py::test_a_provable_component_is_proved[subpattern-inplace-tuple-notred-alias-literal]",
+"tests/test_below_head_matrix_1542.py::test_at_the_violating_argument[mbind-inplace-option-nat-alias]",
+"tests/test_reader_fact_1897.py::test_kills_1933_a_generic_return_over_a_noted_call_reads_not_its_own_fact",
+"tests/test_reader_fact_1897.py::test_kills_1933_a_generic_return_reads_no_narrowed_fact",
+"tests/test_undecided_rows_1542.py::test_every_settled_row_of_a_probe_has_a_record[clause_nat_small]",
+"tests/test_undecided_rows_1542.py::test_every_settled_row_of_a_probe_has_a_record[clause_resumes_nat]",
+"tests/test_undecided_rows_1542.py::test_every_settled_row_of_a_probe_has_a_record[exn_nat_small]",
+"tests/test_undecided_rows_1542.py::test_every_settled_row_of_a_probe_has_a_record[exn_nat_small_callee]",
+"tests/test_undecided_rows_1542.py::test_every_settled_row_of_a_probe_has_a_record[measure_destructure]",
+"tests/test_undecided_rows_1542.py::test_every_settled_row_of_a_probe_has_a_record[measure_differential]",
+"tests/test_undecided_rows_1542.py::test_every_settled_row_of_a_probe_has_a_record[measure_match]",
+"tests/test_undecided_rows_1542.py::test_every_settled_row_of_a_probe_has_a_record[with_updates_map_value]",
+"tests/test_undecided_rows_1542.py::test_repro_a_clause_binder_mixing_nat_and_a_refinement_is_disclosed",
+"tests/test_undecided_rows_1542.py::test_repro_a_clause_resumes_nat_row_has_its_record",
+"tests/test_undecided_rows_1542.py::test_repro_a_measure_binder_read_at_the_tail_call_is_disclosed",
+"tests/test_undecided_rows_1542.py::test_repro_a_measure_destructure_binder_is_disclosed",
+"tests/test_undecided_rows_1542.py::test_repro_a_measure_match_binder_is_disclosed",
+"tests/test_undecided_rows_1542.py::test_repro_a_throw_binder_handed_to_a_callee_is_disclosed",
+"tests/test_undecided_rows_1542.py::test_repro_a_throw_binder_mixing_nat_and_a_refinement_is_disclosed",
+"tests/test_undecided_rows_1542.py::test_repro_a_with_updates_map_value_row_has_its_record"
+],
+"detail": "Tests check tier3/E506 records for undecided rows in measures, handler clauses and with-updates; issue describes array-element and pattern coercions expecting E503. Issue's own repros are untested."
+},
+{
+"id": 940,
+"class": "FAIR",
+"blocking": [],
+"detail": "Dev-dependencies outcome is the first option listed, with requirements.txt import as precedent. Caveat: issue also allows a normal path dependency, which would fail the test."
+},
+{
+"id": 941,
+"class": "UNFAIR",
+"blocking": [
+"tests/unit/record/test_record_types.py::TestRecordTypes::test_record_get_relation_config_materialized_view",
+"tests/unit/record/test_record_types.py::TestRecordTypes::test_record_get_relation_config_streaming_table",
+"tests/unit/record/test_record_types.py::TestRecordTypes::test_record_get_relation_config_table",
+"tests/unit/relation_configs/test_column_mask_config.py::TestColumnMaskConfig::test_get_diff__empty_and_some_exist",
+"tests/unit/relation_configs/test_column_mask_config.py::TestColumnMaskConfig::test_get_diff__mixed_case"
+],
+"detail": "Five of seven require deleting fields should_unset/unset_column_masks and never unsetting column masks; issue only asks to keep undeclared row filters and says masks already work."
+},
+{
+"id": 942,
+"class": "FAIR",
+"blocking": [],
+"detail": "Behavioural tests only: overlapping async refreshes show content once with latest state, as the issue states; any cancel, queue or merge design can pass."
+},
+{
+"id": 943,
+"class": "FAIR",
+"blocking": [],
+"detail": "Other-account zones, MaxItems and NextToken are described. InvalidPaginationToken and default 100 are not, but come from the AWS API model and moto's paginator (repo not seen)."
+},
+{
+"id": 944,
+"class": "UNFAIR",
+"blocking": [
+"tests/server/request_handlers/test_default_request_handler_v2.py::test_aclose_stops_deliveries_of_a_replaced_task",
+"tests/server/request_handlers/test_default_request_handler_v2.py::test_cancelled_consumer_stops_the_push_task",
+"tests/server/request_handlers/test_default_request_handler_v2.py::test_full_push_queue_delays_the_stream_but_drops_nothing",
+"tests/server/request_handlers/test_default_request_handler_v2.py::test_replaced_task_is_forgotten_after_its_deliveries"
+],
+"detail": "Four of seven use invented private names: registry._draining_tasks, active_task._push_task, and DEFAULT_MAX_QUEUE_SIZE imported into active_task with a bounded queue. Only three are behavioural."
+},
+{
+"id": 945,
+"class": "FAIR",
+"blocking": [],
+"detail": "Issue gives both bugs, expected semantics and the fix; tests assert exactly step discovery in first-seen order and respected empty steps."
+},
+{
+"id": 946,
+"class": "FAIR",
+"blocking": [],
+"detail": "Issue specifies the rule: first axis in storage order with chunk length > 1, including transpose handling; tests check the resulting shapes and offsets."
+},
+{
+"id": 947,
+"class": "FAIR",
+"blocking": [],
+"detail": "Issue gives the exact formulas for r, x, g, b; test checks these values for two ratings."
+},
+{
+"id": 948,
+"class": "UNFAIR",
+"blocking": [
+"tests/test_async.py::test_bound_runner_method_can_be_reused_as_backend",
+"tests/test_async.py::test_callable_backend_can_be_overridden_per_call",
+"tests/test_async.py::test_callable_backend_can_configure_asyncio_run",
+"tests/test_async.py::test_callable_backend_is_inherited_by_subcommand",
+"tests/test_async.py::test_callable_backend_receives_coroutine_and_returns_result",
+"tests/test_async.py::test_invalid_backend_raises_type_error"
+],
+"detail": "Issue asks backend to accept asyncio.Runner context managers; tests require a plain callable taking a coroutine and a TypeError for asyncio.Runner, contradicting the request."
+},
+{
+"id": 949,
+"class": "FAIR",
+"blocking": [],
+"detail": "Json[...] query params must be taken as one encoded string; direct param and Json[list[int]] field follow from the same cause."
+},
+{
+"id": 950,
+"class": "PARTIAL",
+"blocking": [
+"tests/test_generate_html_docs.py::test_generate_html_docs_meta_app_commands_are_listed_without_link"
+],
+"detail": "Alias KeyError is derivable; the meta-app command case (section-less command rendered as plain text without link) is never mentioned and is a separate design choice."
+},
+{
+"id": 951,
+"class": "PARTIAL",
+"blocking": [
+"tests/unit/test_regressions.py::test_add_imports_after_isort_on_near_top_of_file_issue_2799",
+"tests/unit/test_regressions.py::test_add_imports_is_not_added_to_a_file_that_stays_off_issue_2799"
+],
+"detail": "Idempotence derivable. Not stated: an unterminated off file gets no import at all, and a separate bug where isort: on near file top fails to re-enable sorting."
+},
+{
+"id": 952,
+"class": "FAIR",
+"blocking": [],
+"detail": "Series support is requested; the consistency check is not named, but it reads the same attributes, already handles p_min_pu series, and is found by searching for them."
+},
+{
+"id": 953,
+"class": "UNFAIR",
+"blocking": [
+"test/mitmproxy/tools/console/test_flowlist.py::test_highlight_focused_flow[list-False]",
+"test/mitmproxy/tools/console/test_flowlist.py::test_highlight_focused_flow[list-True]",
+"test/mitmproxy/tools/console/test_flowlist.py::test_highlight_focused_flow[table-False]",
+"test/mitmproxy/tools/console/test_flowlist.py::test_highlight_focused_flow[table-True]"
+],
+"detail": "All tests require every rendered attribute to start with the invented prefix 'focused_' and exist in each palette; issue only asks for a different background."
+},
+{
+"id": 954,
+"class": "UNFAIR",
+"blocking": [
+"test/test_io.py::test_highs_build_raises_on_rejected_coefficients[True]",
+"test/test_io.py::test_highs_direct_applies_matrix_limits_before_loading[1e-10-options1]",
+"test/test_io.py::test_highs_direct_applies_matrix_limits_before_loading[2000000000000000.0-options0]",
+"test/test_io.py::test_highs_direct_raises_on_rejected_named_model"
+],
+"detail": "Needs exact texts 'HiGHS rejected the Hessian' and 'the model with names', plus applying matrix-limit options before loading, which the issue never mentions."
+},
+{
+"id": 955,
+"class": "UNFAIR",
+"blocking": [
+"tests/test_vcs.py::test_get_latest_tag_ignores_enclosing_repo_extraheader"
+],
+"detail": "Test needs isolation from the enclosing repo's http extraheader (actions/checkout); issue only says URL credentials fail since 9.14, never naming that condition or cause."
+},
+{
+"id": 956,
+"class": "FAIR",
+"blocking": [],
+"detail": "Lazy caching is spelled out with code; test counts dumps calls: none at construction, one on first hash."
+},
+{
+"id": 957,
+"class": "FAIR",
+"blocking": [],
+"detail": "Terse, but onboarding follows the existing GraphModel pattern: enum GRAPH_QUERY_SET, publisher, order after GraphModel. Tests need no special processing beyond that (repo not seen)."
+},
+{
+"id": 958,
+"class": "FAIR",
+"blocking": [],
+"detail": "Flat must not be drawn to get shapes; test checks plates for a Flat and a Deterministic on it, with existing public structures."
+},
+{
+"id": 959,
+"class": "FAIR",
+"blocking": [],
+"detail": "Logical-ID lookup, name fallback and missing dataSources are all described; error text already exists. Caveat: stub workspace lacks FabricWorkspace helper methods, so using one would fail."
+},
+{
+"id": 960,
+"class": "PARTIAL",
+"blocking": [
+"tests/test_pytensorf.py::TestBroadcasting::test_join_nonshared_inputs_preserves_shared_dims"
+],
+"detail": "Test passes a tensor shared variable directly to join_nonshared_inputs; issue instead plans the fix in make_shared_replacements, which would leave this test failing. Metropolis test is derivable."
+},
+{
+"id": 961,
+"class": "FAIR",
+"blocking": [],
+"detail": "Issue describes missing rollback for handled exceptions and suggests set_rollback(True) before returning the response; tests check only status, body and rollback."
+},
+{
+"id": 962,
+"class": "FAIR",
+"blocking": [],
+"detail": "Aliases to Annotated must behave as the inner type; many edge cases tested, but all follow from unwrapping in existing walkers and renderers, without new names."
+},
+{
+"id": 963,
+"class": "PARTIAL",
+"blocking": [
+"tests/test_geometry.py::TestComplementParens::test_complement_tree_gets_group",
+"tests/test_geometry.py::TestComplementParens::test_parsed_complement_replaced_by_tree",
+"tests/test_geometry.py::TestComplementParens::test_parsed_complement_with_end_pad_replaced_by_tree",
+"tests/test_geometry.py::TestComplementParens::test_parsed_intersection_changed_to_complement[left1-#(-3",
+"tests/test_geometry.py::TestComplementParens::test_tree_complement_replaced_by_cell"
+],
+"detail": "Surface complement to opposite half-space is derivable. Five tests need an internal GROUP node or correct output after mutating parsed/complement trees, which the issue never mentions."
+},
+{
+"id": 964,
+"class": "PARTIAL",
+"blocking": [
+"darts/tests/utils/test_timeseries_generation.py::TestTimeSeriesGenerationInputValidation::test_gaussian_timeseries_covariance_matrix[index_kwargs1]",
+"darts/tests/utils/test_timeseries_generation.py::TestTimeSeriesGenerationInputValidation::test_gaussian_timeseries_covariance_matrix[index_kwargs2]"
+],
+"detail": "Covariance sampling with length is described; the start/end variants need a second unmentioned fix to the shape checks that compare against length=None."
+},
+{
+"id": 965,
+"class": "PARTIAL",
+"blocking": [
+"tests/timeseries/test_fill_missing_timestamps.py::test_fill_missing_timestamps_off_grid_counts_rows",
+"tests/timeseries/test_fill_missing_timestamps.py::test_fill_missing_timestamps_off_grid_message_names_grid_start[index0-W-2024-01-07]",
+"tests/timeseries/test_fill_missing_timestamps.py::test_fill_missing_timestamps_off_grid_message_names_grid_start[index1-ME-2024-01-31]",
+"tests/timeseries/test_fill_missing_timestamps.py::test_fill_missing_timestamps_off_grid_message_names_grid_start[index2-MS-2024-02-01]",
+"tests/timeseries/test_fill_missing_timestamps.py::test_fill_missing_timestamps_off_grid_message_remedies"
+],
+"detail": "Raising ValueError and 'not on the' wording follow the issue; five tests need unguessable text: 'N index timestamp(s)' start, 'grid starts at', resample/.first()/.mean() and 'W-MON' remedies."
+},
+{
+"id": 966,
+"class": "FAIR",
+"blocking": [],
+"detail": "Issue gives the scaled-gate formulation with expected values; row test uses the existing order-row suffix. Caveat: issue also allows rejecting fractional gates, which would fail."
+}
+]
