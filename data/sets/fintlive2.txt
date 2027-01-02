@@ -1,0 +1,5 @@
+hard12_tasks/h12-tobymao-sqlglot-6573
+hard12_tasks/h12-scrapy-scrapy-7259
+hard12_tasks/h12-reata-sqllineage-734
+hard12_tasks/h12-copier-org-copier-2686
+hard12_tasks/h12-piskvorky-smart-open-945
