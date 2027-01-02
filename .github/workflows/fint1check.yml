@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: m
-        run: python3 -c "import json;print('t='+json.dumps([l.strip() for l in open('data/sets/fint3.txt')]))" >> "$GITHUB_OUTPUT"
+        run: python3 -c "import json;print('t='+json.dumps([l.strip() for l in open('data/sets/fint4.txt')]))" >> "$GITHUB_OUTPUT"
   grade:
     needs: plan
     runs-on: ubuntu-24.04
@@ -29,8 +29,8 @@ jobs:
           mkdir -p logs; docker run --rm --entrypoint bash -v "$PWD/$T/tests:/tests:ro" -v "$PWD/logs:/logs" t /tests/test.sh || true
           python3 - <<'P'
           import json, os
-          n = os.environ['T'].split('/')[-1]; want = json.load(open('data/fint3_key.json'))[n]['solved_before']
+          n = os.environ['T'].split('/')[-1]; want = json.load(open('data/fint4_key.json'))[n]['solved_before']
           got = open('logs/verifier/reward.txt').read().strip() == '1'
           print('RESULT', n, 'recorded', want, 'graded', got, 'same' if want == got else 'DIFFERENT')
           P
-# fint3
+# fint4

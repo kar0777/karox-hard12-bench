@@ -1,0 +1,67 @@
+diff --git a/faststream/_internal/fastapi/router.py b/faststream/_internal/fastapi/router.py
+index 5ef9b8c..b9c1e34 100644
+--- a/faststream/_internal/fastapi/router.py
++++ b/faststream/_internal/fastapi/router.py
+@@ -25,6 +25,7 @@ from fastapi.datastructures import Default
+ from fastapi.responses import HTMLResponse
+ from fastapi.routing import APIRoute, APIRouter
+ from fastapi.utils import generate_unique_id
++from starlette.requests import Request
+ from starlette.responses import JSONResponse, Response
+ from starlette.routing import BaseRoute, _DefaultLifespan
+ 
+@@ -59,6 +60,7 @@ if TYPE_CHECKING:
+     from faststream._internal.endpoint.publisher import PublisherUsecase
+     from faststream._internal.proto import NameRequired
+     from faststream._internal.types import BrokerMiddleware
++    from faststream.asgi.factories.asyncapi.try_it_out import TryItOutProcessor
+     from faststream.message import StreamMessage
+     from faststream.specification.base import SpecificationFactory
+     from faststream.specification.schema import Tag, TagDict
+@@ -436,6 +438,29 @@ class StreamRouter(APIRouter, StartAbleApplication, Generic[MsgType]):
+         docs_router.get(schema_url)(serve_asyncapi_schema)
+         docs_router.get(f"{schema_url}.json")(download_app_json_schema)
+         docs_router.get(f"{schema_url}.yaml")(download_app_yaml_schema)
++
++        try_it_out_processor = _make_try_it_out_processor(self.broker)
++        if try_it_out_processor is not None:
++
++            async def try_it_out(request: Request) -> Response:
++                try:
++                    body = await request.json()
++
++                except Exception as e:
++                    return JSONResponse({"details": f"Invalid JSON: {e}"}, 400)
++
++                result = await try_it_out_processor.process(body)
++                return Response(
++                    content=result.body,
++                    status_code=result.status_code,
++                    headers={"Content-Type": "application/json"},
++                )
++
++            docs_router.post(
++                f"{schema_url}/try",
++                include_in_schema=False,
++            )(try_it_out)
++
+         return docs_router
+ 
+     def include_router(  # type: ignore[override]
+@@ -474,3 +499,16 @@ class StreamRouter(APIRouter, StartAbleApplication, Generic[MsgType]):
+             "See: https://faststream.ag2.ai/latest/getting-started/integrations/fastapi/#multiple-routers"
+         )
+         raise TypeError(msg)
++
++
++def _make_try_it_out_processor(
++    broker: "BrokerUsecase[Any, Any]",
++) -> Optional["TryItOutProcessor"]:
++    """Create a try-it-out processor, or `None` if the broker has no test broker."""
++    from faststream.asgi.factories.asyncapi.try_it_out import TryItOutProcessor
++
++    try:
++        return TryItOutProcessor(broker)
++
++    except ValueError:
++        return None

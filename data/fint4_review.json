@@ -1,0 +1,322 @@
+{
+ "h12-a2aproject-a2a-python-1122": {
+  "solved": false,
+  "id": "S01",
+  "faults": [
+   "active_task.py, _stop_producer/_run_consumer: the producer is only cancel()ed, never awaited, before _maybe_cleanup() calls _on_cleanup(self). Input: the agent emits COMPLETED and keeps running in execute(), with no subscribers. The consumer cancels, then reaches _on_cleanup and finishes without yielding, so the ActiveTask is released while the producer is still pending and its finally (closing the queues) has not run. That finally then awaits close(immediate=False), so it can park again unreferenced. The task asks to cancel and await the producer (suppressing CancelledError) before _on_cleanup."
+  ]
+ },
+ "h12-pipecat-ai-pipecat-5760": {
+  "solved": true,
+  "id": "S02",
+  "faults": []
+ },
+ "h12-ag2ai-faststream-3375": {
+  "solved": false,
+  "id": "S03",
+  "faults": []
+ },
+ "h12-conan-io-conan-20088": {
+  "solved": false,
+  "id": "S04",
+  "faults": []
+ },
+ "h12-yukinarit-pyserde-762": {
+  "solved": true,
+  "id": "S05",
+  "faults": []
+ },
+ "h12-pypsa-linopy-850": {
+  "solved": true,
+  "id": "S06",
+  "faults": []
+ },
+ "h12-aallan-vera-1340": {
+  "solved": false,
+  "id": "S07",
+  "faults": []
+ },
+ "h12-aallan-vera-1431": {
+  "solved": false,
+  "id": "S08",
+  "faults": []
+ },
+ "h12-pycqa-isort-2574": {
+  "solved": false,
+  "id": "S09",
+  "faults": [
+   "isort/parse.py file_contents: future_split_index is set to len(out_lines) right after the FIRST line of a skipped import, ignoring its continuation lines. Input: `from __future__ import annotations`, blank, `from foo import (  # isort: skip`, `    bar,`, `)`, `from bar import baz`. `    bar,` and `)` are appended to out_lines after the recorded index, so sorted_imports inserts `from bar import baz` between `from foo import (` and `    bar,`, producing a syntax error. The split index must lie after the whole skipped statement (closing parenthesis / backslash continuations)."
+  ]
+ },
+ "h12-kubeflow-pipelines-12414": {
+  "solved": false,
+  "id": "S10",
+  "faults": []
+ },
+ "h12-beeware-briefcase-2890": {
+  "solved": true,
+  "id": "S11",
+  "faults": []
+ },
+ "h12-databricks-dbt-databricks-1526": {
+  "solved": false,
+  "id": "S12",
+  "faults": []
+ },
+ "h12-conan-io-conan-19038": {
+  "solved": false,
+  "id": "S13",
+  "faults": [
+   "conan/internal/graph/graph_builder.py _create_new_node: the revision is copied even for the `<host_version:other>` form, where the tracked host package has a different name. Input: `requires(\"protobuf/1.1.0#abc\")` plus `tool_requires(\"protoc/<host_version:protobuf>\")`. `transitive` is protobuf, so require.ref becomes `protoc/1.1.0#abc`, protobuf's recipe revision, which does not exist for protoc; resolution fails with a missing package. Previously only the version was copied and it worked. Copy the revision only when the tracked name equals require.ref.name."
+  ]
+ },
+ "h12-zauberzeug-nicegui-6543": {
+  "solved": false,
+  "id": "S14",
+  "faults": [
+   "nicegui/binding.py _differs: only the identical NaN object counts as equal, so two-way bindings whose converters compute a new float still recurse. Input: `ui.number().bind_value(model, 'x', forward=lambda v: v / 100, backward=lambda v: v * 100)`, then model.x = float('nan'). Each transform returns a fresh NaN object, `a is not b and a != b` is True, BindableProperty.__set__ starts a new _propagate with an empty visited set, and the value bounces until RecursionError. Two NaN values should compare equal (e.g. a != a and b != b)."
+  ]
+ },
+ "h12-pyjanitor-devs-pyjanitor-1639": {
+  "solved": false,
+  "id": "S15",
+  "faults": [
+   "janitor/functions/pivot.py, _data_checks_pivot_longer (column_level branch): the issue's own reproducer, columns [('x','a'),('x','b')] with df.pivot_longer(column_level=0, ignore_index=False), now raises ValueError 'spec contains duplicate entries, cannot reshape.' instead of returning a result; the added test even asserts this error. The task requires both 'x' columns to take part in the reshape (values 1,3,2,4) with index labels 10,20 retained and repeated. Relabelling alone is not enough; the later duplicate check/reshape must handle repeated labels."
+  ]
+ },
+ "h12-uxarray-uxarray-1478": {
+  "solved": false,
+  "id": "S16",
+  "faults": [
+   "uxarray/io/utils.py, _is_exo: it returns True on the mere presence of a variable named 'coordx', and runs before _is_ugrid. A valid UGRID dataset whose node coordinate variables are named coordx/coordy is therefore classified 'Exodus' and sent to _read_exodus, which fails on ext_ds.sizes['num_dim']. This is the same single-name check the task calls too generic; the helper should also require Exodus structure (e.g. coordy, num_nodes/num_dim, connect* variables).",
+   "uxarray/io/_scrip.py:93 still raises Exception('Structured scrip files are not yet supported') inside the reader. The task explicitly asks that exceptions for input grids incompatible with the encodings be handled in _parse_grid_type, outside the I/O modules. With a structured SCRIP file, _is_scrip returns True, _parse_grid_type reports 'Scrip' without complaint, and the failure only appears later in _read_scrip. That part of the task was not done."
+  ]
+ },
+ "h12-tobymao-sqlglot-7640": {
+  "solved": true,
+  "id": "S17",
+  "faults": [
+   "sqlglot/parser.py, _parse_alias: the lookahead requires self._next.token_type in ID_VAR_TOKENS, but a quoted window name is an IDENTIFIER token, which _parse_id_var handles separately through _parse_identifier and not through that set. So `SELECT 1 WINDOW \"a\" AS (PARTITION BY fake_column)` in sqlite is not recognised as a window clause: WINDOW is still consumed as the alias of 1 and the original 'Invalid expression / Unexpected token' ParseError remains. Accept TokenType.IDENTIFIER as well."
+  ]
+ },
+ "h12-pyinfra-dev-pyinfra-1751": {
+  "solved": false,
+  "id": "S18",
+  "faults": [
+   "src/pyinfra/api/host.py, Host._get_temp_directory: it now reads the changeable deploy-file config but is still @memoize'd, so the first value sticks for the host. If a deploy calls host.get_temp_filename('a') before setting config.TEMP_DIR='/home/u/tmp', or an earlier deploy file used another TEMP_DIR, later get_temp_filename calls without temp_directory keep returning the old directory (e.g. /tmp), while get_temp_dir_config returns the new one. Only the TmpDir fact fallback should be cached, not the config lookup."
+  ]
+ },
+ "h12-zauberzeug-nicegui-5171": {
+  "solved": true,
+  "id": "S19",
+  "faults": []
+ },
+ "h12-pypsa-linopy-692": {
+  "solved": false,
+  "id": "S20",
+  "faults": []
+ },
+ "h12-sympy-sympy-28662": {
+  "solved": true,
+  "id": "S21",
+  "faults": []
+ },
+ "h12-pipecat-ai-pipecat-5912": {
+  "solved": true,
+  "id": "S22",
+  "faults": []
+ },
+ "h12-databricks-dbt-databricks-1240": {
+  "solved": false,
+  "id": "S23",
+  "faults": []
+ },
+ "h12-pipecat-ai-pipecat-4553": {
+  "solved": false,
+  "id": "S24",
+  "faults": [
+   "src/pipecat/serializers/protobuf.py, ProtobufFrameSerializer.serialize: the change only silences the warning. For an InterruptionFrame it returns None before the type check, exactly the same drop as before, so AsyncGeneratorProcessor (`if data:`) and WebSocket transports send nothing and the remote peer never learns of the interruption. The reported defect (InterruptionFrame not serializable, silently dropped at the transport hop) remains, now without a log. It should be given a protobuf message, registered as serializable, and sent, as GenesysAudioHookSerializer does with its barge-in event."
+  ]
+ },
+ "h12-reata-sqllineage-773": {
+  "solved": true,
+  "id": "S25",
+  "faults": []
+ },
+ "h12-aallan-vera-287": {
+  "solved": true,
+  "id": "S26",
+  "faults": [
+   "vera/formatter.py, _expr_anchors/_attach_comments: match arms with simple bodies (and handler clauses) get no anchor. For a body `match @Int.0 {` / `0 -> 1,` / `-- other values` / `_ -> 2` / `}`, no anchor follows the comment, so it goes to `closing` and is printed after the whole match, just before the function's `}` (or before the first where-fn, if any). If the next arm has a multi-statement block, the comment lands inside that block. It should stay before its arm; _emit_match never emits arm comments.",
+   "vera/formatter.py, _attach_comments: a comment after the last item of a block is attached to the next anchor anywhere in the function, ignoring block ends. In `if c then {` / `@Int.0` / `-- keep` / `} else {` / `@Int.1` / `}`, `-- keep` is moved into the else branch. Likewise a trailing comment before the main body's `}` moves into the `where` block, before the first where-fn, because where-fn lines are in scope.anchors. `closing` should apply per enclosing block."
+  ]
+ },
+ "h12-deepset-ai-haystack-9897": {
+  "solved": true,
+  "id": "S27",
+  "faults": []
+ },
+ "h12-graphistry-pygraphistry-1053": {
+  "solved": true,
+  "id": "S28",
+  "faults": [
+   "graphistry/compute/gfql/cypher/lowering.py: the issue's third failing case is not fixed. For the four-stage chain `WITH DISTINCT tag, post` -> `WITH tag, post.creationDate AS cd` -> `WITH tag, sum(cd) AS ...` -> `RETURN tag.name, ...`, `tag.name` is lost after the aggregation. The change only rebinds extended scalars in the non-aggregate path of _lower_match_alias_stage; aggregate stages return earlier through _lower_match_alias_aggregate_stage, which is unchanged. Only the two-scalars xfail was removed; test_string_cypher_multi_alias_with_four_stage_chain should pass too."
+  ]
+ },
+ "h12-idaholab-montepy-822": {
+  "solved": false,
+  "id": "S29",
+  "faults": []
+ },
+ "h12-terrapower-armi-2530": {
+  "solved": false,
+  "id": "S30",
+  "faults": []
+ },
+ "h12-beeware-briefcase-2651": {
+  "solved": true,
+  "id": "S31",
+  "faults": []
+ },
+ "h12-pycqa-isort-1965": {
+  "solved": true,
+  "id": "S32",
+  "faults": [
+   "isort/core.py process(): with lines_before_imports=2, `import a\\ncimport b\\n` (or `if X:\\n    import a\\nimport b\\n`) loses its last import. The cimport/dedent switch stores the statement in next_import_section and sets line=\"\"; the blank-line check then hits `continue` without flushing. At EOF the new condition writes only import_section; next_import_section is used only when import_section is empty, and no iteration remains. Previously EOF wrote no section and reported no edit. Skip the `continue` also when next_import_section is pending, so both sections are written."
+  ]
+ },
+ "h12-aallan-vera-663": {
+  "solved": true,
+  "id": "S33",
+  "faults": []
+ },
+ "h12-copier-org-copier-2686": {
+  "solved": true,
+  "id": "S34",
+  "faults": []
+ },
+ "h12-sqlfluff-sqlfluff-7168": {
+  "solved": false,
+  "id": "S35",
+  "faults": []
+ },
+ "h12-pycqa-isort-2558": {
+  "solved": true,
+  "id": "S36",
+  "faults": []
+ },
+ "h12-pypsa-linopy-777": {
+  "solved": true,
+  "id": "S37",
+  "faults": []
+ },
+ "h12-zauberzeug-nicegui-6104": {
+  "solved": false,
+  "id": "S38",
+  "faults": []
+ },
+ "h12-ag2ai-faststream-2876": {
+  "solved": true,
+  "id": "S39",
+  "faults": [
+   "faststream/_internal/fastapi/router.py, _asyncapi_router: the POST route is registered at f\"{schema_url}/try\", but serve_asyncapi_schema still calls get_asyncapi_html without try_it_out_url, so the page keeps the default \"asyncapi/try\". With KafkaRouter(schema_url=\"/docs/events\") (or any schema_url not ending in /asyncapi) the route is /docs/events/try, while the page's \"Send Message\" posts to .../asyncapi/try and still gets 404. Pass a try_it_out_url derived from schema_url, as AsyncAPIRoute does with path.rstrip(\"/\") + \"/try\"."
+  ]
+ },
+ "h12-pytest-dev-pyfakefs-1236": {
+  "solved": true,
+  "id": "S40",
+  "faults": []
+ },
+ "h12-open-telemetry-opentelemetry-python-4862": {
+  "solved": true,
+  "id": "S41",
+  "faults": []
+ },
+ "h12-scrapy-scrapy-7255": {
+  "solved": true,
+  "id": "S42",
+  "faults": []
+ },
+ "h12-sympy-sympy-29672": {
+  "solved": false,
+  "id": "S43",
+  "faults": [
+   "sympy/polys/rootconditions.py, _rec_dup_routh_hurwitz_exraw_no_div: the early return tests only `cond.is_negative`, but the issue asks to stop at the first non-positive condition and argues zeros have no consistent meaning. For an EXRAW polynomial whose second coefficient is 0, e.g. coefficients [1, 0, a, b, c], the first condition is 1*0 = 0, already not positive, so stability is refuted; yet the recursion goes on and computes every remaining condition. It should also return early when the condition is zero (is_nonpositive)."
+  ]
+ },
+ "h12-pybamm-team-pybamm-5245": {
+  "solved": true,
+  "id": "S44",
+  "faults": []
+ },
+ "h12-databricks-dbt-databricks-1429": {
+  "solved": true,
+  "id": "S45",
+  "faults": []
+ },
+ "h12-databricks-dbt-databricks-1496": {
+  "solved": false,
+  "id": "S46",
+  "faults": []
+ },
+ "h12-kubeflow-pipelines-13619": {
+  "solved": true,
+  "id": "S47",
+  "faults": []
+ },
+ "h12-pymc-devs-pymc-8302": {
+  "solved": false,
+  "id": "S48",
+  "faults": [
+   "pymc/distributions/truncated.py, _shape_without_random_variables: `rewrite_graph(..., clone=True)` also clones the root inputs of the shape graph, so the returned size refers to a copy of the user's variable. Example: `mu = pt.vector('mu'); rv = Truncated.dist(Gamma.dist(mu, 1), lower=0.1)`; the size becomes `mu_copy.shape[0]`, and compiling rv or its logp with input `mu` fails with a missing input. Before the change the size referred to `mu` itself. The original root inputs must be kept (clone without copying inputs)."
+  ]
+ },
+ "h12-python-wheel-build-fromager-959": {
+  "solved": true,
+  "id": "S49",
+  "faults": [
+   "src/fromager/requirement_resolver.py, _resolve_from_graph: the fallback runs only when the parent/req_type lookup found no candidates, not when those candidates fail the requirement. Example: previous graph has A --install--> packaging 25.0 and B --install--> packaging 26.0; A now requires packaging>=26. The first lookup yields [25.0], the fallback is skipped, resolving returns None and the caller goes to PyPI, possibly building 26.1. It should try the exact candidates first and, if none satisfies the requirement, search all graph edges and reuse 26.0."
+  ]
+ },
+ "h12-aallan-vera-1007": {
+  "solved": false,
+  "id": "S50",
+  "faults": [
+   "vera/codegen/core.py `_rewrite_ability_ops`: only `_imported_fn_decls` is rewritten; the sibling list `_shadowed_module_fns` (named beside it at core.py:128 as carrying the same module path/decl entries) is not. Input: lib `iseq` with body `eq(@Int.0, 5)`, importer defines its own `iseq` and also calls the module's version qualified. The module body sits in the shadowed list, keeps the raw `eq` call, is skipped by codegen, and compile fails with unknown func. It should be rewritten like the other imported bodies."
+  ]
+ },
+ "h12-kubeflow-pipelines-13398": {
+  "solved": false,
+  "id": "S51",
+  "faults": []
+ },
+ "h12-nesquena-hermes-webui-9346": {
+  "solved": false,
+  "id": "S52",
+  "faults": []
+ },
+ "h12-graphistry-pygraphistry-1020": {
+  "solved": false,
+  "id": "S53",
+  "faults": [
+   "lowering.py `compile_cypher_query`: the new guard fires for any query with matches, unwinds and with_stages, regardless of order. Input: `MATCH (n) UNWIND [1,2] AS x WITH n.id AS id, x RETURN id, x`. The UNWIND precedes WITH; the removed parser check only rejected UNWIND after a stage (`seen_stage`), so this reached normal lowering. Now `_rewrite_collect_unwind_return_query` returns None and the query is rejected as 'UNWIND after WITH/RETURN'. Only UNWINDs that follow a WITH should be handled or rejected here.",
+   "parser.py `query_body`: the issue's exact IC6 query is still rejected. It has MATCH, WITH, MATCH ... WHERE, WITH collect(distinct friend), UNWIND, MATCH, WITH, RETURN. The second WITH follows a re-entry WHERE, so 'Cypher WITH after post-WITH MATCH WHERE is not yet supported' is raised; the following UNWIND would also hit 'UNWIND after post-WITH MATCH is not yet supported'. The new rewrite only covers one WITH and no re-entry MATCH. The query should compile.",
+   "lowering.py `_rewrite_collect_unwind_return_query`: does not check for OPTIONAL MATCH. Input: `OPTIONAL MATCH (n:Missing) WITH collect(n) AS ns UNWIND ns AS x RETURN x.id AS id` with no matching node. `collect` drops nulls, so UNWIND of the empty list must give zero rows; the rewrite turns it into `OPTIONAL MATCH (n:Missing) RETURN n.id AS id`, which gives one null row. Optional matches should be rejected or null rows filtered."
+  ]
+ },
+ "h12-unit8co-darts-3076": {
+  "solved": true,
+  "id": "S54",
+  "faults": []
+ },
+ "h12-getmoto-moto-9350": {
+  "solved": false,
+  "id": "S55",
+  "faults": []
+ },
+ "h12-newton-physics-newton-3190": {
+  "solved": true,
+  "id": "S56",
+  "faults": []
+ }
+}

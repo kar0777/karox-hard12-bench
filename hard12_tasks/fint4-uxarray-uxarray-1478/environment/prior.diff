@@ -1,0 +1,62 @@
+diff --git a/uxarray/io/utils.py b/uxarray/io/utils.py
+index efde382..74a16e2 100644
+--- a/uxarray/io/utils.py
++++ b/uxarray/io/utils.py
+@@ -31,18 +31,16 @@ def _parse_grid_type(dataset):
+ 
+     _structured, lon_name, lat_name = _is_structured(dataset)
+ 
+-    if "coord" in dataset:
++    if _is_exo(dataset):
+         # exodus with coord or coordx
+         mesh_type = "Exodus"
+-    elif "coordx" in dataset:
+-        mesh_type = "Exodus"
+-    elif "grid_center_lon" in dataset:
+-        # scrip with grid_center_lon
++    elif _is_scrip(dataset):
++        # scrip with grid_center_lat/grid_center_lon
+         mesh_type = "Scrip"
+     elif _is_ugrid(dataset):
+         # ugrid topology is present
+         mesh_type = "UGRID"
+-    elif "verticesOnCell" in dataset:
++    elif _is_mpas(dataset):
+         mesh_type = "MPAS"
+     elif "maxNodePElement" in dataset.dims:
+         mesh_type = "ESMF"
+@@ -62,6 +60,34 @@ def _parse_grid_type(dataset):
+     return mesh_type, None, None
+ 
+ 
++def _is_exo(dataset: xr.Dataset) -> bool:
++    """Checks whether the dataset is encoded in the Exodus format, which stores
++    node coordinates either in a 2D ``coord`` variable (num_dim, num_nodes) or
++    in separate ``coordx``, ``coordy``, ``coordz`` variables."""
++    if "coordx" in dataset.variables:
++        return True
++    return "coord" in dataset.variables and dataset["coord"].ndim == 2
++
++
++def _is_scrip(dataset: xr.Dataset) -> bool:
++    """Checks whether the dataset is encoded in the SCRIP format, which stores
++    cell center coordinates in ``grid_center_lat`` and ``grid_center_lon``."""
++    return (
++        "grid_center_lat" in dataset.variables
++        and "grid_center_lon" in dataset.variables
++    )
++
++
++def _is_mpas(dataset: xr.Dataset) -> bool:
++    """Checks whether the dataset is encoded in the MPAS format, which stores
++    cell to vertex connectivity in a 2D ``verticesOnCell`` variable (nCells,
++    maxEdges)."""
++    return (
++        "verticesOnCell" in dataset.variables
++        and dataset["verticesOnCell"].ndim == 2
++    )
++
++
+ def _is_structured(dataset: xr.Dataset, tol: float = 1e-5) -> bool:
+     """
+     Determine if the dataset is structured based on the presence of

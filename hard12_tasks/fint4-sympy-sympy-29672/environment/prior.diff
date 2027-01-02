@@ -1,0 +1,16 @@
+diff --git a/sympy/polys/rootconditions.py b/sympy/polys/rootconditions.py
+index 42ca167..53b5480 100644
+--- a/sympy/polys/rootconditions.py
++++ b/sympy/polys/rootconditions.py
+@@ -167,6 +167,11 @@ def _rec_dup_routh_hurwitz_exraw_no_div(
+     cond, previous_cond, nonzeros = _clear_cond_exraw(
+         p[0] * p[1], previous_cond, nonzeros
+     )
++    # Stop as soon as a condition is known to be negative: the polynomial is
++    # then unstable and computing the remaining conditions is useless. Zero
++    # conditions are kept, since they can signal degenerate cases.
++    if cond.is_negative:
++        return [-EXRAW.one]
+     return [cond] + _rec_dup_routh_hurwitz_exraw_no_div(
+         qs, previous_cond, nonzeros
+     )

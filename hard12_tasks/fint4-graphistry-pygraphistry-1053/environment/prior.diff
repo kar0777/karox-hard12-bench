@@ -1,0 +1,57 @@
+diff --git a/graphistry/compute/gfql/cypher/lowering.py b/graphistry/compute/gfql/cypher/lowering.py
+index f4014dd..64eff9b 100644
+--- a/graphistry/compute/gfql/cypher/lowering.py
++++ b/graphistry/compute/gfql/cypher/lowering.py
+@@ -4570,6 +4570,7 @@ def _lower_match_alias_stage(
+         params=params,
+     )
+     row_steps: List[ASTObject] = []
++    row_extend_output_names: List[str] = []
+     if not plan.whole_row_output_names:
+         projection_fn = with_ if stage.clause.kind == "with" else return_
+         row_steps.append(projection_fn(plan.projection_items))
+@@ -4578,6 +4579,7 @@ def _lower_match_alias_stage(
+         # Use extend mode to add scalar columns without dropping the existing
+         # alias-prefixed bindings columns (#880).
+         row_steps.append(with_(plan.projection_items, extend=True))
++        row_extend_output_names = [output_name for output_name, _ in plan.projection_items]
+     if stage.clause.distinct:
+         row_steps.append(distinct())
+     if stage.where is not None:
+@@ -4635,10 +4637,18 @@ def _lower_match_alias_stage(
+     )
+ 
+     if plan.whole_row_output_names:
++        # Scalars added via extend mode on a bindings-row table are real DataFrame
++        # columns named by their output name, so later stages must reference them
++        # directly rather than as alias-qualified property accesses (#1045).
++        extended_output_names = set(row_extend_output_names)
+         next_projected_columns = {
+-            column.output_name: _StageColumnBinding(
+-                kind=cast(Literal["property", "expr"], column.kind),
+-                source_name=cast(str, column.source_name),
++            column.output_name: (
++                _StageColumnBinding(kind="expr", source_name=column.output_name)
++                if column.output_name in extended_output_names
++                else _StageColumnBinding(
++                    kind=cast(Literal["property", "expr"], column.kind),
++                    source_name=cast(str, column.source_name),
++                )
+             )
+             for column in plan.projection_columns
+             if column.source_name is not None and column.kind in {"property", "expr"}
+diff --git a/graphistry/tests/compute/gfql/cypher/test_lowering.py b/graphistry/tests/compute/gfql/cypher/test_lowering.py
+index 514fe5a..298ec71 100644
+--- a/graphistry/tests/compute/gfql/cypher/test_lowering.py
++++ b/graphistry/tests/compute/gfql/cypher/test_lowering.py
+@@ -10139,10 +10139,6 @@ def test_string_cypher_multi_alias_with_three_stage_chain() -> None:
+     ]
+ 
+ 
+-@pytest.mark.xfail(
+-    reason="Extended scalar columns from bindings-row WITH not visible in subsequent RETURN (#1045)",
+-    strict=True,
+-)
+ def test_string_cypher_multi_alias_with_two_scalars_extend() -> None:
+     """WITH DISTINCT → WITH alias + two scalars → RETURN scalars (#880)."""
+     graph = _mk_ic4_shape_graph()

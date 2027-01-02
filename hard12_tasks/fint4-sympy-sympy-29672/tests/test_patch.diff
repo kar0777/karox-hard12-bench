@@ -1,0 +1,45 @@
+diff --git a/sympy/physics/control/tests/test_lti.py b/sympy/physics/control/tests/test_lti.py
+index 87ea26921d4a..66c564fcca9f 100644
+--- a/sympy/physics/control/tests/test_lti.py
++++ b/sympy/physics/control/tests/test_lti.py
+@@ -26,7 +26,6 @@
+     DiscreteStateSpace, create_state_space, gbt, bilinear, forward_diff,
+     backward_diff, phase_margin, gain_margin)
+ from sympy.testing.pytest import raises, XFAIL
+-from sympy.logic.boolalg import false, true
+ 
+ from math import isclose
+ 
+@@ -359,8 +358,8 @@ def test_TransferFunction_functions():
+         b3*b4 > 0, -b1*b4 + b2*b3 > 0,
+         -b0*b3**2*b4 -b1**2*b4**2 + b1*b2*b3*b4 > 0,
+         b0*b4 > 0]
+-    assert TransferFunction(1, (s+1)*(s+2*I)*(s-2*I), s).get_asymptotic_stability_conditions() == [false]
+-    assert TransferFunction(1, (s+1)*(s+2)*(s+1/2), s).get_asymptotic_stability_conditions() == [true, true, true]
++    assert TransferFunction(1, (s+1)*(s+2*I)*(s-2*I), s).get_asymptotic_stability_conditions() == [False]
++    assert TransferFunction(1, (s+1)*(s+2)*(s+1/2), s).get_asymptotic_stability_conditions() == [True, True, True]
+     assert stable_tf.get_asymptotic_stability_conditions() == [True]
+ 
+     # Zeros of a transfer function.
+diff --git a/sympy/polys/tests/test_polytools.py b/sympy/polys/tests/test_polytools.py
+index 431e41f2c725..083e9d2b4447 100644
+--- a/sympy/polys/tests/test_polytools.py
++++ b/sympy/polys/tests/test_polytools.py
+@@ -4154,7 +4154,7 @@ def test_hurwitz_conditions():
+     p5_ = Poly(b0 + b1*s**2 + b1*s + b3*s**4 + b3*s**3, s, domain = EXRAW)
+ 
+     assert p5.hurwitz_conditions() == [-1]
+-    assert p5_.hurwitz_conditions() == [1, 0, 1, 1, b3**2]
++    assert p5_.hurwitz_conditions() == [1, -1]
+ 
+     p6 = Poly(b0 * s**2 + b1**2 * s + b2, s)
+     p6_ = Poly(b0 * s**2 + b1**2 * s + b2, s, domain = EXRAW)
+@@ -4235,7 +4235,7 @@ def test_hurwitz_conditions():
+ 
+     p14 = Poly(x**2 + 1/y, x)
+     assert 0 in p14.hurwitz_conditions()
+-    assert 0 in p14.set_domain(EXRAW).hurwitz_conditions()
++    assert p14.set_domain(EXRAW).hurwitz_conditions() == [-1]
+ 
+ 
+ def test_schur_conditions():

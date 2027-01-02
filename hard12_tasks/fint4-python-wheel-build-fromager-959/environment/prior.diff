@@ -1,0 +1,99 @@
+diff --git a/src/fromager/requirement_resolver.py b/src/fromager/requirement_resolver.py
+index 8a66058..d5c38ca 100644
+--- a/src/fromager/requirement_resolver.py
++++ b/src/fromager/requirement_resolver.py
+@@ -10,6 +10,7 @@ import logging
+ import typing
+ 
+ from packaging.requirements import Requirement
++from packaging.utils import canonicalize_name
+ from packaging.version import Version
+ 
+ from . import resolver, sources, wheels
+@@ -269,6 +270,29 @@ class RequirementResolver:
+                     )
+                     seen_version.add(str(edge.destination_node.version))
+ 
++        if not possible_versions_from_graph:
++            # The package may be known to the previous graph under a different
++            # parent (e.g. a new parent was added) or with a different req_type
++            # (e.g. build-system vs. install). Fall back to any edge that
++            # matches the requirement name, so the version pinned in the
++            # previous graph is reused instead of falling back to PyPI.
++            for node in self.prev_graph.get_all_nodes():
++                for edge in node.children:
++                    if (
++                        canonicalize_name(edge.req.name)
++                        != canonicalize_name(req.name)
++                        or edge.destination_node.pre_built != pre_built
++                        or str(edge.destination_node.version) in seen_version
++                    ):
++                        continue
++                    possible_versions_from_graph.append(
++                        (
++                            edge.destination_node.download_url,
++                            edge.destination_node.version,
++                        )
++                    )
++                    seen_version.add(str(edge.destination_node.version))
++
+         return self._resolve_from_version_source(possible_versions_from_graph, req)
+ 
+     def _resolve_from_version_source(
+diff --git a/tests/test_requirement_resolver.py b/tests/test_requirement_resolver.py
+index 895b8ae..5a70fca 100644
+--- a/tests/test_requirement_resolver.py
++++ b/tests/test_requirement_resolver.py
+@@ -430,3 +430,52 @@ def test_resolve_prebuilt_after_source_uses_separate_cache(
+ 
+         # Verify source was only called once (first time, not second)
+         assert mock_resolve_source.call_count == 1
++
++
++def test_resolve_from_graph_new_parent_or_req_type_fallback(
++    tmp_context: WorkContext,
++) -> None:
++    """RequirementResolver reuses graph versions across new parents and req types."""
++    graph = DependencyGraph()
++    graph.add_dependency(
++        parent_name=None,
++        parent_version=None,
++        req_type=RequirementType.TOP_LEVEL,
++        req=Requirement("setuptools-scm"),
++        req_version=Version("9.2.2"),
++    )
++    graph.add_dependency(
++        parent_name=canonicalize_name("setuptools-scm"),
++        parent_version=Version("9.2.2"),
++        req_type=RequirementType.INSTALL,
++        req=Requirement("packaging>=24.0"),
++        req_version=Version("25.0"),
++    )
++    resolver = RequirementResolver(tmp_context, graph)
++
++    # New parent "wheel" is not in the previous graph
++    assert resolver._resolve_from_graph(
++        req=Requirement("packaging>=24.0"),
++        req_type=RequirementType.INSTALL,
++        pre_built=False,
++        parent_req=Requirement("wheel"),
++    ) == ("", Version("25.0"))
++
++    # Same dependency encountered as a build-system edge
++    assert resolver._resolve_from_graph(
++        req=Requirement("packaging>=24.0"),
++        req_type=RequirementType.BUILD_SYSTEM,
++        pre_built=False,
++        parent_req=Requirement("setuptools-scm"),
++    ) == ("", Version("25.0"))
++
++    # Graph version does not satisfy the requirement, so no graph result
++    assert (
++        resolver._resolve_from_graph(
++            req=Requirement("packaging>=26.0"),
++            req_type=RequirementType.INSTALL,
++            pre_built=False,
++            parent_req=Requirement("wheel"),
++        )
++        is None
++    )

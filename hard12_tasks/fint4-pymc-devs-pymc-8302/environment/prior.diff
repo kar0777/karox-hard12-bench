@@ -1,0 +1,89 @@
+diff --git a/pymc/distributions/truncated.py b/pymc/distributions/truncated.py
+index 8d198f4..7c2cb25 100644
+--- a/pymc/distributions/truncated.py
++++ b/pymc/distributions/truncated.py
+@@ -17,9 +17,10 @@ import numpy as np
+ import pytensor.tensor as pt
+ 
+ from pytensor import config, scan
+-from pytensor.graph import Op
+-from pytensor.graph.basic import Apply
++from pytensor.graph import Op, rewrite_graph
++from pytensor.graph.basic import Apply, Variable
+ from pytensor.graph.replace import graph_replace
++from pytensor.graph.traversal import ancestors
+ from pytensor.raise_op import CheckAndRaise
+ from pytensor.scan import until
+ from pytensor.tensor import TensorConstant, TensorVariable
+@@ -43,7 +44,7 @@ from pymc.distributions.shape_utils import (
+ )
+ from pymc.distributions.transforms import _default_transform
+ from pymc.exceptions import TruncationError
+-from pymc.logprob.abstract import _logcdf, _logprob
++from pymc.logprob.abstract import MeasurableOp, _logcdf, _logprob
+ from pymc.logprob.basic import icdf, logccdf, logcdf, logp
+ from pymc.math import logdiffexp
+ from pymc.pytensorf import collect_default_updates
+@@ -90,7 +91,10 @@ class TruncatedRV(SymbolicRandomVariable):
+             size = pt.as_tensor(size, dtype="int64", ndim=1)
+ 
+         if rv_size_is_none(size):
+-            size = pt.broadcast_shape(dist, lower, upper)
++            size = tuple(
++                _shape_without_random_variables(s)
++                for s in pt.broadcast_shape(dist, lower, upper)
++            )
+ 
+         dist = change_dist_size(dist, new_size=size)
+ 
+@@ -256,6 +260,23 @@ class TruncatedRV(SymbolicRandomVariable):
+         return dict(zip(rngs, next_rngs))
+ 
+ 
++def _shape_without_random_variables(shape_entry):
++    """Return an equivalent shape entry that does not depend on random variables.
++
++    The shape of a distribution may be inferred from the random variables it is built from
++    (e.g., when truncating a nested `SymbolicRandomVariable`). Keeping those references in the
++    size of the truncated distribution would leave random variables in its logp graph.
++    """
++    if not isinstance(shape_entry, Variable) or not any(
++        ancestor.owner is not None and isinstance(ancestor.owner.op, MeasurableOp)
++        for ancestor in ancestors([shape_entry])
++    ):
++        return shape_entry
++    return rewrite_graph(
++        shape_entry, include=("canonicalize", "ShapeOpt", "shape_unsafe"), clone=True
++    )
++
++
+ @singledispatch
+ def _truncated(op: Op, lower, upper, size, *params):
+     """Return the truncated equivalent of another `RandomVariable`."""
+diff --git a/tests/distributions/test_truncated.py b/tests/distributions/test_truncated.py
+index bfdf62d..88f8759 100644
+--- a/tests/distributions/test_truncated.py
++++ b/tests/distributions/test_truncated.py
+@@ -632,3 +632,22 @@ def test_truncated_symbolic_rv(dist_fn):
+     trunc_dist = Truncated.dist(dist, lower=1, upper=3)
+     assert 1 <= draw(trunc_dist) <= 3
+     assert (logp(trunc_dist, 2.5) > logp(dist, 2.5)).eval()
++
++
++def test_nested_truncated_logp_in_custom_dist_has_no_random_variables():
++    # The size of the outer truncated distribution is derived from the inner random variable,
++    # which must not leak into the logp graph of the CustomDist
++    def custom_logp(value, sigma):
++        inner = Truncated.dist(Normal.dist(sigma=sigma), lower=-5.0, upper=5.0)
++        outer = Truncated.dist(inner, lower=0.1)
++        return logp(outer, value)
++
++    observed = np.array([0.5, 0.7, 1.0])
++    with Model() as m:
++        CustomDist("obs", np.array([1.0, 1.0, 1.0]), logp=custom_logp, observed=observed)
++
++    norm = scipy.stats.norm
++    inner_mass = norm.cdf(5) - norm.cdf(-5)
++    outer_mass = norm.cdf(5) - norm.cdf(0.1)
++    expected = np.sum(norm.logpdf(observed) - np.log(inner_mass) - np.log(outer_mass / inner_mass))
++    np.testing.assert_allclose(m.compile_logp()({}), expected)

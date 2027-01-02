@@ -1,0 +1,49 @@
+diff --git a/src/pyinfra/api/host.py b/src/pyinfra/api/host.py
+index a83b738..7c96b76 100644
+--- a/src/pyinfra/api/host.py
++++ b/src/pyinfra/api/host.py
+@@ -18,7 +18,9 @@ from pyinfra import logger
+ from pyinfra.api.output import format_text
+ from pyinfra.connectors.base import BaseConnector
+ from pyinfra.connectors.util import CommandOutput, remove_any_sudo_askpass_file
++from pyinfra.context import ctx_config, ctx_host
+ 
++from .config import Config
+ from .connectors import get_execution_connector
+ from .exceptions import ConnectError
+ from .facts import FactBase, ShortFactBase, get_fact
+@@ -297,9 +299,17 @@ class Host:
+                 old_deploy_data,
+             )
+ 
++    def _get_current_config(self) -> Config:
++        # Deploy files run against a per-host copy of the state config (see ctx_config), so while
++        # executing within a host context prefer that config to pick up deploy file changes.
++        if ctx_host.isset() and ctx_config.isset():
++            config: Config = ctx_config.get()
++            return config
++        return self.state.config
++
+     @memoize
+     def _get_temp_directory(self):
+-        temp_directory = self.state.config.TEMP_DIR
++        temp_directory = self._get_current_config().TEMP_DIR
+ 
+         if temp_directory is None:
+             # Unfortunate, but very hard to avoid, circular dependency, this method is memoized so
+@@ -309,12 +319,13 @@ class Host:
+             temp_directory = self.get_fact(TmpDir)
+ 
+         if not temp_directory:
+-            temp_directory = self.state.config.DEFAULT_TEMP_DIR
++            temp_directory = self._get_current_config().DEFAULT_TEMP_DIR
+ 
+         return temp_directory
+ 
+     def get_temp_dir_config(self):
+-        return self.state.config.TEMP_DIR or self.state.config.DEFAULT_TEMP_DIR
++        config = self._get_current_config()
++        return config.TEMP_DIR or config.DEFAULT_TEMP_DIR
+ 
+     def get_temp_filename(
+         self,

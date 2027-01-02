@@ -1,0 +1,85 @@
+diff --git a/janitor/functions/pivot.py b/janitor/functions/pivot.py
+index 1ba4170..6931941 100644
+--- a/janitor/functions/pivot.py
++++ b/janitor/functions/pivot.py
+@@ -582,12 +582,9 @@ def _data_checks_pivot_longer(
+ 
+     if column_level is not None:
+         check("column_level", column_level, [int, str])
+-        # approach below is more performant than using
+-        # df.columns = df.columns.get_level_values(column_level)
+-        new_columns = df.columns.get_level_values(column_level)
+-        df = [arr._values for _, arr in df.items()]
+-        df = {name: arr for name, arr in zip(new_columns, df)}
+-        df = pd.DataFrame(df)
++        # shallow copy keeps the index and repeated labels intact
++        df = df.copy(deep=False)
++        df.columns = df.columns.get_level_values(column_level)
+ 
+     if (index is None) and (column_names is None):
+         column_names = slice(None)
+diff --git a/tests/functions/test_pivot_longer.py b/tests/functions/test_pivot_longer.py
+index 73308ef..d38a59e 100644
+--- a/tests/functions/test_pivot_longer.py
++++ b/tests/functions/test_pivot_longer.py
+@@ -597,6 +597,60 @@ def test_multiindex(df_multi):
+     assert_frame_equal(result, expected_output)
+ 
+ 
++def test_column_level_keeps_index_when_ignore_index_false():
++    """
++    Retain the original index labels (repeated per measured column)
++    when column_level is provided and ignore_index=False.
++    """
++    columns = pd.MultiIndex.from_tuples([("x", "a"), ("y", "b")])
++    df = pd.DataFrame(
++        [[1, 2], [3, 4]],
++        columns=columns,
++        index=pd.Index([10, 20], name="row"),
++    )
++    result = df.pivot_longer(column_level=0, names_to="k", values_to="v")
++    assert result.index.equals(pd.RangeIndex(4))
++    result = df.pivot_longer(
++        column_level=0, names_to="k", values_to="v", ignore_index=False
++    )
++    expected = pd.DataFrame(
++        {"k": ["x", "x", "y", "y"], "v": [1, 3, 2, 4]},
++        index=pd.Index([10, 20, 10, 20], name="row"),
++    )
++    assert_frame_equal(result, expected)
++
++
++def test_column_level_repeated_labels_not_silently_collapsed():
++    """
++    Repeated labels at the selected column level must not be
++    silently dropped; the reshape should raise instead.
++    """
++    columns = pd.MultiIndex.from_tuples([("x", "a"), ("x", "b")])
++    df = pd.DataFrame(
++        [[1, 2], [3, 4]],
++        columns=columns,
++        index=pd.Index([10, 20], name="row"),
++    )
++    with pytest.raises(
++        ValueError, match="spec contains duplicate entries, cannot reshape."
++    ):
++        df.pivot_longer(column_level=0, ignore_index=False)
++
++
++def test_column_level_preserves_extension_dtypes():
++    """Extension-array dtypes survive column_level relabelling."""
++    columns = pd.MultiIndex.from_tuples([("x", "a"), ("y", "b")])
++    df = pd.DataFrame(
++        {
++            ("x", "a"): pd.array([1, None], dtype="Int64"),
++            ("y", "b"): pd.array([3, 4], dtype="Int64"),
++        },
++    )
++    df.columns = columns
++    result = df.pivot_longer(column_level=0, names_to="k", values_to="v")
++    assert result["v"].dtype == pd.Int64Dtype()
++
++
+ def test_multiindex_names_to(df_multi):
+     """
+     Test output from MultiIndex column,

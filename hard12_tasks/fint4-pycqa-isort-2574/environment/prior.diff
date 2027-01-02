@@ -1,0 +1,247 @@
+diff --git a/isort/output.py b/isort/output.py
+index bfbaee3..7505f43 100644
+--- a/isort/output.py
++++ b/isort/output.py
+@@ -55,6 +55,8 @@ def sorted_imports(
+         sections = (*base_sections, "no_sections")
+ 
+     output: list[str] = []
++    future_output: list[str] = []
++    future_split_index = getattr(parsed, "future_split_index", None)
+     seen_headings: set[str] = set()
+     pending_lines_before = False
+     for section in sections:
+@@ -103,31 +105,82 @@ def sorted_imports(
+             if section in config.separate_packages:
+                 section_output = _separate_packages(section_output, config)
+ 
++            section_target = (
++                future_output
++                if future_split_index is not None and section == "FUTURE"
++                else output
++            )
+             if pending_lines_before or not no_lines_before:
+-                output += [""] * config.lines_between_sections
++                section_target += [""] * config.lines_between_sections
+ 
+-            output += section_output
++            section_target += section_output
+ 
+             pending_lines_before = False
+         else:
+             pending_lines_before = pending_lines_before or not no_lines_before
+ 
++    output = _finish_import_block(output, parsed, config, extension)
++
++    output_at = 0
++    if parsed.import_index < parsed.original_line_count:
++        output_at = parsed.import_index
++
++    if future_split_index is None:
++        _insert_import_block(formatted_output, output, output_at, config, extension, True)
++    else:
++        # ``__future__`` imports must come first, so the other imports are placed after the
++        # skipped import lines that follow them. Insert the lower block first so that the
++        # index of the upper insertion point is still valid.
++        future_output = _finish_import_block(future_output, parsed, config, extension)
++        _insert_import_block(
++            formatted_output, output, future_split_index, config, extension, False
++        )
++        _insert_import_block(formatted_output, future_output, output_at, config, extension, True)
++
++    if parsed.place_imports:
++        new_out_lines = []
++        for index, line in enumerate(formatted_output):
++            new_out_lines.append(line)
++            if line in parsed.import_placements:
++                new_out_lines.extend(parsed.place_imports[parsed.import_placements[line]])
++                if (
++                    len(formatted_output) <= (index + 1)
++                    or formatted_output[index + 1].strip() != ""
++                ):
++                    new_out_lines.append("")
++        formatted_output = new_out_lines
++
++    return _output_as_string(formatted_output, parsed.line_separator)
++
++
++def _finish_import_block(
++    lines: list[str], parsed: parse.ParsedContent, config: Config, extension: str
++) -> list[str]:
++    """Normalizes the lines of a generated import block and applies formatting to them."""
+     if config.ensure_newline_before_comments:
+-        output = _ensure_newline_before_comment(output)
++        lines = _ensure_newline_before_comment(lines)
+ 
+-    while output and output[-1].strip() == "":
+-        output.pop()  # pragma: no cover
+-    while output and output[0].strip() == "":
+-        output.pop(0)
++    while lines and lines[-1].strip() == "":
++        lines.pop()  # pragma: no cover
++    while lines and lines[0].strip() == "":
++        lines.pop(0)
+ 
+     if config.formatting_function:
+-        output = config.formatting_function(
+-            parsed.line_separator.join(output), extension, config
++        lines = config.formatting_function(
++            parsed.line_separator.join(lines), extension, config
+         ).splitlines()
++    return lines
+ 
+-    output_at = 0
+-    if parsed.import_index < parsed.original_line_count:
+-        output_at = parsed.import_index
++
++def _insert_import_block(
++    formatted_output: list[str],
++    output: list[str],
++    output_at: int,
++    config: Config,
++    extension: str,
++    is_top_block: bool,
++) -> None:
++    """Inserts a generated import block into the output at ``output_at``."""
+     formatted_output[output_at:0] = output
+ 
+     if output:
+@@ -137,7 +190,7 @@ def sorted_imports(
+         ] == [""]:
+             formatted_output.pop(imports_tail)
+ 
+-        if config.lines_before_imports != -1:
++        if is_top_block and config.lines_before_imports != -1:
+             lines_before_imports = config.lines_before_imports
+             if config.profile == "black" and extension == "pyi":  # special case for black
+                 lines_before_imports = 1
+@@ -175,21 +228,6 @@ def sorted_imports(
+             else:
+                 formatted_output[imports_tail:0] = [""]
+ 
+-    if parsed.place_imports:
+-        new_out_lines = []
+-        for index, line in enumerate(formatted_output):
+-            new_out_lines.append(line)
+-            if line in parsed.import_placements:
+-                new_out_lines.extend(parsed.place_imports[parsed.import_placements[line]])
+-                if (
+-                    len(formatted_output) <= (index + 1)
+-                    or formatted_output[index + 1].strip() != ""
+-                ):
+-                    new_out_lines.append("")
+-        formatted_output = new_out_lines
+-
+-    return _output_as_string(formatted_output, parsed.line_separator)
+-
+ 
+ # Ignore DeepSource cyclomatic complexity check for this function.
+ # skipcq: PY-R1000
+diff --git a/isort/parse.py b/isort/parse.py
+index 0367839..baef888 100644
+--- a/isort/parse.py
++++ b/isort/parse.py
+@@ -71,6 +71,16 @@ class ParsedContent(NamedTuple):
+     trailing_commas: set[str]
+ 
+ 
++class _SplitParsedContent(ParsedContent):
++    """``ParsedContent`` that also records where the imports after ``__future__`` resume.
++
++    When a skipped import follows ``__future__`` imports, the ``__future__`` imports must stay
++    above it, so the remaining imports are placed at ``future_split_index`` instead.
++    """
++
++    future_split_index: int | None
++
++
+ # Ignore DeepSource cyclomatic complexity check for this function. It is one
+ # the main entrypoints so sort of expected to be complex.
+ # skipcq: PY-R1000
+@@ -111,6 +121,9 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
+     }
+ 
+     trailing_commas: set[str] = set()
++    future_split_index: int | None = None
++    future_import_seen = False
++    other_import_seen = False
+ 
+     index = 0
+     import_index = -1
+@@ -199,6 +212,16 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
+             raw_lines = [raw_line]
+             if not type_of_import:
+                 out_lines.append(raw_line)
++                # A skipped import following ``from __future__`` imports must stay in place, and
++                # ``__future__`` imports must stay above it, so the other imports are split off
++                # and placed after the last such skipped line.
++                if (
++                    future_import_seen
++                    and not other_import_seen
++                    and raw_line.lstrip().startswith(("from ", "import "))
++                    and ("isort:skip" in raw_line or "isort: skip" in raw_line)
++                ):
++                    future_split_index = len(out_lines)
+                 continue
+ 
+             # Detect PEP 810 lazy imports (``lazy import X`` / ``lazy from X import Y``).
+@@ -313,6 +336,10 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
+             if type_of_import == "from":
+                 import_from = just_imports.pop(0)
+                 placed_module = finder(import_from)
++                if placed_module == "FUTURE":
++                    future_import_seen = True
++                else:
++                    other_import_seen = True
+                 if config.verbose and not config.only_modified:
+                     print(f"from-type place_module for {import_from} returned {placed_module}")
+ 
+@@ -433,6 +460,10 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
+                                 categorized_comments["above"]["straight"].get(module, [])
+                             )
+                     placed_module = finder(module)
++                    if placed_module == "FUTURE":
++                        future_import_seen = True
++                    else:
++                        other_import_seen = True
+                     if config.verbose and not config.only_modified:
+                         print(f"else-type place_module for {module} returned {placed_module}")
+ 
+@@ -470,7 +501,7 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
+ 
+     change_count = len(out_lines) - original_line_count
+ 
+-    return ParsedContent(
++    parsed = _SplitParsedContent(
+         in_lines=in_lines,
+         lines_without_imports=out_lines,
+         import_index=import_index,
+@@ -486,3 +517,5 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
+         verbose_output=verbose_output,
+         trailing_commas=trailing_commas,
+     )
++    parsed.future_split_index = future_split_index
++    return parsed
+diff --git a/tests/unit/test_regressions.py b/tests/unit/test_regressions.py
+index 52b2df0..08c5505 100644
+--- a/tests/unit/test_regressions.py
++++ b/tests/unit/test_regressions.py
+@@ -2260,3 +2260,18 @@ def test_noqa_added_to_long_combined_straight_imports_with_bare_comment_issue_20
+         to_sort, multi_line_output=7, combine_straight_imports=True, line_length=40
+     )
+     assert first_pass == ("import a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p  #  # NOQA\n")
++
++
++def test_isort_skip_comment_kept_in_place_after_future_imports():
++    """Ensure `isort: skip` is respected when `__future__` imports precede the skipped import."""
++    code = """from __future__ import annotations
++
++from foo import bar  # isort: skip
++from bar import baz
++
++baz + bar
++"""
++    assert isort.code(code) == code
++    assert isort.code(code.replace("annotations", "annotations, division")) == code.replace(
++        "annotations", "annotations, division"
++    )

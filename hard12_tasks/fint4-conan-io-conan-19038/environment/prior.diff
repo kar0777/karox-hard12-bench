@@ -1,0 +1,15 @@
+diff --git a/conan/internal/graph/graph_builder.py b/conan/internal/graph/graph_builder.py
+index 80093e6..01bb879 100644
+--- a/conan/internal/graph/graph_builder.py
++++ b/conan/internal/graph/graph_builder.py
+@@ -369,6 +369,10 @@ class DepsGraphBuilder:
+                 raise ConanException(f"{node.ref} require '{ref}': didn't find a matching "
+                                      "host dependency")
+             require.ref.version = transitive.require.ref.version
++            if require.ref.revision is None:
++                # Use the same revision as the host dependency, otherwise the latest revision
++                # in the cache could be picked and conflict with the host dependency
++                require.ref.revision = transitive.require.ref.revision
+ 
+         resolved = self._resolved_system(node, require, profile_build, profile_host,
+                                          self._resolve_prereleases)

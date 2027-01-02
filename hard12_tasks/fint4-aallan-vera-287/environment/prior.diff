@@ -1,0 +1,357 @@
+diff --git a/tests/test_formatter.py b/tests/test_formatter.py
+index 8107973..09db5e9 100644
+--- a/tests/test_formatter.py
++++ b/tests/test_formatter.py
+@@ -750,3 +750,95 @@ class TestIdempotency:
+         formatted = format_source(source, file=str(path))
+         tree = vera_parse(formatted)
+         transform(tree)  # Should not raise
++
++
++# =====================================================================
++# Inline handle expressions and comments inside function bodies
++# =====================================================================
++
++class TestInlineHandleAndBodyComments:
++    """Inline forms must parse back; body comments must stay in the body."""
++
++    def test_handle_inside_match_arm_is_not_a_placeholder(self) -> None:
++        """A handle nested in an inline match keeps its clauses."""
++        out = _fmt("""
++            effect Counter { op incr(Int -> Unit); }
++
++            public fn f(@Int -> @Int)
++              requires(true)
++              ensures(true)
++              effects(pure)
++            {
++              let @Int = match @Int.0 {
++                0 -> handle[Counter] {
++                  incr(@Int) -> { () }
++                } in { 1 },
++                _ -> 2
++              };
++              @Int.0
++            }
++        """)
++        assert "..." not in out
++        assert "incr(@Int) -> { () } } in { 1 }" in out
++        from vera.parser import parse as vera_parse
++        vera_parse(out)
++
++    def test_handle_inline_roundtrip(self) -> None:
++        """Inline handle with state and a with-clause is idempotent."""
++        _fmt_roundtrip("""
++            effect State { op get(-> Int); op put(Int -> Unit); }
++
++            public fn f(@Int -> @Int)
++              requires(true)
++              ensures(true)
++              effects(pure)
++            {
++              let @Fn = fn(-> @Int) effects(pure) {
++                let @Int = handle[State](@Int = 1) {
++                  get() -> { 2 },
++                  put(@Int) -> { () } with @Int = @Int.0
++                } in { 3 };
++                @Int.0
++              };
++              @Int.0
++            }
++        """)
++
++    def test_comment_inside_body_stays_in_body(self) -> None:
++        """A comment inside a function body is not moved before the fn."""
++        out = _fmt("""
++            public fn f(@Int -> @Int)
++              requires(true)
++              ensures(true)
++              effects(pure)
++            {
++              -- inside
++              @Int.0
++            }
++
++            public fn g(@Int -> @Int)
++              requires(true)
++              ensures(true)
++              effects(pure)
++            {
++              @Int.0
++            }
++        """)
++        assert out.index("-- inside") > out.index("fn f(")
++        assert out.index("-- inside") < out.index("fn g(")
++        _fmt_roundtrip(out)
++
++    def test_comment_before_closing_brace_stays_in_body(self) -> None:
++        """A comment after the last body item stays before the brace."""
++        out = _fmt("""
++            public fn f(@Int -> @Int)
++              requires(true)
++              ensures(true)
++              effects(pure)
++            {
++              @Int.0
++              -- trailing
++            }
++        """)
++        assert out.index("-- trailing") < out.rindex("}")
++        assert out.index("-- trailing") > out.index("@Int.0")
+diff --git a/vera/formatter.py b/vera/formatter.py
+index e56eaeb..e0797f2 100644
+--- a/vera/formatter.py
++++ b/vera/formatter.py
+@@ -14,7 +14,7 @@ format_source(source, file=None) -> str
+ from __future__ import annotations
+ 
+ import re
+-from dataclasses import dataclass
++from dataclasses import dataclass, field
+ 
+ _STRING_ENCODE_MAP = {
+     "\\": "\\\\",
+@@ -227,6 +227,64 @@ class _Attached:
+     header: list[Comment]
+     # Comments after last declaration
+     footer: list[Comment]
++    # key = function declaration line; comments after its last body item,
++    # emitted just before the function's closing brace
++    closing: dict[int, list[Comment]] = field(default_factory=dict)
++
++
++@dataclass
++class _FnScope:
++    """Layout facts about one top-level function declaration."""
++    start: int                  # 1-based first line
++    end: int                    # 1-based last line
++    anchors: list[int]          # start lines of items emitted on own lines
++    stmts: list[tuple[int, int]]  # (start, end) lines of body statements
++    fns: list[FnDecl]           # the function and its where-fns
++
++
++def _block_anchors(
++    block: Block,
++    anchors: list[int],
++    stmts: list[tuple[int, int]],
++) -> None:
++    """Collect the items the formatter emits on their own line inside
++    *block*: its statements and its result expression."""
++    for stmt in block.statements:
++        if stmt.span:
++            anchors.append(stmt.span.line)
++            stmts.append((stmt.span.line, stmt.span.end_line))
++    if block.expr.span:
++        anchors.append(block.expr.span.line)
++    _expr_anchors(block.expr, anchors, stmts)
++
++
++def _expr_anchors(
++    expr: Expr,
++    anchors: list[int],
++    stmts: list[tuple[int, int]],
++) -> None:
++    """Recurse into the multi-line block bodies nested in *expr*."""
++    if isinstance(expr, IfExpr):
++        _block_anchors(expr.then_branch, anchors, stmts)
++        _block_anchors(expr.else_branch, anchors, stmts)
++    elif isinstance(expr, MatchExpr):
++        for arm in expr.arms:
++            if isinstance(arm.body, Block) and arm.body.statements:
++                _block_anchors(arm.body, anchors, stmts)
++    elif isinstance(expr, HandleExpr):
++        _block_anchors(expr.body, anchors, stmts)
++    elif isinstance(expr, Block):
++        _block_anchors(expr, anchors, stmts)
++
++
++def _fn_scope(scope: _FnScope, fn: FnDecl) -> None:
++    """Collect body anchors and nested fn declarations of *fn*."""
++    scope.fns.append(fn)
++    _block_anchors(fn.body, scope.anchors, scope.stmts)
++    for w in fn.where_fns or ():
++        if w.span:
++            scope.anchors.append(w.span.line)
++        _fn_scope(scope, w)
+ 
+ 
+ def _attach_comments(
+@@ -262,16 +320,52 @@ def _attach_comments(
+ 
+     anchors.sort()
+ 
++    # Function declarations: comments inside a function attach to the
++    # body items that follow them, or to the closing brace.
++    fn_scopes: list[_FnScope] = []
++    for tld in program.declarations:
++        if tld.span and isinstance(tld.decl, FnDecl):
++            fn_scope = _FnScope(
++                start=tld.span.line, end=tld.span.end_line,
++                anchors=[], stmts=[], fns=[],
++            )
++            _fn_scope(fn_scope, tld.decl)
++            fn_scope.anchors.sort()
++            fn_scopes.append(fn_scope)
++
+     header: list[Comment] = []
+     footer: list[Comment] = []
+     before: dict[int, list[Comment]] = {}
+     inline: dict[int, Comment] = {}
++    closing: dict[int, list[Comment]] = {}
+ 
+     for c in comments:
+         if c.inline:
+             inline[c.line] = c
+             continue
+ 
++        scope = next(
++            (s for s in fn_scopes if s.start < c.line <= s.end), None,
++        )
++        if scope is not None:
++            # A comment inside a statement (which is emitted on one line)
++            # goes before that statement.
++            inside = [st for st, en in scope.stmts if st < c.line <= en]
++            after = [a for a in scope.anchors if a > c.end_line]
++            if inside:
++                before.setdefault(max(inside), []).append(c)
++                continue
++            if after:
++                before.setdefault(after[0], []).append(c)
++                continue
++            starts = [
++                f.span.line for f in scope.fns
++                if f.span and f.span.line < c.line
++            ]
++            if starts:
++                closing.setdefault(max(starts), []).append(c)
++                continue
++
+         # Find the nearest anchor AFTER this comment
+         placed = False
+         for anchor in anchors:
+@@ -287,7 +381,7 @@ def _attach_comments(
+                 footer.append(c)
+ 
+     return _Attached(before=before, inline=inline,
+-                     header=header, footer=footer)
++                     header=header, footer=footer, closing=closing)
+ 
+ 
+ # =====================================================================
+@@ -384,11 +478,17 @@ class Formatter:
+ 
+     def _emit_comments(self, anchor: int) -> None:
+         """Emit comments attached before the given anchor line."""
+-        comments = self._attached.before.get(anchor, [])
++        comments = self._attached.before.pop(anchor, [])
+         for c in comments:
+             for cline in c.text.split("\n"):
+                 self._line(cline.strip() if c.kind == "block" else cline.strip())
+ 
++    def _emit_closing_comments(self, anchor: int) -> None:
++        """Emit comments attached before a function's closing brace."""
++        for c in self._attached.closing.pop(anchor, []):
++            for cline in c.text.split("\n"):
++                self._line(cline.strip())
++
+     def _emit_header_comments(self) -> None:
+         for c in self._attached.header:
+             for cline in c.text.split("\n"):
+@@ -499,6 +599,8 @@ class Formatter:
+         # Body
+         self._indent_inc()
+         self._emit_block_body(fn.body)
++        if fn.span:
++            self._emit_closing_comments(fn.span.line)
+         self._indent_dec()
+ 
+         # Closing brace
+@@ -514,6 +616,8 @@ class Formatter:
+             if i > 0:
+                 self._blank()
+             self._indent_inc()
++            if fn.span:
++                self._emit_comments(fn.span.line)
+             self._emit_fn_decl(fn, None)
+             self._indent_dec()
+         self._line("}")
+@@ -695,7 +799,11 @@ class Formatter:
+     def _emit_block_body(self, block: Block) -> None:
+         """Emit the interior of a block (statements then expression)."""
+         for stmt in block.statements:
++            if stmt.span:
++                self._emit_comments(stmt.span.line)
+             self._emit_stmt(stmt)
++        if block.expr.span:
++            self._emit_comments(block.expr.span.line)
+         self._emit_block_expr(block.expr)
+ 
+     def _emit_block_expr(self, expr: Expr) -> None:
+@@ -767,15 +875,7 @@ class Formatter:
+         self._line("}")
+ 
+     def _emit_handle(self, expr: HandleExpr) -> None:
+-        eff = self._fmt_effect_ref(expr.effect)
+-        state_str = ""
+-        if expr.state:
+-            st = expr.state
+-            te = self._fmt_param_type(st.type_expr)
+-            init = self._fmt_expr(st.init_expr)
+-            state_str = f"({te} = {init})"
+-
+-        self._line(f"handle[{eff}]{state_str} {{")
++        self._line(f"{self._fmt_handle_head(expr)} {{")
+         self._indent_inc()
+         for i, clause in enumerate(expr.clauses):
+             comma = "," if i < len(expr.clauses) - 1 else ""
+@@ -787,7 +887,22 @@ class Formatter:
+         self._indent_dec()
+         self._line("}")
+ 
++    def _fmt_handle_head(self, expr: HandleExpr) -> str:
++        """Format ``handle[Effect](@T = init)`` (without the clause block)."""
++        eff = self._fmt_effect_ref(expr.effect)
++        state_str = ""
++        if expr.state:
++            st = expr.state
++            te = self._fmt_param_type(st.type_expr)
++            init = self._fmt_expr(st.init_expr)
++            state_str = f"({te} = {init})"
++        return f"handle[{eff}]{state_str}"
++
+     def _emit_handler_clause(self, clause: HandlerClause, comma: str) -> None:
++        self._line(self._fmt_handler_clause(clause) + comma)
++
++    def _fmt_handler_clause(self, clause: HandlerClause) -> str:
++        """Format ``op(@T) -> { body } [with @T = e]`` (no comma)."""
+         params = ", ".join(
+             self._fmt_param_type(p) for p in clause.params
+         )
+@@ -799,10 +914,7 @@ class Formatter:
+             val = self._fmt_expr(clause.state_update[1])
+             with_str = f" with {te} = {val}"
+ 
+-        self._line(
+-            f"{clause.op_name}({params}) -> "
+-            f"{{ {body} }}{with_str}{comma}"
+-        )
++        return f"{clause.op_name}({params}) -> {{ {body} }}{with_str}"
+ 
+     # -- Inline expression formatting ----------------------------------
+ 
+@@ -977,10 +1089,11 @@ class Formatter:
+         return self._fmt_expr(body)
+ 
+     def _fmt_handle_inline(self, expr: HandleExpr) -> str:
+-        """Format handle as inline (shouldn't normally be needed)."""
+-        # This is a fallback — handles are typically multi-line
+-        eff = self._fmt_effect_ref(expr.effect)
+-        return f"handle[{eff}] {{ ... }}"  # pragma: no cover
++        """Format handle as inline (for use inside other expressions)."""
++        head = self._fmt_handle_head(expr)
++        clauses = ", ".join(self._fmt_handler_clause(c) for c in expr.clauses)
++        body = self._fmt_block_inline(expr.body)
++        return f"{head} {{ {clauses} }} in {{ {body} }}"
+ 
+     def _fmt_block_inline(self, block: Block) -> str:
+         """Format a block's body inline (no braces)."""

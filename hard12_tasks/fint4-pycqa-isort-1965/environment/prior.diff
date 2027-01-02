@@ -1,0 +1,34 @@
+diff --git a/isort/core.py b/isort/core.py
+index bff2845..227b325 100644
+--- a/isort/core.py
++++ b/isort/core.py
+@@ -363,7 +363,7 @@ def process(
+ 
+         if not_imports:
+             if not was_in_quote and config.lines_before_imports > -1:
+-                if line.strip() == "":
++                if line.strip() == "" and not (end_of_file and import_section):
+                     lines_before += line
+                     continue
+                 if not import_section:
+diff --git a/isort/output.py b/isort/output.py
+index 3dbcdc4..8e0601b 100644
+--- a/isort/output.py
++++ b/isort/output.py
+@@ -218,11 +218,11 @@ def sorted_imports(
+             else:
+                 formatted_output[imports_tail:0] = [""]
+ 
+-            if config.lines_before_imports != -1:
+-                lines_before_imports = config.lines_before_imports
+-                if config.profile == "black" and extension == "pyi":  # special case for black
+-                    lines_before_imports = 1
+-                formatted_output[:0] = ["" for line in range(lines_before_imports)]
++        if config.lines_before_imports != -1:
++            lines_before_imports = config.lines_before_imports
++            if config.profile == "black" and extension == "pyi":  # special case for black
++                lines_before_imports = 1
++            formatted_output[:0] = ["" for line in range(lines_before_imports)]
+ 
+     if parsed.place_imports:
+         new_out_lines = []

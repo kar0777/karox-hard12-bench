@@ -1,0 +1,25 @@
+diff --git a/src/pipecat/serializers/protobuf.py b/src/pipecat/serializers/protobuf.py
+index 44c6600..ba0745f 100644
+--- a/src/pipecat/serializers/protobuf.py
++++ b/src/pipecat/serializers/protobuf.py
+@@ -16,6 +16,7 @@ from pipecat.frames.frames import (
+     Frame,
+     InputAudioRawFrame,
+     InputTransportMessageFrame,
++    InterruptionFrame,
+     OutputAudioRawFrame,
+     OutputTransportMessageFrame,
+     OutputTransportMessageUrgentFrame,
+@@ -81,7 +82,12 @@ class ProtobufFrameSerializer(FrameSerializer):
+ 
+         Returns:
+             Serialized frame as bytes, or None if frame type is not serializable.
++            InterruptionFrame is intentionally not serialized: the protobuf schema
++            has no interruption message, and transports handle interruptions locally.
+         """
++        if isinstance(frame, InterruptionFrame):
++            return None
++
+         # Wrapping this messages as a JSONFrame to send
+         serializable: Frame | MessageFrame = frame
+         if isinstance(frame, (OutputTransportMessageFrame, OutputTransportMessageUrgentFrame)):

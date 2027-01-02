@@ -1,0 +1,188 @@
+diff --git a/graphistry/compute/gfql/cypher/lowering.py b/graphistry/compute/gfql/cypher/lowering.py
+index 0dc44a3..679b54d 100644
+--- a/graphistry/compute/gfql/cypher/lowering.py
++++ b/graphistry/compute/gfql/cypher/lowering.py
+@@ -6009,6 +6009,81 @@ def _rewrite_collect_unwind_reentry_query(query: CypherQuery) -> Optional[Cypher
+     return replace(query, with_stages=(rewritten_prefix_stage,), unwinds=())
+ 
+ 
++def _rewrite_collect_unwind_return_query(query: CypherQuery) -> Optional[CypherQuery]:
++    """Rewrite MATCH ... WITH collect(alias) AS list UNWIND list AS x RETURN ... into MATCH ... RETURN ...
++
++    Unwinding a non-DISTINCT collect of a MATCH alias yields exactly one row per matched
++    row of that alias, so the UNWIND alias can be replaced by the source alias in the
++    final RETURN/ORDER BY clauses.
++    """
++    if len(query.with_stages) != 1 or len(query.unwinds) != 1 or query.reentry_matches or query.call is not None:
++        return None
++    if query.return_.kind != "return":
++        return None
++    prefix_stage = query.with_stages[0]
++    if (
++        prefix_stage.where is not None
++        or prefix_stage.order_by is not None
++        or prefix_stage.skip is not None
++        or prefix_stage.limit is not None
++        or prefix_stage.clause.distinct
++        or len(prefix_stage.clause.items) != 1
++    ):
++        return None
++    collected_item = prefix_stage.clause.items[0]
++    collected_output_name = collected_item.alias or collected_item.expression.text
++    unwind_clause = query.unwinds[0]
++    if unwind_clause.expression.text != collected_output_name:
++        return None
++    collected_match = re.fullmatch(
++        r"collect\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)",
++        collected_item.expression.text,
++        flags=re.IGNORECASE,
++    )
++    if collected_match is None:
++        return None
++    source_alias = collected_match.group(1)
++    unwound_alias = unwind_clause.alias
++    if source_alias == unwound_alias:
++        return None
++    replacements = {unwound_alias: source_alias}
++
++    def rewrite_expr(expr: ExpressionText, field: str) -> ExpressionText:
++        try:
++            node = parse_expr(expr.text)
++        except (GFQLExprParseError, ImportError) as exc:
++            raise _unsupported(
++                "Cypher UNWIND after WITH/RETURN requires a locally supported scalar expression",
++                field=field,
++                value=expr.text,
++                line=expr.span.line,
++                column=expr.span.column,
++            ) from exc
++        if unwound_alias not in collect_identifiers(node):
++            return expr
++        return ExpressionText(
++            text=_render_expr_node(_rewrite_expr_identifiers(node, replacements)),
++            span=expr.span,
++        )
++
++    rewritten_order_by = None
++    if query.order_by is not None:
++        rewritten_order_by = replace(
++            query.order_by,
++            items=tuple(
++                replace(item, expression=rewrite_expr(item.expression, "order_by"))
++                for item in query.order_by.items
++            ),
++        )
++    return replace(
++        query,
++        unwinds=(),
++        with_stages=(),
++        return_=_rewrite_reentry_projection_clause(query.return_, rewrite_expr=rewrite_expr),
++        order_by=rewritten_order_by,
++    )
++
++
+ def _compile_bounded_reentry_query(
+     query: CypherQuery,
+     *,
+@@ -6394,6 +6469,18 @@ def compile_cypher_query(
+             return result
+         return replace(result, graph_bindings=compiled_bindings, use_ref=_use_ref)
+ 
++    if query.matches and query.unwinds and query.with_stages and not query.reentry_matches:
++        rewritten_query = _rewrite_collect_unwind_return_query(query)
++        if rewritten_query is None:
++            first_unwind = query.unwinds[0]
++            raise _unsupported_at_span(
++                "Cypher UNWIND after WITH/RETURN is not yet supported once MATCH has introduced graph aliases",
++                field="unwind",
++                value=first_unwind.expression.text,
++                span=first_unwind.span,
++            )
++        query = rewritten_query
++
+     _reject_unsupported_variable_length_where_pattern_predicates(query)
+     _reject_variable_length_path_alias_references(query, params=params)
+     query = _rewrite_where_pattern_predicates_to_matches(query)
+diff --git a/graphistry/compute/gfql/cypher/parser.py b/graphistry/compute/gfql/cypher/parser.py
+index bfec0e6..d3d60b1 100644
+--- a/graphistry/compute/gfql/cypher/parser.py
++++ b/graphistry/compute/gfql/cypher/parser.py
+@@ -1321,7 +1321,6 @@ def _build_transformer(source: str) -> _TransformerLike:
+             reentry_where_clause: Optional[WhereClause] = None
+             call_clause: Optional[CallClause] = None
+             unwind_clauses: List[UnwindClause] = []
+-            staged_graph_unwind_span: Optional[SourceSpan] = None
+             use_clause_node: Optional[UseClause] = None
+             stages: List[ProjectionStage] = []
+             ordered_row_items: List[Union[ProjectionStage, UnwindClause]] = []
+@@ -1390,8 +1389,6 @@ def _build_transformer(source: str) -> _TransformerLike:
+                             line=item.span.line,
+                             column=item.span.column,
+                         )
+-                    if match_clauses and seen_stage:
+-                        staged_graph_unwind_span = item.span
+                     unwind_clauses.append(item)
+                     ordered_row_items.append(item)
+                 elif isinstance(item, ProjectionStage):
+@@ -1448,12 +1445,6 @@ def _build_transformer(source: str) -> _TransformerLike:
+                         line=first_match.span.line,
+                         column=first_match.span.column,
+                     )
+-            elif staged_graph_unwind_span is not None:
+-                raise _to_unsupported(
+-                    "Cypher UNWIND after WITH/RETURN is not yet supported once MATCH has introduced graph aliases",
+-                    line=staged_graph_unwind_span.line,
+-                    column=staged_graph_unwind_span.column,
+-                )
+             final_stage: Optional[ProjectionStage] = return_stage or (stages[-1] if stages else None)
+             if where_clause is not None and not match_clauses:
+                 raise _to_syntax_error(
+diff --git a/graphistry/tests/compute/gfql/cypher/test_lowering.py b/graphistry/tests/compute/gfql/cypher/test_lowering.py
+index ae2117e..e00638e 100644
+--- a/graphistry/tests/compute/gfql/cypher/test_lowering.py
++++ b/graphistry/tests/compute/gfql/cypher/test_lowering.py
+@@ -3070,6 +3070,44 @@ def test_string_cypher_rejects_with_unwind_reentry_when_unwind_source_is_not_col
+     ) in exc_info.value.message
+ 
+ 
++def test_string_cypher_lowers_graph_alias_collect_unwind_return_without_reentry() -> None:
++    graph = _mk_graph(
++        pd.DataFrame(
++            {
++                "id": ["p1", "p2", "p3", "t1"],
++                "label__Person": [True, True, True, False],
++                "label__Tag": [False, False, False, True],
++            }
++        ),
++        pd.DataFrame({"s": ["p1"], "d": ["t1"], "type": ["X"]}),
++    )
++
++    _assert_query_rows(
++        "MATCH (n:Person) "
++        "WITH collect(n) AS people "
++        "UNWIND people AS person "
++        "RETURN person.id AS id "
++        "ORDER BY id DESC "
++        "LIMIT 2",
++        [{"id": "p3"}, {"id": "p2"}],
++        nodes_df=graph._nodes,
++        edges_df=graph._edges,
++    )
++
++
++def test_string_cypher_rejects_distinct_collect_unwind_return_without_reentry() -> None:
++    graph = _mk_graph(
++        pd.DataFrame({"id": ["p1"], "label__Person": [True]}),
++        pd.DataFrame({"s": [], "d": [], "type": []}),
++    )
++
++    with pytest.raises(GFQLValidationError) as exc_info:
++        graph.gfql("MATCH (n:Person) WITH collect(DISTINCT n) AS people UNWIND people AS person RETURN person.id AS id")
++
++    assert exc_info.value.code == ErrorCode.E108
++    assert "UNWIND after WITH/RETURN" in exc_info.value.message
++
++
+ def test_string_cypher_executes_exact_multihop_relationship_pattern() -> None:
+     graph = _mk_graph(
+         pd.DataFrame({"id": ["a", "b", "c", "d", "e", "f"]}),

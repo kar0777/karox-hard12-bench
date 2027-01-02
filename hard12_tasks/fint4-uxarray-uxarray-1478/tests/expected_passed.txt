@@ -1,0 +1,12 @@
+test/io/test_utils.py::test_parse_grid_type_rejects_incomplete_format_signals[dataset0]
+test/io/test_utils.py::test_parse_grid_type_rejects_incomplete_format_signals[dataset1]
+test/io/test_utils.py::test_parse_grid_type_rejects_incomplete_format_signals[dataset2]
+test/io/test_utils.py::test_parse_grid_type_detects_structured_grid
+test/io/test_utils.py::test_parse_grid_type_detects_supported_formats[path_args0-Exodus]
+test/io/test_utils.py::test_parse_grid_type_detects_supported_formats[path_args1-Scrip]
+test/io/test_utils.py::test_parse_grid_type_detects_supported_formats[path_args2-UGRID]
+test/io/test_utils.py::test_parse_grid_type_detects_supported_formats[path_args3-MPAS]
+test/io/test_utils.py::test_parse_grid_type_detects_supported_formats[path_args4-ESMF]
+test/io/test_utils.py::test_parse_grid_type_detects_supported_formats[path_args5-GEOS-CS]
+test/io/test_utils.py::test_parse_grid_type_detects_supported_formats[path_args6-ICON]
+test/io/test_utils.py::test_parse_grid_type_detects_supported_formats[path_args7-FESOM2]
