@@ -1,0 +1,6 @@
+hard12_tasks/h12-yukinarit-pyserde-817
+hard12_tasks/h12-brianpugh-cyclopts-1010
+hard12_tasks/h12-unit8co-darts-3327
+hard12_tasks/h12-pypsa-pypsa-2189
+hard12_tasks/h12-boxed-mutmut-605
+hard12_tasks/h12-vprusso-toqito-2004
