@@ -1,0 +1,123 @@
+diff --git a/tests/functions/test_fill_empty.py b/tests/functions/test_fill_empty.py
+index 660966cfe..30b03b187 100644
+--- a/tests/functions/test_fill_empty.py
++++ b/tests/functions/test_fill_empty.py
+@@ -1,3 +1,5 @@
++from unittest.mock import MagicMock
++
+ import pandas as pd
+ import pytest
+ 
+@@ -31,3 +33,26 @@ def test_column_names_iterable_type(null_df, column_names):
+     excepted = null_df.fillna(3)
+ 
+     assert result.equals(excepted)
++
++
++@pytest.mark.functions
++def test_fill_empty_generator(null_df):
++    """One-shot iterables must still fill every requested column."""
++    column_names = map(lambda x: x if x < 2 else str(x), range(4))
++    result = null_df.fill_empty(column_names=column_names, value=3)
++    expected = null_df.fillna(3)
++
++    assert result.equals(expected)
++
++    names = MagicMock(spec=["__iter__"])
++    names.__iter__.return_value = iter(null_df.columns)
++    assert null_df.fill_empty(names, 3).equals(expected)
++
++
++@pytest.mark.functions
++def test_fill_empty_hashable_label():
++    """A hashable scalar column name fills that column."""
++    df = pd.DataFrame({2: [None, 1.0], "b": [None, 2.0]})
++    result = df.fill_empty(column_names=2, value=0)
++    expected = pd.DataFrame({2: [0.0, 1.0], "b": [None, 2.0]})
++    assert result.equals(expected)
+diff --git a/tests/functions/test_flag_nulls.py b/tests/functions/test_flag_nulls.py
+index 4e4b439c5..55c1f09bc 100644
+--- a/tests/functions/test_flag_nulls.py
++++ b/tests/functions/test_flag_nulls.py
+@@ -50,6 +50,17 @@ def test_functional_on_some_columns(missingdata_df):
+     assert_frame_equal(df, expected, check_dtype=False)
+ 
+ 
++@pytest.mark.functions
++def test_flag_nulls_generator_columns(missingdata_df):
++    """One-shot iterables should still inspect every requested column."""
++    expected = missingdata_df.copy()
++    expected["null_flag"] = [0, 1, 1] * 3
++
++    df = missingdata_df.flag_nulls(columns=map(lambda x: x, ["a", "Bell__Chart"]))
++
++    assert_frame_equal(df, expected, check_dtype=False)
++
++
+ @pytest.mark.functions
+ def test_columns_generic_hashable():
+     """Checks flag_nulls behaviour when columns is a generic hashable."""
+diff --git a/tests/utils/test_check_column.py b/tests/utils/test_check_column.py
+index 2ee28789f..64e27f999 100644
+--- a/tests/utils/test_check_column.py
++++ b/tests/utils/test_check_column.py
+@@ -8,7 +8,7 @@ def test_check_column(dataframe):
+     """
+     check_column should return if column exist
+     """
+-    assert check_column(dataframe, ["a"]) is None
++    assert check_column(dataframe, ["a"]) == ["a"]
+ 
+ 
+ @pytest.mark.utils
+@@ -17,7 +17,7 @@ def test_check_column_single(dataframe):
+     Check works with a single input
+     """
+ 
+-    assert check_column(dataframe, "a") is None
++    assert check_column(dataframe, "a") == ["a"]
+ 
+     with pytest.raises(ValueError):
+         check_column(dataframe, "b")
+@@ -29,7 +29,7 @@ def test_check_column_single(dataframe):
+ 
+     dataframe[2] = "asdf"
+ 
+-    assert check_column(dataframe, 2) is None
++    assert check_column(dataframe, 2) == [2]
+ 
+ 
+ @pytest.mark.utils
+@@ -46,7 +46,7 @@ def test_check_column_excludes(dataframe):
+     """
+     check_column should return if column is absent and present is False
+     """
+-    assert check_column(dataframe, ["b"], present=False) is None
++    assert check_column(dataframe, ["b"], present=False) == ["b"]
+ 
+ 
+ @pytest.mark.utils
+@@ -57,3 +57,23 @@ def test_check_column_absent_column_excludes(dataframe):
+     """
+     with pytest.raises(ValueError):
+         check_column(dataframe, ["a"], present=False)
++
++
++@pytest.mark.utils
++def test_check_column_generator_is_reusable(dataframe):
++    """One-shot iterables should be returned as a reusable list."""
++    columns_map = map(lambda x: x, ["a"])
++    result = check_column(dataframe, columns_map)
++
++    assert result == ["a"]
++    assert list(result) == ["a"]
++
++    names = (name for name in ["missing", "a"])
++    with pytest.raises(ValueError, match="missing not present"):
++        check_column(dataframe, names)
++    assert list(names) == ["a"]
++
++    names = (name for name in ["a", "missing"])
++    with pytest.raises(ValueError, match="a already present"):
++        check_column(dataframe, names, present=False)
++    assert check_column(dataframe, names, present=False) == ["missing"]

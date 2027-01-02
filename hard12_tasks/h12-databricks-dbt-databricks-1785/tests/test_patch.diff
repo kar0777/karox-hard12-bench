@@ -1,0 +1,626 @@
+diff --git a/tests/functional/adapter/column_masks/test_column_mask_changes.py b/tests/functional/adapter/column_masks/test_column_mask_changes.py
+index 8ffd424c8..1e1b604fc 100644
+--- a/tests/functional/adapter/column_masks/test_column_mask_changes.py
++++ b/tests/functional/adapter/column_masks/test_column_mask_changes.py
+@@ -10,10 +10,9 @@
+ 
+ 
+ @pytest.mark.skip_profile("databricks_cluster")
+-class TestIncrementalColumnMaskRemoval(RerunSafeMixin, MaterializationV2Mixin):
+-    """Removing a column_mask on an existing incremental relation issues
+-    ALTER COLUMN ... DROP MASK (the get_diff unset branch), leaving the column
+-    unmasked."""
++class TestIncrementalColumnMaskRetained(RerunSafeMixin, MaterializationV2Mixin):
++    """Dropping column_mask from the model leaves the existing mask in place, so masks
++    applied outside dbt survive incremental runs."""
+ 
+     @pytest.fixture(scope="class")
+     def models(self):
+@@ -37,7 +36,7 @@ def _column_masks(self, project):
+             fetch="all",
+         )
+ 
+-    def test_removing_column_mask_drops_it(self, project):
++    def test_removing_column_mask_keeps_it(self, project):
+         project.run_sql(
+             f"CREATE OR REPLACE FUNCTION {project.database}.{project.test_schema}."
+             "password_mask(password STRING) RETURNS STRING RETURN '*****';"
+@@ -55,5 +54,19 @@ def test_removing_column_mask_drops_it(self, project):
+         run_dbt(["run"])
+ 
+         masks_after = self._column_masks(project)
+-        assert masks_after == []
+-        assert project.run_sql("SELECT password FROM base_model", fetch="one")[0] == "password123"
++        assert len(masks_after) == 1
++        assert masks_after[0][0] == "password"
++        assert project.run_sql("SELECT password FROM base_model", fetch="one")[0] == "*****"
++
++
++@pytest.mark.skip_profile("databricks_cluster")
++class TestTableColumnMaskRetained(TestIncrementalColumnMaskRetained):
++    """Dropping column_mask from a table model leaves the existing mask in place across
++    CREATE OR REPLACE rebuilds."""
++
++    @pytest.fixture(scope="class")
++    def models(self):
++        return {
++            "base_model.sql": base_model_sql,
++            "schema.yml": model,
++        }
+diff --git a/tests/functional/adapter/incremental/test_incremental_column_masks.py b/tests/functional/adapter/incremental/test_incremental_column_masks.py
+index aa6df8f88..f2c636a72 100644
+--- a/tests/functional/adapter/incremental/test_incremental_column_masks.py
++++ b/tests/functional/adapter/incremental/test_incremental_column_masks.py
+@@ -66,7 +66,7 @@ def test_changing_column_masks(self, project):
+         )
+         assert len(result) == 1
+         assert result[0][0] == 1
+-        assert result[0][1] == "hello"  # name (unmasked)
++        assert result[0][1] == "*****"  # name (mask no longer declared, kept)
+         assert result[0][2] == "********@example.com"  # email (partially masked)
+         assert result[0][3] == "*****"  # password (masked)
+ 
+diff --git a/tests/functional/adapter/row_filters/fixtures.py b/tests/functional/adapter/row_filters/fixtures.py
+index ba5744430..bc5ae1b84 100644
+--- a/tests/functional/adapter/row_filters/fixtures.py
++++ b/tests/functional/adapter/row_filters/fixtures.py
+@@ -87,3 +87,18 @@
+ ) }}
+ SELECT 'user1' as user_id, 'region_a' as region, CAST(100 AS BIGINT) as amount
+ """
++
++# Models that never declare row_filter or column_mask; policies are applied outside dbt.
++external_policy_table_sql = """
++{{ config(materialized='table') }}
++SELECT 'user1' as user_id, 'region_a' as region, 'secret_a' as secret
++UNION ALL
++SELECT 'user2' as user_id, 'region_b' as region, 'secret_b' as secret
++"""
++
++external_policy_incremental_sql = """
++{{ config(materialized='incremental', unique_key='user_id') }}
++SELECT 'user1' as user_id, 'region_a' as region, 'secret_a' as secret
++UNION ALL
++SELECT 'user2' as user_id, 'region_b' as region, 'secret_b' as secret
++"""
+diff --git a/tests/functional/adapter/row_filters/test_row_filter.py b/tests/functional/adapter/row_filters/test_row_filter.py
+index b2ce65a64..cb1f881ee 100644
+--- a/tests/functional/adapter/row_filters/test_row_filter.py
++++ b/tests/functional/adapter/row_filters/test_row_filter.py
+@@ -5,11 +5,14 @@
+     MaterializationV1Mixin,
+     MaterializationV2Mixin,
+     RequiresDescribeAsJsonCapabilityMixin,
++    RerunSafeMixin,
+ )
+ from tests.functional.adapter.row_filters.fixtures import (
+     base_model_mv,
+     base_model_sql,
+     base_model_streaming_table,
++    external_policy_incremental_sql,
++    external_policy_table_sql,
+     model_no_filter,
+     model_updated_filter,
+     model_with_row_filter,
+@@ -18,13 +21,17 @@
+ )
+ 
+ 
+-class BaseRowFilterMixin:
++class BaseRowFilterMixin(RerunSafeMixin):
+     """Base mixin with helper methods for row filter tests.
+ 
+     Does not include materialization version - subclasses should combine
+     with MaterializationV1Mixin or MaterializationV2Mixin as needed.
+     """
+ 
++    @pytest.fixture(scope="class")
++    def relations_to_reset(self):
++        return ("base_model",)
++
+     def create_filter_udfs(self, project):
+         """Create test UDFs for row filtering."""
+         project.run_sql(
+@@ -103,7 +110,7 @@ def models(self):
+         }
+ 
+     def test_row_filter_lifecycle(self, project):
+-        """Test create, update, and remove row filter lifecycle."""
++        """Test create, update, and retain row filter lifecycle."""
+         # Setup
+         self.create_filter_udfs(project)
+ 
+@@ -116,11 +123,10 @@ def test_row_filter_lifecycle(self, project):
+         run_dbt(["run"])
+         self.assert_qualified_filter(project, "base_model", "user_filter", "user_id")
+ 
+-        # 3. Remove filter
++        # Removing row_filter from the model leaves the existing filter in place
+         write_file(model_no_filter, "models", "schema.yml")
+         run_dbt(["run"])
+-        filters = self.get_row_filters(project, "base_model")
+-        assert len(filters) == 0
++        self.assert_qualified_filter(project, "base_model", "user_filter", "user_id")
+ 
+ 
+ @pytest.mark.skip_profile("databricks_cluster")
+@@ -135,7 +141,7 @@ def models(self):
+         }
+ 
+     def test_incremental_row_filter_lifecycle(self, project):
+-        """Test create, update, and remove row filter lifecycle on incremental model."""
++        """Test create, update, and retain row filter lifecycle on incremental model."""
+         self.create_filter_udfs(project)
+ 
+         # 1. CREATE with filter (initial run)
+@@ -157,11 +163,10 @@ def test_incremental_row_filter_lifecycle(self, project):
+         assert len(filters) == 1
+         assert "user_filter" in filters[0][0].lower()
+ 
+-        # 4. REMOVE filter (incremental run removing config)
++        # Removing row_filter from the model leaves the existing filter in place
+         write_file(model_no_filter, "models", "schema.yml")
+         run_dbt(["run"])
+-        filters = self.get_row_filters(project, "base_model")
+-        assert len(filters) == 0
++        self.assert_qualified_filter(project, "base_model", "user_filter", "user_id")
+ 
+ 
+ @pytest.mark.skip_profile("databricks_cluster")
+@@ -190,7 +195,7 @@ def models(self):
+         }
+ 
+     def test_mv_row_filter_lifecycle(self, project):
+-        """Test create, update, and remove row filter lifecycle on MV."""
++        """Test create, update, and retain row filter lifecycle on MV."""
+         self.create_filter_udfs(project)
+ 
+         # 1. CREATE with filter
+@@ -206,11 +211,10 @@ def test_mv_row_filter_lifecycle(self, project):
+         assert len(filters) == 1
+         assert "user_filter" in filters[0][0].lower()
+ 
+-        # 3. DROP filter
++        # Removing row_filter from the model leaves the existing filter in place
+         write_file(model_no_filter, "models", "schema.yml")
+         run_dbt(["run"])
+-        filters = self.get_row_filters(project, "base_model")
+-        assert len(filters) == 0
++        self.assert_qualified_filter(project, "base_model", "user_filter", "user_id")
+ 
+ 
+ @pytest.mark.skip_profile("databricks_cluster", "databricks_uc_cluster")
+@@ -255,7 +259,7 @@ def cleanup_streaming_table(self, project):
+         yield
+ 
+     def test_streaming_table_row_filter_lifecycle(self, project):
+-        """Test create, update, and remove row filter lifecycle on ST."""
++        """Test create, update, and retain row filter lifecycle on ST."""
+         self.create_filter_udfs(project)
+ 
+         # 1. CREATE with filter
+@@ -271,11 +275,10 @@ def test_streaming_table_row_filter_lifecycle(self, project):
+         assert len(filters) == 1
+         assert "user_filter" in filters[0][0].lower()
+ 
+-        # 3. DROP filter
++        # Removing row_filter from the model leaves the existing filter in place
+         write_file(model_no_filter, "models", "schema.yml")
+         run_dbt(["run"])
+-        filters = self.get_row_filters(project, "base_model")
+-        assert len(filters) == 0
++        self.assert_qualified_filter(project, "base_model", "user_filter", "user_id")
+ 
+ 
+ @pytest.mark.skip_profile("databricks_cluster", "databricks_uc_cluster")
+@@ -330,7 +333,7 @@ def models(self):
+         }
+ 
+     def test_safe_replace_row_filter_lifecycle(self, project):
+-        """Test create, update, and remove row filter lifecycle with safe_relation_replace."""
++        """Test create and update row filter lifecycle with safe_relation_replace."""
+         self.create_filter_udfs(project)
+ 
+         # 1. Create with filter (initial run - no existing relation)
+@@ -346,7 +349,8 @@ def test_safe_replace_row_filter_lifecycle(self, project):
+         assert len(filters) == 1
+         assert "user_filter" in filters[0][0].lower()
+ 
+-        # 3. Remove filter (existing relation - should take SAFE_RELATION_REPLACE path)
++        # 3. Remove filter (safe_relation_replace swaps in a fresh staging table, so
++        #    undeclared filters from the old table are not carried over)
+         write_file(model_no_filter, "models", "schema.yml")
+         run_dbt(["run"])
+         filters = self.get_row_filters(project, "base_model")
+@@ -370,7 +374,7 @@ def models(self):
+         }
+ 
+     def test_row_filter_lifecycle(self, project):
+-        """Test create, update, and remove row filter lifecycle in V1."""
++        """Test create, update, and retain row filter lifecycle in V1."""
+         self.create_filter_udfs(project)
+ 
+         # 1. Create with filter
+@@ -386,11 +390,10 @@ def test_row_filter_lifecycle(self, project):
+         assert len(filters) == 1
+         assert "user_filter" in filters[0][0].lower()
+ 
+-        # 3. Remove filter
++        # Removing row_filter from the model leaves the existing filter in place
+         write_file(model_no_filter, "models", "schema.yml")
+         run_dbt(["run"])
+-        filters = self.get_row_filters(project, "base_model")
+-        assert len(filters) == 0
++        self.assert_qualified_filter(project, "base_model", "user_filter", "user_id")
+ 
+ 
+ @pytest.mark.skip_profile("databricks_cluster")
+@@ -422,8 +425,68 @@ def test_incremental_row_filter(self, project):
+         run_dbt(["run"])
+         self.assert_qualified_filter(project, "base_model", "user_filter", "user_id")
+ 
+-        # Removing the config on a later incremental run drops the filter
++        # Removing row_filter from the model leaves the existing filter in place
+         write_file(model_no_filter, "models", "schema.yml")
+         run_dbt(["run"])
+-        filters = self.get_row_filters(project, "base_model")
+-        assert len(filters) == 0
++        self.assert_qualified_filter(project, "base_model", "user_filter", "user_id")
++
++
++class ExternalPoliciesRetainedBase(BaseRowFilterMixin):
++    """Row filters and column masks applied outside dbt survive later dbt runs."""
++
++    @pytest.fixture(scope="class")
++    def models(self):
++        return {
++            "ext_table.sql": external_policy_table_sql,
++            "ext_incremental.sql": external_policy_incremental_sql,
++        }
++
++    @pytest.fixture(scope="class")
++    def relations_to_reset(self):
++        return ("ext_table", "ext_incremental")
++
++    def test_external_policies_retained(self, project):
++        schema = f"{project.database}.{project.test_schema}"
++        self.create_filter_udfs(project)
++        project.run_sql(
++            f"CREATE OR REPLACE FUNCTION {schema}.secret_mask(secret STRING) "
++            "RETURNS STRING RETURN '*****'"
++        )
++        run_dbt(["run"])
++        for table in ("ext_table", "ext_incremental"):
++            project.run_sql(
++                f"ALTER TABLE {schema}.{table} SET ROW FILTER {schema}.region_filter ON (region)"
++            )
++            project.run_sql(
++                f"ALTER TABLE {schema}.{table} ALTER COLUMN secret SET MASK {schema}.secret_mask"
++            )
++
++        run_dbt(["run"])
++
++        for table in ("ext_table", "ext_incremental"):
++            self.assert_qualified_filter(project, table, "region_filter", "region")
++            masks = project.run_sql(
++                f"""
++                SELECT column_name, mask_name
++                FROM {project.database}.information_schema.column_masks
++                WHERE table_schema = '{project.test_schema}' AND table_name = '{table}'
++                """,
++                fetch="all",
++            )
++            assert [(m[0], m[1].lower()) for m in masks] == [
++                ("secret", f"{schema}.secret_mask".lower())
++            ]
++            rows = project.run_sql(
++                f"SELECT user_id, region, secret FROM {schema}.{table}", fetch="all"
++            )
++            assert [tuple(r) for r in rows] == [("user1", "region_a", "*****")]
++
++
++@pytest.mark.skip_profile("databricks_cluster")
++class TestExternalPoliciesRetainedV1(ExternalPoliciesRetainedBase, MaterializationV1Mixin):
++    pass
++
++
++@pytest.mark.skip_profile("databricks_cluster")
++class TestExternalPoliciesRetainedV2(ExternalPoliciesRetainedBase, MaterializationV2Mixin):
++    pass
+diff --git a/tests/unit/macros/relations/test_delta_live_table_alter_macros.py b/tests/unit/macros/relations/test_delta_live_table_alter_macros.py
+index e17106516..4913af854 100644
+--- a/tests/unit/macros/relations/test_delta_live_table_alter_macros.py
++++ b/tests/unit/macros/relations/test_delta_live_table_alter_macros.py
+@@ -120,11 +120,11 @@ def test_in_place_alter_refreshes_unless_auto_refreshed(
+         assert statements == expected
+ 
+     def test_unrelated_alter_appends_no_tag_statements(self, template_bundle, context):
+-        row_filter = RowFilterConfig(is_change=True, should_unset=True)
++        row_filter = RowFilterConfig(function="c.s.f", columns=("id",), is_change=True)
+         configuration_changes = DatabricksRelationChangeSet(
+             changes={"row_filter": row_filter}, requires_full_refresh=False
+         )
+-        context["alter_drop_row_filter"] = Mock(return_value="DROP ROW FILTER")
++        context["alter_set_row_filter"] = Mock(return_value="SET ROW FILTER")
+         context["get_set_tag_statements"] = Mock(return_value=[])
+ 
+         statements = capture_macro_return(
+@@ -139,7 +139,7 @@ def test_unrelated_alter_appends_no_tag_statements(self, template_bundle, contex
+             None,
+         )
+ 
+-        assert statements == ["DROP ROW FILTER", "REFRESH MATERIALIZED VIEW"]
++        assert statements == ["SET ROW FILTER", "REFRESH MATERIALIZED VIEW"]
+         context["get_set_tag_statements"].assert_called_once_with(
+             template_bundle.relation, None, None
+         )
+diff --git a/tests/unit/macros/relations/test_row_filter_macros.py b/tests/unit/macros/relations/test_row_filter_macros.py
+index 04a539180..ee1bc2dd9 100644
+--- a/tests/unit/macros/relations/test_row_filter_macros.py
++++ b/tests/unit/macros/relations/test_row_filter_macros.py
+@@ -230,37 +230,6 @@ def test_alter_set_on_materialized_view(self, template_bundle):
+         assert "materialized view" in sql.lower()
+ 
+ 
+-class TestAlterDropRowFilter(MacroTestBase):
+-    """Tests for the alter_drop_row_filter macro."""
+-
+-    @pytest.fixture(scope="class")
+-    def template_name(self) -> str:
+-        return "row_filter.sql"
+-
+-    @pytest.fixture(scope="class")
+-    def macro_folders_to_load(self) -> list:
+-        return ["macros/relations/components", "macros"]
+-
+-    def test_drop_row_filter_table(self, template_bundle):
+-        """Test DROP ROW FILTER on table."""
+-        sql = self.run_macro(
+-            template_bundle.template, "alter_drop_row_filter", template_bundle.relation
+-        )
+-        expected = "alter table `some_database`.`some_schema`.`some_table` drop row filter"
+-        assert sql == self.clean_sql(expected)
+-
+-    def test_drop_row_filter_materialized_view(self, template_bundle):
+-        """Test DROP ROW FILTER on materialized view."""
+-        template_bundle.relation.type = DatabricksRelationType.MaterializedView
+-        template_bundle.relation.type.render = Mock(return_value="MATERIALIZED VIEW")
+-
+-        sql = self.run_macro(
+-            template_bundle.template, "alter_drop_row_filter", template_bundle.relation
+-        )
+-        assert "materialized view" in sql.lower()
+-        assert "drop row filter" in sql.lower()
+-
+-
+ class TestGetCreateRowFilterClause(MacroTestBase):
+     """Tests for the get_create_row_filter_clause macro."""
+ 
+@@ -272,13 +241,14 @@ def template_name(self) -> str:
+     def macro_folders_to_load(self) -> list:
+         return ["macros/relations/components", "macros"]
+ 
+-    def test_no_config(self, config, template_bundle):
++    def test_no_config(self, config, context, template_bundle):
+         """Test with no row_filter config."""
+-        # config is empty by default
++        context["statement"] = Mock(return_value="")
+         sql = self.run_macro(
+             template_bundle.template, "get_create_row_filter_clause", template_bundle.relation
+         )
+         assert sql == ""
++        context["statement"].assert_not_called()
+ 
+     def test_with_valid_config(self, config, template_bundle):
+         """Test with valid row_filter config."""
+@@ -369,41 +339,3 @@ def test_fetch_row_filters_sql(self, template_bundle):
+           AND table_name = 'some_table'
+         """
+         assert sql == self.clean_sql(expected)
+-
+-
+-class TestDropRowFilterIfExists(MacroTestBase):
+-    """Tests for the drop_row_filter_if_exists macro."""
+-
+-    @pytest.fixture(scope="class")
+-    def template_name(self) -> str:
+-        return "row_filter.sql"
+-
+-    @pytest.fixture(scope="class")
+-    def macro_folders_to_load(self) -> list:
+-        return ["macros/relations/components", "macros"]
+-
+-    def test_skips_hive_metastore(self, template_bundle):
+-        """Test that Hive Metastore relations are skipped entirely."""
+-        template_bundle.relation.is_hive_metastore = Mock(return_value=True)
+-
+-        sql = self.run_macro(
+-            template_bundle.template, "drop_row_filter_if_exists", template_bundle.relation
+-        )
+-
+-        # Should return empty - no DROP statement generated
+-        assert sql == ""
+-        # Verify is_hive_metastore was called
+-        template_bundle.relation.is_hive_metastore.assert_called()
+-
+-    def test_generates_correct_drop_sql(self, template_bundle):
+-        """Test that alter_drop_row_filter generates correct SQL.
+-
+-        This indirectly tests that drop_row_filter_if_exists would call
+-        alter_drop_row_filter with the right arguments when filters exist.
+-        """
+-        # Verify the underlying SQL generation is correct
+-        sql = self.run_macro(
+-            template_bundle.template, "alter_drop_row_filter", template_bundle.relation
+-        )
+-        expected = "alter table `some_database`.`some_schema`.`some_table` drop row filter"
+-        assert sql == self.clean_sql(expected)
+diff --git a/tests/unit/record/test_record_types.py b/tests/unit/record/test_record_types.py
+index 81f34bc47..55df2f7c8 100644
+--- a/tests/unit/record/test_record_types.py
++++ b/tests/unit/record/test_record_types.py
+@@ -249,7 +249,6 @@ def test_record_get_relation_config_materialized_view(self, adapter, recorder):
+             "row_filter": {
+                 "function": "cat.sch.filt",
+                 "columns": ["region", "tenant"],
+-                "should_unset": False,
+                 "is_change": True,
+             },
+         }
+@@ -306,7 +305,6 @@ def test_record_get_relation_config_streaming_table(self, adapter, recorder):
+             "row_filter": {
+                 "function": "cat.sch.filt",
+                 "columns": ["region"],
+-                "should_unset": False,
+                 "is_change": False,
+             },
+         }
+@@ -340,8 +338,7 @@ def test_record_get_relation_config_table(self, adapter, recorder):
+                 "column_masks": ColumnMaskConfig(
+                     set_column_masks={
+                         "ssn": {"function": "cat.sch.mask_ssn", "using_columns": "region"}
+-                    },
+-                    unset_column_masks=["old_col"],
++                    }
+                 ),
+                 "column_tags": ColumnTagsConfig(
+                     set_column_tags={"email": {"pii": "true"}, "id": {"pk": "true"}}
+@@ -388,8 +385,7 @@ def test_record_get_relation_config_table(self, adapter, recorder):
+             "column_masks": {
+                 "set_column_masks": {
+                     "ssn": {"function": "cat.sch.mask_ssn", "using_columns": "region"}
+-                },
+-                "unset_column_masks": ["old_col"],
++                }
+             },
+             "column_tags": {"set_column_tags": {"email": {"pii": "true"}, "id": {"pk": "true"}}},
+             "constraints": {
+@@ -444,7 +440,6 @@ def test_record_get_relation_config_table(self, adapter, recorder):
+             "row_filter": {
+                 "function": "cat.sch.filt",
+                 "columns": ["region"],
+-                "should_unset": False,
+                 "is_change": False,
+             },
+             "tags": {"set_tags": {"team": "data"}},
+diff --git a/tests/unit/relation_configs/test_column_mask_config.py b/tests/unit/relation_configs/test_column_mask_config.py
+index 67c889361..821727e92 100644
+--- a/tests/unit/relation_configs/test_column_mask_config.py
++++ b/tests/unit/relation_configs/test_column_mask_config.py
+@@ -64,16 +64,13 @@ class TestColumnMaskConfig:
+     def test_get_diff__empty_and_some_exist(self):
+         config = ColumnMaskConfig(set_column_masks={})
+         other = ColumnMaskConfig(set_column_masks={"col1": {"function": "mask1"}})
+-        diff = config.get_diff(other)
+-        assert diff == ColumnMaskConfig(set_column_masks={}, unset_column_masks=["col1"])
++        assert config.get_diff(other) is None
+ 
+     def test_get_diff__some_new_and_empty_existing(self):
+         config = ColumnMaskConfig(set_column_masks={"col1": {"function": "mask1"}})
+         other = ColumnMaskConfig(set_column_masks={})
+         diff = config.get_diff(other)
+-        assert diff == ColumnMaskConfig(
+-            set_column_masks={"col1": {"function": "mask1"}}, unset_column_masks=[]
+-        )
++        assert diff == ColumnMaskConfig(set_column_masks={"col1": {"function": "mask1"}})
+ 
+     def test_get_diff__mixed_case(self):
+         config = ColumnMaskConfig(
+@@ -93,8 +90,7 @@ def test_get_diff__mixed_case(self):
+             set_column_masks={
+                 "col1": {"function": "mask1"},
+                 "col2": {"function": "mask2"},
+-            },
+-            unset_column_masks=["col3"],
++            }
+         )
+ 
+     def test_get_diff__no_changes(self):
+diff --git a/tests/unit/relation_configs/test_incremental_config.py b/tests/unit/relation_configs/test_incremental_config.py
+index 862d4259c..ea9f128b1 100644
+--- a/tests/unit/relation_configs/test_incremental_config.py
++++ b/tests/unit/relation_configs/test_incremental_config.py
+@@ -140,8 +140,7 @@ def test_from_results(self):
+                     set_column_masks={
+                         "col1": {"function": "mask1", "using_columns": "col2"},
+                         "col2": {"function": "mask2", "using_columns": "col1"},
+-                    },
+-                    unset_column_masks=[],
++                    }
+                 ),
+                 "row_filter": RowFilterConfig(),
+             }
+diff --git a/tests/unit/relation_configs/test_row_filter.py b/tests/unit/relation_configs/test_row_filter.py
+index 419cb7acf..e38b776e9 100644
+--- a/tests/unit/relation_configs/test_row_filter.py
++++ b/tests/unit/relation_configs/test_row_filter.py
+@@ -15,16 +15,10 @@ def test_no_change_when_both_none(self):
+         existing = RowFilterConfig()
+         assert desired.get_diff(existing) is None
+ 
+-    def test_unset_when_removed(self):
+-        """When filter is removed from config, return RowFilterConfig with should_unset=True."""
++    def test_no_change_when_not_declared(self):
+         desired = RowFilterConfig()
+         existing = RowFilterConfig(function="cat.schema.fn", columns=("col1",))
+-        diff = desired.get_diff(existing)
+-        assert diff is not None
+-        assert isinstance(diff, RowFilterConfig)
+-        assert diff.should_unset is True
+-        assert diff.is_change is True  # Critical: marks as actual change
+-        assert diff.function is None
++        assert desired.get_diff(existing) is None
+ 
+     def test_set_when_new(self):
+         """When filter is added, return RowFilterConfig with the filter to apply."""
+@@ -34,7 +28,6 @@ def test_set_when_new(self):
+         assert diff is not None
+         assert isinstance(diff, RowFilterConfig)
+         assert diff.function == "cat.schema.fn"
+-        assert diff.should_unset is False
+         assert diff.is_change is True  # Critical: marks as actual change
+ 
+     def test_no_change_when_equal_case_insensitive(self):
+@@ -50,7 +43,6 @@ def test_change_when_different_function(self):
+         assert diff is not None
+         assert isinstance(diff, RowFilterConfig)
+         assert diff.function == "cat.schema.fn2"
+-        assert diff.should_unset is False
+         assert diff.is_change is True  # Critical: marks as actual change
+ 
+     def test_change_when_different_columns(self):
+@@ -62,14 +54,12 @@ def test_change_when_different_columns(self):
+         assert isinstance(diff, RowFilterConfig)
+         assert diff.function == "cat.schema.fn"
+         assert diff.columns == ("col1", "col2")
+-        assert diff.should_unset is False
+         assert diff.is_change is True  # Critical: marks as actual change
+ 
+     def test_is_change_false_by_default(self):
+         """RowFilterConfig.is_change should be False by default (current state objects)."""
+         config = RowFilterConfig(function="cat.schema.fn", columns=("col1",))
+         assert config.is_change is False
+-        assert config.should_unset is False
+ 
+ 
+ class TestRowFilterProcessor:
+diff --git a/tests/unit/test_describe_json_metadata.py b/tests/unit/test_describe_json_metadata.py
+index 6ae09143d..b3e73e60a 100644
+--- a/tests/unit/test_describe_json_metadata.py
++++ b/tests/unit/test_describe_json_metadata.py
+@@ -1531,13 +1531,10 @@ def test_row_filter_diff_change_columns(self):
+             is_change=True,
+         )
+ 
+-    def test_row_filter_diff_unset(self):
++    def test_row_filter_diff_keeps_undeclared_filter(self):
+         metadata = DatabricksDescribeJsonMetadata.from_json_metadata(ROW_FILTER_JSON)
+         existing = RowFilterProcessor.from_relation_results({"row_filters": metadata.row_filters})
+-        model = RowFilterConfig()
+-        diff = model.get_diff(existing)
+-        assert diff is not None
+-        assert diff == RowFilterConfig(should_unset=True, is_change=True)
++        assert RowFilterConfig().get_diff(existing) is None
+ 
+ 
+ class TestParserToQueryProcessor:

@@ -1,0 +1,65 @@
+diff --git a/tests/dialects/test_bigquery.py b/tests/dialects/test_bigquery.py
+index 52de4bfac2..500a413fcf 100644
+--- a/tests/dialects/test_bigquery.py
++++ b/tests/dialects/test_bigquery.py
+@@ -2761,7 +2761,7 @@ def test_warnings(self):
+                 "WITH cte AS (SELECT * FROM t) SELECT * FROM cte",
+             )
+ 
+-            self.assertIn("Can't push down CTE column names for star queries.", cm.output[0])
++            self.assertIn("Can't push down alias column names for star queries.", cm.output[0])
+             self.assertIn("Named columns are not supported in table alias.", cm.output[1])
+ 
+         with self.assertLogs(helper_logger) as cm:
+@@ -3161,8 +3161,7 @@ def test_rename_table(self):
+             },
+         )
+ 
+-    @mock.patch("sqlglot.generators.bigquery.logger")
+-    def test_pushdown_cte_column_names(self, logger):
++    def test_pushdown_alias_column_names(self):
+         with self.assertRaises(UnsupportedError):
+             transpile(
+                 "WITH cte(foo) AS (SELECT * FROM tbl) SELECT foo FROM cte",
+@@ -3191,6 +3190,14 @@ def test_pushdown_cte_column_names(self, logger):
+             "WITH cte AS (SELECT 1 AS foo UNION ALL SELECT 2) SELECT foo FROM cte",
+             read={"postgres": "WITH cte(foo) AS (SELECT 1 UNION ALL SELECT 2) SELECT foo FROM cte"},
+         )
++        self.validate_all(
++            "SELECT foo FROM (SELECT 1 AS foo, 2 AS baz) AS t",
++            read={"postgres": "SELECT foo FROM (SELECT 1 AS bar, 2 AS baz) AS t(foo)"},
++        )
++        self.validate_all(
++            "SELECT foo FROM (SELECT 1 AS foo UNION ALL SELECT 2) AS t",
++            read={"postgres": "SELECT foo FROM (SELECT 1 UNION ALL SELECT 2) AS t(foo)"},
++        )
+ 
+     def test_json_literal(self):
+         for value in ('{"a": 1}', '[1, "a", null]', '"foo"', "1", "true", "null"):
+diff --git a/tests/dialects/test_sqlite.py b/tests/dialects/test_sqlite.py
+index df98226bc1..d496a896ac 100644
+--- a/tests/dialects/test_sqlite.py
++++ b/tests/dialects/test_sqlite.py
+@@ -1786,6 +1786,22 @@ def test_warnings(self):
+ 
+             self.assertIn("Named columns are not supported in table alias.", cm.output[0])
+ 
++        with self.assertLogs(helper_logger) as cm:
++            self.assertEqual(
++                parse_one("SELECT * FROM (t JOIN u ON t.x = u.y) AS c(a, b)", read="postgres").sql(
++                    "sqlite"
++                ),
++                "SELECT * FROM (t JOIN u ON t.x = u.y) AS c",
++            )
++
++            self.assertIn("Named columns are not supported in table alias.", cm.output[0])
++
++    def test_pushdown_alias_column_names(self):
++        self.validate_all(
++            "SELECT a FROM (SELECT 1 AS a, 2 AS b) AS c",
++            read={"duckdb": "SELECT a FROM (SELECT 1 AS x, 2 AS y) AS c(a, b)"},
++        )
++
+     def test_trunc(self):
+         # SQLite TRUNC only accepts one argument
+         self.validate_identity("TRUNC(3.14)").assert_is(exp.Trunc)

@@ -1,0 +1,359 @@
+diff --git a/tests/mcp/test_protocol.py b/tests/mcp/test_protocol.py
+index 79d5b581a0..c3e76d7f27 100644
+--- a/tests/mcp/test_protocol.py
++++ b/tests/mcp/test_protocol.py
+@@ -2266,6 +2266,152 @@ def boom(**_kw):
+         assert "some_helper" not in resp["error"]["message"]
+ 
+ 
++class TestIdentityAliasesForDrawerWriters:
++    """The shared-brain rules block used to tell every agent to pass its
++    identity as ``from_agent/created_by`` on every call, but the drawer tools
++    spell the writer ``added_by`` — following the text literally failed with
++    -32602 ``Unknown parameters 'created_by'``, and dropping the argument
++    filed anonymous drawers. Both old names stay accepted on the tools that
++    file drawers so instruction files rendered from the old wording work;
++    an explicit ``added_by`` still wins and the alias never reaches a handler.
++    """
++
++    @pytest.mark.parametrize("alias", ["created_by", "from_agent"])
++    def test_add_drawer_accepts_identity_alias(self, monkeypatch, alias):
++        from mempalace import mcp_server
++
++        captured = {}
++
++        def capture(**kwargs):
++            captured.update(kwargs)
++            return {"success": True}
++
++        monkeypatch.setitem(mcp_server.TOOLS["mempalace_add_drawer"], "handler", capture)
++        resp = mcp_server.handle_request(
++            {
++                "method": "tools/call",
++                "id": 1,
++                "params": {
++                    "name": "mempalace_add_drawer",
++                    "arguments": {
++                        "wing": "w",
++                        "room": "r",
++                        "content": "fact",
++                        alias: "host:harness:proj",
++                    },
++                },
++            }
++        )
++        assert "error" not in resp, resp
++        assert captured["added_by"] == "host:harness:proj"
++        assert alias not in captured
++
++    @pytest.mark.parametrize("alias", ["created_by", "from_agent"])
++    def test_checkpoint_accepts_identity_alias(self, monkeypatch, alias):
++        from mempalace import mcp_server
++
++        captured = {}
++
++        def capture(**kwargs):
++            captured.update(kwargs)
++            return {"success": True}
++
++        monkeypatch.setitem(mcp_server.TOOLS["mempalace_checkpoint"], "handler", capture)
++        resp = mcp_server.handle_request(
++            {
++                "method": "tools/call",
++                "id": 2,
++                "params": {
++                    "name": "mempalace_checkpoint",
++                    "arguments": {
++                        "items": [{"wing": "w", "room": "r", "content": "fact"}],
++                        alias: "host:harness:proj",
++                    },
++                },
++            }
++        )
++        assert "error" not in resp, resp
++        assert captured["added_by"] == "host:harness:proj"
++        assert alias not in captured
++
++    def test_explicit_added_by_wins_over_identity_alias(self, monkeypatch):
++        from mempalace import mcp_server
++
++        captured = {}
++
++        def capture(**kwargs):
++            captured.update(kwargs)
++            return {"success": True}
++
++        monkeypatch.setitem(mcp_server.TOOLS["mempalace_add_drawer"], "handler", capture)
++        resp = mcp_server.handle_request(
++            {
++                "method": "tools/call",
++                "id": 3,
++                "params": {
++                    "name": "mempalace_add_drawer",
++                    "arguments": {
++                        "wing": "w",
++                        "room": "r",
++                        "content": "fact",
++                        "added_by": "explicit",
++                        "created_by": "alias",
++                        "from_agent": "other-alias",
++                    },
++                },
++            }
++        )
++        assert "error" not in resp, resp
++        assert captured["added_by"] == "explicit"
++        assert "created_by" not in captured
++        assert "from_agent" not in captured
++
++    def test_explicit_empty_added_by_is_not_overridden(self, monkeypatch):
++        from mempalace import mcp_server
++
++        captured = {}
++
++        def capture(**kwargs):
++            captured.update(kwargs)
++            return {"success": True}
++
++        monkeypatch.setitem(mcp_server.TOOLS["mempalace_add_drawer"], "handler", capture)
++        resp = mcp_server.handle_request(
++            {
++                "method": "tools/call",
++                "id": 4,
++                "params": {
++                    "name": "mempalace_add_drawer",
++                    "arguments": {
++                        "wing": "w",
++                        "room": "r",
++                        "content": "fact",
++                        "added_by": "",
++                        "created_by": "alias",
++                    },
++                },
++            }
++        )
++        assert "error" not in resp, resp
++        assert captured["added_by"] == ""
++        assert "created_by" not in captured
++
++    def test_identity_aliases_are_declared_on_the_tools_that_accept_them(self):
++        """The unknown-parameter gate runs on the schema, so an alias that is
++        not declared there is refused before the mapping is reached."""
++        from mempalace import mcp_server
++
++        TOOLS = mcp_server.TOOLS
++
++        for tool in ("mempalace_add_drawer", "mempalace_checkpoint"):
++            props = TOOLS[tool]["input_schema"]["properties"]
++            for alias in ("created_by", "from_agent"):
++                assert alias in props, f"{tool} does not declare {alias}"
++        # Tools that already use their own spelling must not grow aliases.
++        assert "created_by" in TOOLS["mempalace_artifact_put"]["input_schema"]["properties"]
++        assert "added_by" not in TOOLS["mempalace_artifact_put"]["input_schema"]["properties"]
++
++
+ class TestUnknownParamName:
+     """A kwarg not in the tool schema (wrong parameter *name*, e.g. text=
+     instead of content=) should surface as JSON-RPC -32602 naming the
+diff --git a/tests/mcp/test_write_tools.py b/tests/mcp/test_write_tools.py
+index 950c251223..0ee43324a9 100644
+--- a/tests/mcp/test_write_tools.py
++++ b/tests/mcp/test_write_tools.py
+@@ -3,6 +3,7 @@
+ import json
+ from unittest.mock import MagicMock
+ 
++import pytest
+ from _mcp_server_helpers import (
+     _get_collection,
+     _patch_mcp_server,
+@@ -2005,3 +2006,71 @@ def _locked(*_args, **_kwargs):
+ 
+ 
+ # ── KG Tools ────────────────────────────────────────────────────────────
++
++
++class TestIdentityAliasAttribution:
++    """An agent that follows the old shared-brain wording files a drawer with
++    the identity it was told to send ('created_by', 'from_agent'), and the
++    stored metadata names that agent instead of falling back to 'mcp' — the
++    silent loss of writer attribution the alias exists to prevent.
++    """
++
++    @pytest.mark.parametrize("alias", ["created_by", "from_agent"])
++    def test_alias_reaches_stored_metadata(self, monkeypatch, config, palace_path, kg, alias):
++        from mempalace import mcp_server
++
++        _patch_mcp_server(monkeypatch, config, kg)
++        _client, col = _get_collection(palace_path, create=True)
++        del _client
++
++        resp = mcp_server.handle_request(
++            {
++                "method": "tools/call",
++                "id": 1,
++                "params": {
++                    "name": "mempalace_add_drawer",
++                    "arguments": {
++                        "wing": "alias_wing",
++                        "room": "attribution",
++                        "content": f"A drawer filed with the {alias} spelling.",
++                        alias: "host:harness:proj",
++                    },
++                },
++            }
++        )
++
++        assert "result" in resp, resp
++        payload = json.loads(resp["result"]["content"][0]["text"])
++        assert payload["success"] is True
++        stored = col.get(ids=[payload["drawer_id"]], include=["metadatas"])
++        assert stored["metadatas"], stored
++        assert stored["metadatas"][0].get("added_by") == "host:harness:proj"
++
++    def test_explicit_added_by_still_wins(self, monkeypatch, config, palace_path, kg):
++        from mempalace import mcp_server
++
++        _patch_mcp_server(monkeypatch, config, kg)
++        _client, col = _get_collection(palace_path, create=True)
++        del _client
++
++        resp = mcp_server.handle_request(
++            {
++                "method": "tools/call",
++                "id": 2,
++                "params": {
++                    "name": "mempalace_add_drawer",
++                    "arguments": {
++                        "wing": "alias_wing",
++                        "room": "attribution",
++                        "content": "A drawer that names its writer twice.",
++                        "added_by": "explicit-agent",
++                        "created_by": "alias-agent",
++                    },
++                },
++            }
++        )
++
++        assert "result" in resp, resp
++        payload = json.loads(resp["result"]["content"][0]["text"])
++        stored = col.get(ids=[payload["drawer_id"]], include=["metadatas"])
++        assert stored["metadatas"][0].get("added_by") == "explicit-agent"
+diff --git a/tests/test_cli_rules.py b/tests/test_cli_rules.py
+index a012979836..3390473b13 100644
+--- a/tests/test_cli_rules.py
++++ b/tests/test_cli_rules.py
+@@ -68,6 +68,53 @@ def test_template_keeps_the_identity_placeholders(self):
+         assert "<PROJECT>" in content
+         assert "<AGENT_ID>" not in content
+ 
++    def test_identity_parameter_is_named_per_tool_class(self):
++        """The writer argument is not the same on every tool: drawers and
++        checkpoint take 'added_by', diary 'agent_name', events/tasks/acks and
++        patches 'from_agent', artifacts 'created_by'. The old universal
++        'from_agent/created_by in every call' claim was literally unusable and
++        cost agents their writer attribution, so it must not come back."""
++        content = SHARED_BRAIN_RULES_FILE.read_text(encoding="utf-8")
++        collapsed = " ".join(content.split())
++        assert "in every MemPalace call" not in collapsed
++        assert "from_agent/created_by" not in collapsed
++        assert "`added_by` for drawers and checkpoint" in collapsed
++        assert "`agent_name` for diary entries" in collapsed
++        assert "`from_agent` for events, tasks, acks" in collapsed
++        assert "`created_by` for artifacts" in collapsed
++
++    @pytest.mark.parametrize(
++        ("param", "tools"),
++        [
++            ("added_by", ("mempalace_add_drawer", "mempalace_checkpoint")),
++            ("agent_name", ("mempalace_diary_write",)),
++            (
++                "from_agent",
++                (
++                    "mempalace_event_append",
++                    "mempalace_task_create",
++                    "mempalace_event_ack",
++                    "mempalace_patch_submit",
++                ),
++            ),
++            ("created_by", ("mempalace_artifact_put",)),
++        ],
++    )
++    def test_named_identity_parameter_is_declared_by_those_tools(self, param, tools):
++        """Each identity name the rules give must be a property the tool
++        schemas declare today; tools/call refuses an undeclared argument with
++        -32602, so a rename on either side would make the rules unusable again.
++        The light server's palace_exec/palace_coordinate must accept it too."""
++        from mempalace.mcp_light_server import LIGHT_TOOLS
++        from mempalace.mcp_server import TOOLS
++
++        collapsed = " ".join(SHARED_BRAIN_RULES_FILE.read_text(encoding="utf-8").split())
++        assert f"`{param}` for " in collapsed
++        for tool in tools:
++            assert param in TOOLS[tool]["input_schema"]["properties"], f"{tool} lacks {param}"
++        light_tool = "palace_exec" if param in ("added_by", "agent_name") else "palace_coordinate"
++        assert param in LIGHT_TOOLS[light_tool]["input_schema"]["properties"]
++
+     def test_watcher_triggers_are_imperative_and_enumerated(self):
+         """A capability-conditional watcher rule ('if your harness can...')
+         reads as optional and agents skip it. Declared-idle chat plus an
+@@ -105,6 +152,7 @@ def test_light_mcp_swaps_tool_tokens_only(self):
+         assert "mempalace_event_list" not in light
+         assert "mempalace logstream watch" in light
+         assert "mempalace logstream watch" in full
++        assert "`added_by` for drawers and checkpoint" in light
+         # The start marker records --mcp light so a re-render keeps the same
+         # tool names; the body prose otherwise stays identical.
+         assert "--mcp light" in light.splitlines()[0]
+diff --git a/tests/test_mcp_light_server.py b/tests/test_mcp_light_server.py
+index 1c7c994505..257a2d0462 100644
+--- a/tests/test_mcp_light_server.py
++++ b/tests/test_mcp_light_server.py
+@@ -473,6 +473,47 @@ def test_alias_valid_to_to_ended_for_invalidate(self):
+         assert mapped["ended"] == "2020-01-01"
+         assert "valid_to" not in mapped
+ 
++    def test_identity_alias_maps_to_added_by(self):
++        """The old shared-brain wording sends 'created_by'/'from_agent' on
++        every call; the light server must land them on the drawer tools'
++        'added_by' instead of passing an unknown kwarg to the handler."""
++        for alias in ("created_by", "from_agent"):
++            mapped = mcp_light_server._alias_args_for_handler(
++                mcp_server.tool_add_drawer,
++                {"wing": "w", "room": "r", "content": "c", alias: "host:harness:proj"},
++            )
++            assert mapped["added_by"] == "host:harness:proj"
++            assert alias not in mapped
++
++    def test_explicit_added_by_wins_over_identity_alias(self):
++        mapped = mcp_light_server._alias_args_for_handler(
++            mcp_server.tool_add_drawer,
++            {
++                "wing": "w",
++                "room": "r",
++                "content": "c",
++                "added_by": "explicit",
++                "created_by": "alias",
++                "from_agent": "other-alias",
++            },
++        )
++        assert mapped["added_by"] == "explicit"
++        assert "created_by" not in mapped
++        assert "from_agent" not in mapped
++
++    def test_identity_alias_maps_to_added_by_on_checkpoint(self):
++        mapped = mcp_light_server._alias_args_for_handler(
++            mcp_server.tool_checkpoint,
++            {"items": [], "created_by": "host:harness:proj"},
++        )
++        assert mapped["added_by"] == "host:harness:proj"
++
++    def test_palace_exec_declares_added_by(self):
++        """The rules now tell an agent to pass 'added_by' to `palace_exec ADD`;
++        a schema-driven caller only sends what the advertised schema names."""
++        props = mcp_light_server.LIGHT_TOOLS["palace_exec"]["input_schema"]["properties"]
++        assert props["added_by"]["type"] == "string"
++
+ 
+ class TestUnwrapAndStructuredMerge:
+     def test_unwrap_keeps_sibling_limit(self):

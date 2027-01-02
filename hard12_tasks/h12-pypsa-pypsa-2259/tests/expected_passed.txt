@@ -1,0 +1,2 @@
+test/test_pf_against_pandapower.py::test_import_transformer_from_parameters[0.4]
+test/test_pf_against_pandapower.py::test_import_transformer_from_parameters[10.0]

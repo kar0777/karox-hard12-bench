@@ -1,0 +1,1 @@
+tests/test_socketio_disconnect.py::test_aborted_polling_request

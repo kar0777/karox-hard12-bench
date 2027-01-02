@@ -1,0 +1,15 @@
+test/grid/grid/test_io.py::test_grid_ugrid_exodus_roundtrip
+test/io/test_exodus.py::test_encode_exodus_mixed_blocks[-1]
+test/io/test_exodus.py::test_encode_exodus_mixed_blocks[INT_FILL_VALUE]
+test/io/test_exodus.py::test_encode_exodus_mixed_blocks[none]
+test/io/test_exodus.py::test_encode_exodus_mixed_round_trip_preserves_face_order
+test/io/test_exodus.py::test_mixed_exodus
+test/grid/grid/test_io.py::test_exodus_roundtrip_rll1deg_node_lonlat
+test/grid/grid/test_io.py::test_normalize_existing_coordinates_non_norm_initial
+test/grid/grid/test_io.py::test_normalize_existing_coordinates_norm_initial
+test/grid/grid/test_io.py::test_set_lon_range_attrs
+test/grid/grid/test_io.py::test_sphere_radius_mpas_ocean
+test/io/test_exodus.py::test_encode_exodus
+test/io/test_exodus.py::test_init_verts
+test/io/test_exodus.py::test_read_exodus
+test/io/test_exodus.py::test_read_exodus_ignores_third_party_elem_num_map

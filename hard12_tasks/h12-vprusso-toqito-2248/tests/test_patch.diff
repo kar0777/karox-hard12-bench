@@ -1,0 +1,84 @@
+diff --git a/toqito/matrix_props/tests/test_factor_width.py b/toqito/matrix_props/tests/test_factor_width.py
+index 059f5e330..68d052117 100644
+--- a/toqito/matrix_props/tests/test_factor_width.py
++++ b/toqito/matrix_props/tests/test_factor_width.py
+@@ -339,7 +339,7 @@ def fake_problem(*args, **kwargs):  # noqa: ARG001
+     assert result["feasible"] is True
+     assert result["status"] == factor_width_module.cp.OPTIMAL
+     assert result["factors"]
+-    np.testing.assert_allclose(result["factors"][0], np.eye(2))
++    np.testing.assert_allclose(result["factors"][0], 2 * np.eye(2))
+ 
+ 
+ def test_intersect_with_zero_covers_degenerate_and_generic_cases():
+@@ -504,3 +504,36 @@ def test_max_support_size_zero_columns_returns_zero():
+     """Support counter should return zero when the basis has no columns."""
+     basis = np.zeros((3, 0), dtype=np.complex128)
+     assert factor_width_module._max_support_size(basis, tol=1e-8) == 0
++
++
++def test_factor_width_block_diagonal():
++    """A sum of two projectors on disjoint pairs of coordinates has factor width 2."""
++    a, b = np.array([1.0, 1, 0, 0]), np.array([0.0, 0, 1, 1])
++    assert factor_width(np.outer(a, a) + np.outer(b, b), k=2)["feasible"] is True
++
++
++def test_factor_width_planted_factors():
++    """A sum of projectors onto vectors with three nonzero entries has factor width 3."""
++    rng = np.random.default_rng(5)
++    for _ in range(10):
++        rand_mat = np.zeros((5, 5), dtype=complex)
++        for _ in range(2):
++            v = np.zeros(5, dtype=complex)
++            v[rng.choice(5, 3, replace=False)] = rng.standard_normal(3) + 1j * rng.standard_normal(3)
++            rand_mat += np.outer(v, v.conj())
++        assert factor_width(rand_mat, k=3)["feasible"] is True
++
++
++def test_canonical_key_ignores_sign_of_zero():
++    """Projectors that differ only in the sign of a zero have the same key."""
++    basis = np.array([[1.0, 0.0], [0.0, 1.0], [0.0, -0.0]], dtype=np.complex128)
++    key_neg, _ = factor_width_module._canonical_key(basis, tol=1e-8)
++    key_pos, _ = factor_width_module._canonical_key(np.abs(basis), tol=1e-8)
++    assert key_neg == key_pos
++
++
++@pytest.mark.parametrize("scale", [1, 1e-4])
++def test_factor_width_infeasible_at_any_scale(scale):
++    """Scaling a matrix does not change its factor width."""
++    mat = 0.1 * np.eye(4) / 4 + 0.9 * np.full((4, 4), 0.25)
++    assert factor_width(scale * mat, k=3)["feasible"] is False
+diff --git a/toqito/matrix_props/tests/test_is_absolutely_k_incoherent.py b/toqito/matrix_props/tests/test_is_absolutely_k_incoherent.py
+index 5e378e559..489012be0 100644
+--- a/toqito/matrix_props/tests/test_is_absolutely_k_incoherent.py
++++ b/toqito/matrix_props/tests/test_is_absolutely_k_incoherent.py
+@@ -136,3 +136,9 @@ def test_largest_eigenvalue_bound_is_unitarily_invariant(seed):
+     mat = np.diag([1 / 3, 1 / 6, 1 / 6, 1 / 6, 1 / 6])
+     unitary = random_unitary(5, seed=seed)
+     assert is_absolutely_k_incoherent(unitary @ mat @ unitary.conj().T, 3)
++
++
++def test_is_absolutely_k_incoherent_monotone_in_k():
++    """A state that is absolutely 2-incoherent is absolutely k-incoherent for every larger k."""
++    rho = np.diag([0.38, 0.155, 0.155, 0.155, 0.155])
++    assert [is_absolutely_k_incoherent(rho, k) for k in range(1, 6)] == [False, True, True, True, True]
+diff --git a/toqito/matrix_props/tests/test_is_k_incoherent.py b/toqito/matrix_props/tests/test_is_k_incoherent.py
+index 6ebfed1c8..0ec1ce422 100644
+--- a/toqito/matrix_props/tests/test_is_k_incoherent.py
++++ b/toqito/matrix_props/tests/test_is_k_incoherent.py
+@@ -244,11 +244,13 @@ def test_is_k_incoherent_solver_returns_none(monkeypatch):
+     assert is_k_incoherent(mat, 3) is False
+ 
+ 
+-@pytest.mark.parametrize("scale", [0.1, 0.5, 2.0])
++@pytest.mark.parametrize("scale", [1e-7, 1e-4, 0.1, 0.5, 2.0])
+ def test_is_k_incoherent_positive_scaling(scale):
+-    """Positive scaling must not change k-incoherence via the purity bound."""
++    """Positive scaling must not change k-incoherence, whether the purity bound or the SDP decides it."""
+     rho = np.full((4, 4), 0.25)
+     assert is_k_incoherent(scale * rho, 3) is False
++    mixed = 0.1 * np.eye(4) / 4 + 0.9 * rho
++    assert is_k_incoherent(scale * mixed, 3) is False
+ 
+ 
+ @pytest.mark.parametrize("k", [1, 2, 3, 5])

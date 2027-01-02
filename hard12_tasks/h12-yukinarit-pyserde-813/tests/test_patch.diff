@@ -1,0 +1,286 @@
+diff --git a/tests/test_compat.py b/tests/test_compat.py
+index 8702eee6..40c69276 100644
+--- a/tests/test_compat.py
++++ b/tests/test_compat.py
+@@ -332,6 +332,30 @@ class GenericFoo(Generic[T, U]):
+         get_generic_arg(GenericFoo[int, str], ["T"], ["U"], 0)
+ 
+ 
++def test_annotated_alias_walkers() -> None:
++    from typing import Annotated
++    from typing_extensions import TypeAliasType
++    from serde.compat import iter_literals
++
++    @dataclass
++    class Child:
++        value: int
++
++    class Aliases:
++        Alias = TypeAliasType("Alias", Annotated[Union[Child, Literal["a", "b"]], "metadata"])
++
++    @dataclass
++    class Item:
++        value: Aliases.Alias
++
++    literal = Literal["a", "b"]
++    union = Union[Child, literal]
++
++    assert set(iter_types(Item)) == {Item, Union, Child, int, literal}
++    assert iter_unions(Item) == [union]
++    assert iter_literals(Item) == [literal]
++
++
+ def test_get_dataclass_type() -> None:
+     @dataclass
+     class Plain:
+diff --git a/tests/test_de.py b/tests/test_de.py
+index 7a3799c0..3a0222f0 100644
+--- a/tests/test_de.py
++++ b/tests/test_de.py
+@@ -1,7 +1,8 @@
+ import pytest
+ from collections.abc import Sequence, MutableSequence
+ from decimal import Decimal
+-from typing import Union, Optional
++from typing import Annotated, Any, Union, Optional
++from typing_extensions import TypeAliasType
+ from serde import serde, SerdeError, field
+ from serde.json import from_json
+ from serde.de import deserialize, from_obj, from_dict, Renderer, DeField
+@@ -94,6 +95,23 @@ def test_render_primitives() -> None:
+     assert rendered == 'coerce_object("None", "i", int, data[1])'
+ 
+ 
++@pytest.mark.parametrize("typ", [int, list[int], dict[str, int]])
++@pytest.mark.parametrize("metadata", ["metadata", {"description": "value"}])
++def test_render_annotated_backport_alias(typ: Any, metadata: Any) -> None:
++    # Test code generation directly: Beartype 0.22 cannot validate the distinct
++    # typing_extensions.TypeAliasType implementation on Python 3.12 and 3.13.
++    alias_type: Any = TypeAliasType
++    annotated_type: Any = Annotated
++    annotated = alias_type("AnnotatedValue", annotated_type[typ, metadata])
++    alias = alias_type("Alias", annotated)
++    field = DeField(alias, "value", datavar="data")
++    renderer = Renderer("foo")
++
++    assert renderer.render(field) == renderer.render(DeField(typ, "value", datavar="data"))
++    assert field.type is alias
++    assert annotated.__value__.__metadata__[0] is metadata
++
++
+ def test_render_list() -> None:
+     rendered = Renderer("foo").render(DeField(list[int], "l", datavar="data"))
+     assert rendered == '[coerce_object("None", "v", int, v) for v in data["l"]]'
+diff --git a/tests/test_se.py b/tests/test_se.py
+index b1448219..999e4029 100644
+--- a/tests/test_se.py
++++ b/tests/test_se.py
+@@ -1,5 +1,9 @@
+ import enum
+ from collections.abc import Sequence, MutableSequence
++from typing import Annotated, Any
++from typing_extensions import TypeAliasType
++
++import pytest
+ 
+ from serde import asdict, astuple, serialize, to_dict, to_tuple
+ from serde.json import to_json
+@@ -148,6 +152,23 @@ def test_render_primitives() -> None:
+     assert rendered == 'coerce_object("None", "i", int, i)'
+ 
+ 
++@pytest.mark.parametrize("typ", [int, list[int], dict[str, int]])
++@pytest.mark.parametrize("metadata", ["metadata", {"description": "value"}])
++def test_render_annotated_backport_alias(typ: Any, metadata: Any) -> None:
++    # Test code generation directly: Beartype 0.22 cannot validate the distinct
++    # typing_extensions.TypeAliasType implementation on Python 3.12 and 3.13.
++    alias_type: Any = TypeAliasType
++    annotated_type: Any = Annotated
++    annotated = alias_type("AnnotatedValue", annotated_type[typ, metadata])
++    alias = alias_type("Alias", annotated)
++    field = SeField(alias, "value")
++    renderer = Renderer(TO_ITER)
++
++    assert renderer.render(field) == renderer.render(SeField(typ, "value"))
++    assert field.type is alias
++    assert annotated.__value__.__metadata__[0] is metadata
++
++
+ def test_render_list() -> None:
+ 
+     rendered = Renderer(TO_ITER).render(SeField(list[int], "l"))
+diff --git a/tests/test_type_alias.py b/tests/test_type_alias.py
+index 37ca6ee9..fc898b86 100644
+--- a/tests/test_type_alias.py
++++ b/tests/test_type_alias.py
+@@ -1,9 +1,14 @@
+ import sys
++from dataclasses import dataclass, make_dataclass
+ import typing
+ 
+ import pytest
+ 
+-from serde import serde, field, from_dict, to_dict
++from serde import SerdeError, serde, field, from_dict, to_dict, from_tuple, to_tuple
++from serde.core import disabled
++from serde.se import serialize
++from serde.de import deserialize
++from serde.json import from_json, to_json
+ 
+ try:
+     from typing import TypeAliasType
+@@ -16,6 +21,7 @@
+ # `typing.TypeAliasType` aliases must be defined at module or class scope.
+ Bar = TypeAliasType("Bar", list[int])
+ Baz = TypeAliasType("Baz", Bar)
++Number = TypeAliasType("Number", typing.Annotated[int, "metadata"])
+ 
+ 
+ @pytest.mark.skipif(sys.version_info < (3, 12), reason=_PEP695_REASON)
+@@ -193,3 +199,146 @@ class Config:
+     value = Config(name="test")
+     assert {"name": "test"} == to_dict(value)
+     assert value == from_dict(Config, {"name": "test"})
++
++
++@pytest.mark.skipif(sys.version_info < (3, 12), reason=_PEP695_REASON)
++def test_pep695_annotated_type_alias() -> None:
++    ns: dict[str, object] = {"serde": serde}
++    exec(
++        """
++from typing import Annotated
++from beartype.vale import Is
++
++type Natural = Annotated[int, Is[lambda x: 0 <= x]]
++
++@serde
++class User:
++    id: Natural
++    name: str
++""",
++        ns,
++    )
++    User = typing.cast(type, ns["User"])
++    value = User(0, "John Doe")
++    assert to_dict(value) == {"id": 0, "name": "John Doe"}
++    assert from_dict(User, to_dict(value)) == value
++    assert from_json(User, to_json(value)) == value
++    assert from_tuple(User, to_tuple(value)) == value
++    # Code generation must not erase the original validator annotation.
++    assert typing.get_type_hints(User)["id"] is ns["Natural"]
++    with pytest.raises(SerdeError):
++        from_dict(User, {"id": -1, "name": "John Doe"})
++
++
++# Use the native alias for strict end-to-end tests. Backport code generation is
++# covered in test_se/test_de and discovery in test_compat, without requiring
++# Beartype to support a distinct typing_extensions.TypeAliasType implementation.
++@pytest.mark.parametrize("value", [1, "text"])
++def test_annotated_type_alias_union(value: int | str) -> None:
++    alias_type: typing.Any = TypeAliasType
++    alias = alias_type("Choice", typing.Annotated[int | str, "metadata"])
++    Item = serde(make_dataclass("Item", [("value", alias)]))
++
++    item = Item(value)
++    assert from_dict(Item, to_dict(item)) == item
++    assert from_json(Item, to_json(item)) == item
++    assert from_tuple(Item, to_tuple(item)) == item
++
++
++def test_annotated_type_alias_literal() -> None:
++    alias_type: typing.Any = TypeAliasType
++    alias = alias_type("Mode", typing.Annotated[typing.Literal["a", "b"], "metadata"])
++    Item = serde(make_dataclass("Item", [("value", alias)]))
++
++    item = Item("a")
++    assert from_dict(Item, to_dict(item)) == item
++    assert from_json(Item, to_json(item)) == item
++    assert from_tuple(Item, to_tuple(item)) == item
++    with pytest.raises(SerdeError):
++        from_dict(Item, {"value": "c"})
++
++
++def test_annotated_type_alias_nested_dataclass() -> None:
++    alias_type: typing.Any = TypeAliasType
++
++    @dataclass
++    class Child:
++        value: int
++
++    child = alias_type("AnnotatedChild", typing.Annotated[Child, "metadata"])
++    children = alias_type("Children", typing.Annotated[list[child], "metadata"])
++    alias = alias_type("Alias", children)
++    Item = serde(make_dataclass("Item", [("values", alias)]))
++
++    item = Item([Child(1), Child(2)])
++    assert to_dict(item) == {"values": [{"value": 1}, {"value": 2}]}
++    assert from_dict(Item, to_dict(item)) == item
++    assert from_json(Item, to_json(item)) == item
++    assert from_tuple(Item, to_tuple(item)) == item
++
++
++def test_annotated_type_alias_field_options() -> None:
++    alias_type: typing.Any = TypeAliasType
++    alias = alias_type("Number", typing.Annotated[int, "metadata"])
++    numbers = alias_type("Numbers", list[alias])
++
++    Item = serde(
++        make_dataclass(
++            "Item",
++            [
++                ("value", alias, field(default=1, rename="renamed")),
++                ("values", numbers, field(default_factory=list)),
++                (
++                    "custom",
++                    alias,
++                    field(
++                        default=2,
++                        serializer=lambda value: str(value),
++                        deserializer=lambda value: int(value),
++                    ),
++                ),
++                ("ignored", alias, field(default=3, skip=True)),
++            ],
++        )
++    )
++
++    item = Item()
++    assert to_dict(item) == {"renamed": 1, "values": [], "custom": "2"}
++    assert from_dict(Item, {}) == item
++    assert from_dict(Item, to_dict(item)) == item
++    assert from_json(Item, to_json(item)) == item
++    assert from_tuple(Item, to_tuple(item)) == item
++    assert Item.__dataclass_fields__["value"].metadata["serde_rename"] == "renamed"
++    assert typing.get_type_hints(Item)["value"] is alias
++
++
++@pytest.mark.parametrize("decorator", [serialize, deserialize])
++def test_annotated_type_alias_standalone(decorator: typing.Any) -> None:
++    @decorator
++    class Item:
++        value: Number
++
++    item = Item(1)
++    if decorator is serialize:
++        assert to_dict(item) == {"value": 1}
++        assert to_tuple(item) == (1,)
++    else:
++        assert from_dict(Item, {"value": 1}) == item
++        assert from_tuple(Item, (1,)) == item
++
++
++@pytest.mark.parametrize("metadata", [{"description": "value"}, ["metadata"]])
++def test_annotated_type_alias_unhashable_metadata(metadata: typing.Any) -> None:
++    class Aliases:
++        Number = TypeAliasType("Number", typing.Annotated[int, metadata])
++
++    # Beartype cannot validate aliases containing unhashable metadata.
++    @serde(type_check=disabled)
++    class Item:
++        value: Aliases.Number
++
++    item = Item(1)
++    assert from_dict(Item, to_dict(item)) == item
++    assert from_json(Item, to_json(item)) == item
++    assert from_tuple(Item, to_tuple(item)) == item
++    assert typing.get_args(Aliases.Number.__value__)[1] is metadata

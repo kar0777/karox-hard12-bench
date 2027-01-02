@@ -1,0 +1,79 @@
+diff --git a/tests/step_methods/test_metropolis.py b/tests/step_methods/test_metropolis.py
+index 234dabb5a4..3833bb6974 100644
+--- a/tests/step_methods/test_metropolis.py
++++ b/tests/step_methods/test_metropolis.py
+@@ -23,6 +23,7 @@
+ from pytensor.compile.mode import Mode
+ 
+ import pymc as pm
++import pymc.dims as pmd
+ 
+ from pymc.step_methods.metropolis import (
+     BinaryGibbsMetropolis,
+@@ -151,6 +152,26 @@ def test_multinomial_no_elemwise_update(self):
+                 step = pm.Metropolis([batched_dist], rng=SEED)
+                 assert not step.elemwise_update
+ 
++    def test_elemwise_update_of_dims_variables(self):
++        # pymc.dims variables name their core dims; with scalar support they update elementwise
++        # (one block, as without blocked=True each step would hold the others as shared inputs)
++        coords = {"i": range(3), "k": range(2)}
++        p = pmd.math.as_xtensor(np.full((3, 2), 0.5), dims=("i", "k"))
++        with pm.Model(coords=coords):
++            pmd.Poisson("x", 3, dims="i")
++            pmd.Categorical("c", p=p, core_dims="k")
++            with pytensor.config.change_flags(mode=fast_unstable_sampling_mode):
++                assert pm.Metropolis(blocked=True, rng=SEED).elemwise_update
++
++        # A multivariate one updates jointly next to a discrete one, also when it is transposed
++        mu = pmd.math.as_xtensor(np.zeros((2, 3)), dims=("k", "i"))
++        cov = pmd.math.as_xtensor(np.eye(2), dims=("k", "k2"))
++        with pm.Model(coords=coords):
++            pmd.Poisson("x", 3, dims="i")
++            pmd.MvNormal("y", mu=mu, cov=cov, core_dims=("k", "k2"), dims=("k", "i"))
++            with pytensor.config.change_flags(mode=fast_unstable_sampling_mode):
++                assert not pm.Metropolis(blocked=True, rng=SEED).elemwise_update
++
+ 
+ class TestDEMetropolis:
+     def test_demcmc_tune_parameter(self):
+diff --git a/tests/test_pytensorf.py b/tests/test_pytensorf.py
+index de3215c6dd..f52755b041 100644
+--- a/tests/test_pytensorf.py
++++ b/tests/test_pytensorf.py
+@@ -27,6 +27,7 @@
+ from pytensor.graph.basic import Variable, equal_computations
+ from pytensor.link.vm import VMLinker
+ from pytensor.tensor.subtensor import AdvancedIncSubtensor
++from pytensor.xtensor import xtensor
+ 
+ import pymc as pm
+ 
+@@ -44,6 +45,7 @@
+     extract_obs_data,
+     hessian,
+     hessian_diag,
++    join_nonshared_inputs,
+     make_shared_replacements,
+     replace_rng_nodes,
+     replace_vars_in_graphs,
+@@ -104,6 +106,19 @@ def test_make_shared_replacements(self):
+             == replacement[test_model.rvs_to_values[test_model.test1]].broadcastable
+         )
+ 
++    def test_join_nonshared_inputs_preserves_shared_dims(self):
++        x = xtensor("x", dims=("row",))
++        y = xtensor("y", dims=("col",))
++        x_value = np.arange(2, dtype=x.dtype)
++        y_shared = shared(np.zeros(3, dtype=y.dtype))
++
++        [out], joined = join_nonshared_inputs({"x": x_value}, [x + y], [x], {y: y_shared})
++        assert out.dims == ("row", "col")
++
++        fn = pytensor.function([joined], out)
++        y_shared.set_value(np.arange(3, dtype=y.dtype))
++        npt.assert_array_equal(fn(x_value), [[0, 1, 2], [1, 2, 3]])
++
+     def test_metropolis_sampling(self):
+         """Check if the Metropolis sampler can handle broadcasting."""
+         with pm.Model() as test_model:

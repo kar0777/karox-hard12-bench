@@ -1,0 +1,4 @@
+test/rules/std_LT02_LT05_test.py::test_rules_std_LT02_LT05_block_comment[150]
+test/rules/std_LT02_LT05_test.py::test_rules_std_LT02_LT05_block_comment_after_skipped_line
+test/rules/std_LT02_LT05_test.py::test_rules_std_LT02_LT05_block_comment[152]
+test/rules/std_LT02_LT05_test.py::test_rules_std_LT02_LT05_block_comment_already_too_long

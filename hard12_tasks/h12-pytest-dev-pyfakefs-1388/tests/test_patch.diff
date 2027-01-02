@@ -1,0 +1,219 @@
+diff --git a/pyfakefs/tests/fake_filesystem_glob_test.py b/pyfakefs/tests/fake_filesystem_glob_test.py
+index 3747e8af..6ecb2e5a 100644
+--- a/pyfakefs/tests/fake_filesystem_glob_test.py
++++ b/pyfakefs/tests/fake_filesystem_glob_test.py
+@@ -15,12 +15,15 @@
+ """Test for glob using fake_filesystem."""
+ 
+ import contextlib
++import fnmatch
+ import glob
+ import os
+ import sys
+ import unittest
+ 
+ from pyfakefs import fake_filesystem_unittest
++from pyfakefs.fake_filesystem_unittest import Pause
++from pyfakefs.tests.test_utils import RealFsTestMixin
+ 
+ 
+ class FakeGlobUnitTest(fake_filesystem_unittest.TestCase):
+@@ -87,5 +90,107 @@ def test_has_magic(self):
+         self.assertFalse(glob.has_magic("a"))
+ 
+ 
++class RealFsTestCase(fake_filesystem_unittest.TestCase, RealFsTestMixin):
++    def __init__(self, methodName="runTest"):
++        fake_filesystem_unittest.TestCase.__init__(self, methodName)
++        RealFsTestMixin.__init__(self)
++
++    def setUp(self):
++        RealFsTestMixin.setUp(self)
++        self.cwd = os.getcwd()
++        self.filesystem = None
++        if not self.use_real_fs():
++            self.setUpPyfakefs()
++            self.filesystem = self.fs
++            self.create_basepath()
++        self.os = os
++        self.open = open
++
++    def tearDown(self):
++        RealFsTestMixin.tearDown(self)
++
++
++class FakeFnmatchAndGlobOSTest(RealFsTestCase):
++    def _assert_posix_fnmatch_and_glob(self):
++        root_dir = self.make_path("d")
++        self.create_file(self.os.path.join(root_dir, "B.TXT"))
++
++        self.assertFalse(fnmatch.fnmatch("B.TXT", "*.txt"))
++        self.assertEqual([], fnmatch.filter(["B.TXT"], "*.txt"))
++        self.assertEqual(["B.TXT"], fnmatch.filter(["B.TXT"], "*.TXT"))
++        self.assertEqual([], glob.glob("*.txt", root_dir=root_dir))
++        self.assertEqual(["B.TXT"], glob.glob("*.TXT", root_dir=root_dir))
++        if sys.version_info >= (3, 14):
++            self.assertEqual(["B.TXT"], fnmatch.filterfalse(["B.TXT"], "*.txt"))
++
++    def test_fnmatch_and_glob_windows(self):
++        self.check_windows_only()
++        root_dir = self.make_path("d")
++        self.create_file(self.os.path.join(root_dir, "B.TXT"))
++        self.create_file(self.os.path.join(root_dir, "sub", "C.TXT"))
++
++        self.assertTrue(fnmatch.fnmatch("B.TXT", "*.txt"))
++        self.assertEqual(["B.TXT"], fnmatch.filter(["B.TXT"], "*.txt"))
++        self.assertEqual(["B.TXT"], fnmatch.filter(["B.TXT"], "*.TXT"))
++        self.assertEqual(["B.TXT"], glob.glob("*.txt", root_dir=root_dir))
++        self.assertEqual(["B.TXT"], glob.glob("*.TXT", root_dir=root_dir))
++        self.assertEqual(["B.TXT"], list(glob.iglob("*.txt", root_dir=root_dir)))
++        self.assertEqual(
++            [self.os.path.join(root_dir, "B.TXT")],
++            glob.glob(self.os.path.join(root_dir, "*.txt")),
++        )
++        root_dir_fwd = root_dir.replace("\\", "/")
++        self.assertEqual(
++            [self.os.path.join(root_dir_fwd, "B.TXT")],
++            glob.glob(f"{root_dir_fwd}/*.txt"),
++        )
++        self.assertEqual(
++            ["B.TXT", self.os.path.join("sub", "C.TXT")],
++            sorted(glob.glob("**/*.txt", root_dir=root_dir, recursive=True)),
++        )
++        if sys.version_info >= (3, 14):
++            self.assertEqual([], fnmatch.filterfalse(["B.TXT"], "*.txt"))
++
++    def test_fnmatch_and_glob_linux(self):
++        self.check_linux_only()
++        self._assert_posix_fnmatch_and_glob()
++
++    def test_fnmatch_and_glob_macos(self):
++        self.check_macos_only()
++        self._assert_posix_fnmatch_and_glob()
++
++    def test_fnmatch_bytes_and_separators_windows(self):
++        self.check_windows_only()
++        self.assertTrue(fnmatch.fnmatch(b"B.TXT", b"*.txt"))
++        self.assertEqual([b"B.TXT"], fnmatch.filter([b"B.TXT", b"a.md"], b"*.txt"))
++        self.assertTrue(fnmatch.fnmatch("a/B.TXT", r"a\*.txt"))
++        self.assertEqual([r"a\B.TXT"], fnmatch.filter([r"a\B.TXT"], "a/*.txt"))
++
++    def test_fnmatch_bytes_and_separators_posix(self):
++        self.check_posix_only()
++        self.assertFalse(fnmatch.fnmatch(b"B.TXT", b"*.txt"))
++        self.assertEqual([], fnmatch.filter([b"B.TXT", b"a.md"], b"*.txt"))
++        self.assertFalse(fnmatch.fnmatch("a/B.TXT", r"a\*.txt"))
++
++    def test_fnmatch_forwarded_attributes(self):
++        self.assertTrue(fnmatch.fnmatchcase("b.txt", "*.txt"))
++        self.assertFalse(fnmatch.fnmatchcase("B.TXT", "*.txt"))
++        self.assertIn("translate", fnmatch.__all__)
++        self.assertTrue(bool(fnmatch.translate("*.txt")))
++
++    def test_fnmatch_pause(self):
++        self.skip_real_fs()
++        with Pause(self.fs):
++            self.assertEqual(
++                sys.platform == "win32",
++                fnmatch.fnmatch("B.TXT", "*.txt"),
++            )
++
++
++class RealFnmatchAndGlobOSTest(FakeFnmatchAndGlobOSTest):
++    def use_real_fs(self):
++        return True
++
++
+ if __name__ == "__main__":
+     unittest.main()
+diff --git a/pyfakefs/tests/fake_filesystem_unittest_test.py b/pyfakefs/tests/fake_filesystem_unittest_test.py
+index 73218bad..6870d046 100644
+--- a/pyfakefs/tests/fake_filesystem_unittest_test.py
++++ b/pyfakefs/tests/fake_filesystem_unittest_test.py
+@@ -270,6 +270,28 @@ def test_import_io_open_as_other_name(self):
+         contents = pyfakefs.tests.import_as_example.file_contents2(file_path)
+         self.assertEqual("abc", contents)
+ 
++    def test_import_fnmatch(self):
++        self.fs.os = OSType.WINDOWS
++        self.assertTrue(pyfakefs.tests.import_as_example.fnmatch_name("B.TXT", "*.txt"))
++        self.assertEqual(
++            ["B.TXT"],
++            pyfakefs.tests.import_as_example.fnmatch_names(["B.TXT"], "*.txt"),
++        )
++        self.assertEqual(
++            ["B.TXT"],
++            pyfakefs.tests.import_as_example.my_fnmatch_names(["B.TXT"], "*.txt"),
++        )
++        self.fs.os = OSType.LINUX
++        self.assertFalse(
++            pyfakefs.tests.import_as_example.fnmatch_name("B.TXT", "*.txt")
++        )
++        self.assertEqual(
++            [], pyfakefs.tests.import_as_example.fnmatch_names(["B.TXT"], "*.txt")
++        )
++        self.assertEqual(
++            [], pyfakefs.tests.import_as_example.my_fnmatch_names(["B.TXT"], "*.txt")
++        )
++
+ 
+ class TestPatchingDefaultArgs(fake_filesystem_unittest.TestCase):
+     def setUp(self):
+@@ -302,6 +324,7 @@ def test_attributes(self):
+         self.assertEqual(module_with_attributes.path, "path attribute value")
+         self.assertEqual(module_with_attributes.pathlib, "pathlib attribute value")
+         self.assertEqual(module_with_attributes.shutil, "shutil attribute value")
++        self.assertEqual(module_with_attributes.fnmatch, "fnmatch attribute value")
+         self.assertEqual(module_with_attributes.io, "io attribute value")
+ 
+ 
+diff --git a/pyfakefs/tests/fixtures/module_with_attributes.py b/pyfakefs/tests/fixtures/module_with_attributes.py
+index 134cf144..b85d43a6 100644
+--- a/pyfakefs/tests/fixtures/module_with_attributes.py
++++ b/pyfakefs/tests/fixtures/module_with_attributes.py
+@@ -27,4 +27,5 @@
+ path = "path attribute value"
+ pathlib = "pathlib attribute value"
+ shutil = "shutil attribute value"
++fnmatch = "fnmatch attribute value"
+ io = "io attribute value"
+diff --git a/pyfakefs/tests/import_as_example.py b/pyfakefs/tests/import_as_example.py
+index 556b4921..13324cf6 100644
+--- a/pyfakefs/tests/import_as_example.py
++++ b/pyfakefs/tests/import_as_example.py
+@@ -15,10 +15,13 @@
+ to be patched under another name.
+ """
+ 
++import fnmatch as my_fnmatch
+ import os as my_os
+ import pathlib
+ import sys
+ from builtins import open as bltn_open
++from fnmatch import filter as fnmatch_filter
++from fnmatch import fnmatch
+ from os import path, stat
+ from os import stat as my_stat
+ from os.path import exists, isdir, isfile, islink
+@@ -119,6 +122,21 @@ def return_this_file_path():
+     return Path(__file__)
+ 
+ 
++def fnmatch_name(name, pat):
++    # tests patching `fnmatch` imported from fnmatch
++    return fnmatch(name, pat)
++
++
++def fnmatch_names(names, pat):
++    # tests patching `filter` imported from fnmatch
++    return fnmatch_filter(names, pat)
++
++
++def my_fnmatch_names(names, pat):
++    # tests patching `fnmatch` imported under other name
++    return my_fnmatch.filter(names, pat)
++
++
+ class TestDefaultArg:
+     def check_if_exists(self, filepath, file_exists=my_os.path.exists):
+         # this is a similar case as in the tempfile implementation under Posix

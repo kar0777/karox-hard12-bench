@@ -1,0 +1,9 @@
+graphistry/tests/compute/gfql/test_call_filter_predicates_json.py::test_same_result_after_json[filter_edges-pandas]
+graphistry/tests/compute/gfql/test_call_filter_predicates_json.py::test_same_result_after_json[filter_nodes-pandas]
+graphistry/tests/compute/gfql/test_call_filter_predicates_json.py::test_same_result_after_json[hop_destination-pandas]
+graphistry/tests/compute/gfql/test_call_filter_predicates_json.py::test_same_result_after_json[hop_edge-pandas]
+graphistry/tests/compute/gfql/test_call_filter_predicates_json.py::test_same_result_after_json[hop_source-pandas]
+graphistry/tests/compute/gfql/test_call_filter_predicates_json.py::test_where_rows_after_json[pandas]
+graphistry/tests/compute/gfql/test_call_filter_predicates_json.py::test_where_rows_json_of_the_wire_protocol_docs[pandas]
+graphistry/tests/compute/gfql/test_call_filter_predicates_json.py::test_other_dict_params_are_not_read_as_predicates
+graphistry/tests/compute/gfql/test_call_filter_predicates_json.py::test_to_json_leaves_the_call_alone

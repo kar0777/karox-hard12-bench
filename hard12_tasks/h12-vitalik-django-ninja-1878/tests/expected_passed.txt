@@ -1,0 +1,4 @@
+tests/test_atomic_requests.py::test_handled_exception_rolls_back[/api/auth-error-401-json2]
+tests/test_atomic_requests.py::test_handled_exception_rolls_back[/api/custom-error-422-json1]
+tests/test_atomic_requests.py::test_handled_exception_rolls_back[/api/http-error-409-json0]
+tests/test_atomic_requests.py::test_handled_exception_outside_atomic_block

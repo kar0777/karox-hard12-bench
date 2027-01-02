@@ -1,0 +1,4 @@
+tests/utils/test_push_url_validator.py::test_ipv6_site_local_address_is_blocked
+tests/utils/test_push_url_validator.py::test_malformed_hostname_is_rejected_not_raised[http://.example.com/hook]
+tests/utils/test_push_url_validator.py::test_malformed_hostname_is_rejected_not_raised[http://a..b/hook]
+tests/utils/test_push_url_validator.py::test_malformed_hostname_is_rejected_not_raised[http://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.com/hook]

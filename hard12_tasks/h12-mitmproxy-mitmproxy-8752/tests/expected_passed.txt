@@ -1,0 +1,4 @@
+test/mitmproxy/tools/console/test_flowlist.py::test_highlight_focused_flow[list-False]
+test/mitmproxy/tools/console/test_flowlist.py::test_highlight_focused_flow[list-True]
+test/mitmproxy/tools/console/test_flowlist.py::test_highlight_focused_flow[table-False]
+test/mitmproxy/tools/console/test_flowlist.py::test_highlight_focused_flow[table-True]
