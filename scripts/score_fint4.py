@@ -1,0 +1,14 @@
+"""fint4: R and B by task number. python score_fint4.py DIR (with t1..t18, the artifacts of the run)"""
+import glob, json, pathlib, sys
+B0 = pathlib.Path(__file__).parents[1]
+key = json.load(open(B0 / "data/fint4_key.json", encoding="utf-8"))
+ids = [l.strip().split("/")[-1] for l in open(B0 / "data/sets/fint4.txt") if l.strip()]
+R = B = n = 0
+for i, k in enumerate(ids, 1):
+    rs = glob.glob(f"{sys.argv[1]}/t{i}/jobs/*/*__*/result.json")
+    if not rs: print("no result", i, k, "before", key[k]["solved_before"]); continue
+    d = pathlib.Path(rs[0]).parent; assert k in open(rs[0], encoding="utf-8").read(), (i, k, d.name)
+    rw = float((d / "verifier/reward.txt").read_text()); b = key[k]["solved_before"]; n += 1
+    R += not b and rw == 1; B += b and rw != 1
+    print(i, k, "solved before" if b else "failed before", "->", rw, "faults", len(key[k]["faults"]))
+print(n, "of", len(ids), "R", R, "of 28, B", B, "of 28, G", round((R - 173 * B / 28) / 201, 3))
