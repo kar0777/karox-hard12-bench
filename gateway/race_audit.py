@@ -39,6 +39,32 @@ UPSTREAM_MODEL = PROFILE["upstream_model"]
 _LOCK = threading.Lock()
 
 
+class Pace:
+    """One queue for all arms of a lane that allows only so many requests in so many seconds
+    (profile "pace"). First come, first served; the wait is logged as queue_s, so a comparison
+    of times can leave it out."""
+
+    def __init__(self, requests: int, seconds: float) -> None:
+        self.requests, self.seconds = requests, seconds
+        self.sent: list[float] = []
+        self.lock = asyncio.Lock()
+
+    async def turn(self) -> float:
+        began = time.monotonic()
+        async with self.lock:
+            while True:
+                now = time.monotonic()
+                self.sent = [t for t in self.sent if now - t < self.seconds]
+                if len(self.sent) < self.requests:
+                    self.sent.append(now)
+                    return now - began
+                await asyncio.sleep(self.sent[0] + self.seconds - now + 0.01)
+
+
+PACE = Pace(**PROFILE["pace"]) if PROFILE.get("pace") else None
+_QUEUED: dict[str, float] = {}  # litellm call id -> seconds its current attempt waited for its turn
+
+
 def audit_dir() -> Path:
     return Path(os.environ.get("HARNESS_RACE_AUDIT_DIR") or (HERE.parent / "logs" / "gateway"))
 
@@ -497,6 +523,10 @@ class RaceAudit(CustomLogger):
                     _CHECKS[str(kwargs["litellm_call_id"])] = check
         except Exception:  # noqa: BLE001 - same
             pass
+        if PACE is not None:
+            waited = await PACE.turn()
+            with _LOCK:
+                _QUEUED[str(kwargs.get("litellm_call_id"))] = round(waited, 3)
         return kwargs
 
     def _record(self, kwargs: dict, response_obj: Any, start_time: Any, end_time: Any, status: str) -> None:
@@ -555,8 +585,11 @@ class RaceAudit(CustomLogger):
             record["request_shape"] = meta["race_request_shape"]
         with _LOCK:
             check = _CHECKS.pop(str(kwargs.get("litellm_call_id")), None)
+            queued = _QUEUED.pop(str(kwargs.get("litellm_call_id")), None)
         if check is not None:
             record["reasoning_check"] = check
+        if queued is not None:
+            record["queue_s"] = queued
         write_record(record)
 
     async def async_post_call_failure_hook(self, request_data, original_exception, user_api_key_dict,

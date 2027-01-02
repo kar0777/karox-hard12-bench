@@ -93,6 +93,7 @@ jobs:
           RUNCRATE_API_KEY: ${{ secrets.RUNCRATE_API_KEY }}
           REFORMBOSS_API_KEY: ${{ secrets.REFORMBOSS_API_KEY }}
           HEROGPU_API_KEY: ${{ secrets.HEROGPU_API_KEY }}
+          INFERDEX_API_KEY: ${{ secrets.INFERDEX_API_KEY }}
           FREEINFERENCE_API_KEY: ${{ secrets.FREEINFERENCE_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           META_API_KEY: ${{ secrets.META_API_KEY }}

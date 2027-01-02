@@ -1,0 +1,36 @@
+{
+  "profile_id": "hard12-dsv41f-1214-inferdex-v1",
+  "upstream_provider": "inferdex",
+  "upstream_api_base": "https://inferdex.dev/v1",
+  "upstream_model": "inferdex/deepseek-v4.1-flash-1214-1m",
+  "enforced": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "max_tokens": 32768,
+    "reasoning_effort": "high"
+  },
+  "stripped_request_fields": [
+    "top_k",
+    "thinking",
+    "reasoning",
+    "presence_penalty",
+    "frequency_penalty",
+    "seed",
+    "max_completion_tokens"
+  ],
+  "aliases": {
+    "hard12-karox5": "karox5",
+    "hard12-karox6": "karox6",
+    "hard12-opencode_v2": "opencode_v2",
+    "hard12-deepseek_harness": "deepseek_harness",
+    "hard12-karox6b": "karox6b",
+    "hard12-codex": "codex",
+    "claude-haiku-5-5": "claude_code",
+    "hard12-muse_code": "muse_code"
+  },
+  "evidence": "2027-01-02 probes: thinking returned and remembered 7 of 7, parallel tool calls, pictures, cache; token counts equal DeepSeek tokenizer on 8 of 8 texts; 429 eco_bonus_rate_limited above 20 requests a minute.",
+  "pace": {
+    "requests": 19,
+    "seconds": 62
+  }
+}

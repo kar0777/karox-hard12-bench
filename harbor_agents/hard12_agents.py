@@ -32,7 +32,7 @@ except ImportError as exc:  # keep importable for offline tests
 
 GATEWAY_BASE = "http://127.0.0.1:14000/v1"
 KEY_ENV = "RACE_GATEWAY_KEY"
-OPENCODE_VERSION = "2.4.5"
+OPENCODE_VERSION = "2.7.0"
 DSH_VERSION = "0.2.2-rc.5"
 CODEX_VERSION = "0.177.4"
 CLAUDE_CODE_VERSION = "2.1.358"
